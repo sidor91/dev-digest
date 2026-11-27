@@ -23,8 +23,10 @@ Discover criteria from the [repository skill catalog](../README.md) and the skil
 
 | Changed area | Criteria to consider |
 | --- | --- |
+| UI component boundaries, state ownership, or App Router architecture | [Frontend UI Architecture](../frontend-ui-architecture/SKILL.md) |
 | Next.js routes, React components, hooks or styles | `next-best-practices`, `react-best-practices`, `frontend-ui-engineering`, or `accessibility-engineering` for the affected behavior |
 | React component or hook tests | `react-testing-library` |
+| Domain and use-case boundaries, ports, adapters, or dependency direction in `server/` or `reviewer-core/` | [Onion Architecture](../onion-architecture/SKILL.md) |
 | Fastify routes, plugins or lifecycle | `fastify-best-practices`, with `api-and-interface-design` for contract changes and `codebase-design` for module boundaries or dependencies |
 | Drizzle queries, schemas and Postgres migrations | `drizzle-orm-patterns` for ORM changes, `postgresql-table-design` for schema, constraints and indexes |
 | Runtime validation, TypeScript boundaries or security-sensitive paths | `zod`, `typescript-expert` or `security`, according to the change and within the owning module |
