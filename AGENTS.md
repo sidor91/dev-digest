@@ -22,6 +22,7 @@ Read the instructions for each package affected by your change before editing it
 - Use Node.js 22 or newer, pnpm 10 or newer, and Docker for Postgres.
 - Start the local stack with `./scripts/dev.sh` from the repository root.
 - Run package checks from the package directory unless the command is marked as a repository-root command.
+- Before creating or merging a GitHub PR, run [PR Self Review](.claude/skills/pr-self-review/SKILL.md). Proceed only with a current `Passed` result.
 
 ## Read when
 
