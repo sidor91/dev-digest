@@ -1,0 +1,3 @@
+interface:
+  display_name: "Onion Architecture"
+  short_description: "Enforce DevDigest backend dependency boundaries"

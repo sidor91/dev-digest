@@ -9,6 +9,7 @@ Fastify 5 API backed by Postgres and pgvector through Drizzle.
 
 ## Read when
 
+- Before designing, changing, or reviewing backend behavior or module dependencies, apply the [Onion Architecture skill](../.claude/skills/onion-architecture/SKILL.md).
 - Before changing an endpoint or its contract, read the [API map](README.md#api-map-starter).
 - Before changing route registration, validation, or adapter wiring, read the [request and DI flow](README.md#request--di-flow).
 - Before changing indexing, repository maps, or caller lookup, read the [repo-intel README](src/modules/repo-intel/README.md).

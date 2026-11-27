@@ -8,6 +8,7 @@ TypeScript review engine that turns a diff and repository context into grounded 
 
 ## Read when
 
+- Before designing, changing, or reviewing backend behavior or module dependencies, apply the [Onion Architecture skill](../.claude/skills/onion-architecture/SKILL.md).
 - Before changing prompt assembly, structured output, or grounding, read the [pipeline overview](README.md#pipeline).
 - Before changing an export or a contract used by the server, read the [public API](README.md#public-api).
 - Before editing reviewer prompt content, read the [reviewer prompt guide](../docs/agent-prompts/README.md).

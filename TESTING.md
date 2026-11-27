@@ -5,6 +5,9 @@ as **one suite per package**, each with its own CI workflow, runner, and path
 filter. A package's suite runs only when that package (or a package it depends
 on at type-check time) changes.
 
+Run the [Onion Architecture check](#onion-architecture) locally for changes
+to either backend package.
+
 ## Philosophy — typological, not exhaustive
 
 We do **not** chase line coverage. Each suite covers the *kinds* of things that
@@ -93,3 +96,22 @@ cd e2e && npm install && npm test
   because the server type-checks against `../reviewer-core/src`).
 - **`server/clones/**` is runtime data** (git-ignored) and never collected by
   any suite.
+
+## Onion Architecture
+
+Install dependencies in `server/` and `reviewer-core/` using their lockfiles.
+Run these commands from the repository root.
+
+```sh
+node server/architecture/check.mjs
+node --test server/architecture/check.test.mjs
+```
+
+The check reports the rule, importing file, and imported file. It also reports
+unresolved imports and source files outside the recognized layers. See the
+[skill](.claude/skills/onion-architecture/SKILL.md) for the layer boundaries.
+
+The [baseline](server/architecture/known-violations.json) lists existing debt.
+Run `node server/architecture/check.mjs --report` to see all current violations.
+Remove entries as their violations are fixed. To detect added baseline entries,
+pass `--base <full-commit-sha>` for a local commit that contains the baseline.

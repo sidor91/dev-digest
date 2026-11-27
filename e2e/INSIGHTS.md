@@ -6,7 +6,7 @@ Record verified lessons from browser tests. Describe the symptom, cause, and reu
 
 ## What Doesn't Work
 
-- 2026-11-27 — The runner accepts a JSON flow with an empty steps array and reports PASS. A stdout assertion mismatch reports FAIL but skips the screenshot code path. An audit with a fake browser CLI reproduced both cases. Require nonempty flows at load time and capture diagnostics for assertion and command failures. Evidence in `e2e/run.ts` (`loadFlows`, `runFlow`).
+- 2026-11-27 — The browser runner trusts the JSON shape and calls `every` on the results. A temporary run with an empty `steps` array exited 0 and reported `1/1 flows passed`. A stdout assertion mismatch reported FAIL without capturing a screenshot. Require nonempty flows at load time and capture diagnostics for assertion and command failures. Evidence in `e2e/run.ts` (`loadFlows`, `runFlow`).
 
 ## Codebase Patterns
 
