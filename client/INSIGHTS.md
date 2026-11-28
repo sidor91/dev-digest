@@ -23,6 +23,8 @@ Record verified lessons from client work. Describe the symptom, cause, and reusa
 
 - 2026-11-28 — Follow-up to the create-skill conflict entries above. Successful refresh and confirmation can update the selected IDs while the edited Markdown still carries the rejected rule. Keep the rule selection used to generate the draft and reconcile it with the current selection. Remove intact generated blocks and rebuild from the current selection when removal is ambiguous, with the previous draft available for reference. Evidence in `client/src/app/repos/[repoId]/conventions/_components/ConventionsPanel.test.tsx` (rejected-rule removal with unrelated Markdown edits and recovery of a rewritten draft).
 
+- 2026-11-28 — The agent editor adds the saved model to the picker if a provider catalog omits it, so a catalog scoped by provider cannot clear a stale selection on its own. Clear the draft model in the provider change handler and require a new choice before saving. The regression in `client/src/app/agents/[id]/_components/AgentEditor/AgentEditor.test.tsx` covers an unavailable original catalog and the saved OpenAI model after switching from OpenRouter.
+
 ## Codebase Patterns
 
 - 2026-11-26 — The screen width can overstate the space available for PR-list tables because AppFrame keeps the 264 px sidebar beside the content. At a 390 px viewport, the original list gutters left 60 px for the scroller. Responsive gutters gave it 124 px, enough to reveal the full 116 px Cost column. Evidence: browser smoke test at 390 px and `client/src/app/repos/[repoId]/pulls/styles.ts` (`pageGutter`, `tableScroll`).
