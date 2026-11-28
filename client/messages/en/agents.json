@@ -106,7 +106,6 @@
     "unlink": "Unlink {name}",
     "enable": "Enable {name} for this agent",
     "paused": "Paused in catalog",
-    "pausedForAgent": "Paused for this agent",
     "moveUp": "Move {name} up",
     "moveDown": "Move {name} down",
     "empty": "Create a skill in the catalog to link it to this agent.",

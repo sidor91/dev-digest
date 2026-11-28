@@ -177,7 +177,6 @@ export function SkillsTab({ agentId }: { agentId: string }) {
                 <strong>{skill.name}</strong>
               </label>
               {!skill.enabled && <Badge bg="var(--warn-bg)" icon="Slash">{t("paused")}</Badge>}
-              {skill.enabled && link && !link.enabled && <Badge>{t("pausedForAgent")}</Badge>}
               <Badge mono>{skillType(skill.type)}</Badge>
               {position !== undefined && (
                 <details

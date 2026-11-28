@@ -78,8 +78,10 @@ describe("Agent Skills tab", () => {
     expect(rows[0]).toHaveTextContent("Mock fidelity");
     expect(rows[1]).toHaveTextContent("Coverage");
     expect(screen.getByRole("checkbox", { name: "Enable Coverage for this agent" })).toBeChecked();
-    expect(screen.getByText("Paused for this agent")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Enable Mock fidelity for this agent" }));
+    const mockFidelity = screen.getByRole("checkbox", { name: "Enable Mock fidelity for this agent" });
+    expect(mockFidelity).not.toBeChecked();
+    expect(screen.queryByText("Paused for this agent")).not.toBeInTheDocument();
+    fireEvent.click(mockFidelity);
     fireEvent.click(screen.getByRole("button", { name: "Save skills" }));
     expect(await screen.findByText("Agent skills saved")).toBeInTheDocument();
     expect(links[agents[0]]).toEqual([
