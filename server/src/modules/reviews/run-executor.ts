@@ -221,10 +221,15 @@ export class ReviewRunExecutor {
           // Every map chunk shares the same Skills block. Estimate it once and
           // retain the submitted assembly if the provider throws.
           if (sentPrompt) return;
-          sentPrompt = {
-            ...assembly,
-            ...(assembly.skills ? { skills_tokens: this.container.tokenizer.count(assembly.skills) } : {}),
-          };
+          sentPrompt = assembly;
+          if (!assembly.skills) return;
+
+          const tokens = this.container.tokenizer.count(assembly.skills);
+          sentPrompt = { ...assembly, skills_tokens: tokens };
+          const skillCount = skillsUsed.length;
+          const skillLabel = skillCount === 1 ? 'skill' : 'skills';
+          const tokenLabel = tokens === 1 ? 'token' : 'tokens';
+          runLog.info(`Loaded ${skillCount} ${skillLabel} (${tokens.toLocaleString('en-US')} ${tokenLabel})`);
         },
         checkCancelled: () => {
           if (this.container.runBus.isCancelled(runId)) throw new RunCancelledError();

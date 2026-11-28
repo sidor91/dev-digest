@@ -423,11 +423,21 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
       return runs;
     }
 
-    async function traceFor(run: StartedRun): Promise<RunTrace> {
-      await app.inject(`/runs/${run.run_id}/events`);
+    async function traceFor(run: StartedRun, expectedSkillLog: string | null): Promise<RunTrace> {
+      const events = await app.inject(`/runs/${run.run_id}/events`);
+      expect(events.statusCode).toBe(200);
       const res = await app.inject(`/runs/${run.run_id}/trace`);
       expect(res.statusCode).toBe(200);
-      return res.json<RunTrace>();
+      const trace = res.json<RunTrace>();
+      const skillLog = /^Loaded \d+ skills?\b/;
+      expect(trace.log.filter(({ msg }) => skillLog.test(msg)).map(({ msg }) => msg))
+        .toEqual(expectedSkillLog ? [expectedSkillLog] : []);
+      if (expectedSkillLog) {
+        expect(events.payload).toContain(expectedSkillLog);
+      } else {
+        expect(events.payload).not.toMatch(/Loaded \d+ skills?\b/);
+      }
+      return trace;
     }
 
     function userPrompts(agentName: string): string[] {
@@ -503,8 +513,12 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
       await db.update(t.agentSkills).set({ order: 0 }).where(eq(t.agentSkills.skillId, orderedLater.id));
       releaseDiff();
 
+      const firstSkillLog = 'Loaded 2 skills (17 tokens)';
       const [firstTrace, secondTrace, emptyTrace, whitespaceTrace] = await Promise.all([
-        traceFor(firstRun), traceFor(secondRun), traceFor(emptyRun), traceFor(whitespaceRun),
+        traceFor(firstRun, firstSkillLog),
+        traceFor(secondRun, 'Loaded 1 skill (17 tokens)'),
+        traceFor(emptyRun, null),
+        traceFor(whitespaceRun, null),
       ]);
       const firstBlock = `## Skills / rules
 ${orderedEarlier.body}
@@ -555,7 +569,7 @@ ${orderedLater.body}`;
       expect(row?.skillsUsed).toEqual(originalSnapshots);
 
       const [next] = await launch({ agentId: first!.id });
-      const nextTrace = await traceFor(next!);
+      const nextTrace = await traceFor(next!, firstSkillLog);
       const newBlock = `## Skills / rules
 Check missing error branches.
 
@@ -566,7 +580,7 @@ ${orderedEarlier.body}`;
         originalSnapshots[0],
       ]);
       expect(userPrompts(first!.name)[1]).toBe(nextTrace.prompt_assembly.user);
-      expect(await traceFor(firstRun)).toEqual(firstTrace);
+      expect(await traceFor(firstRun, firstSkillLog)).toEqual(firstTrace);
       for (const block of [firstBlock, secondBlock, newBlock]) {
         expect(count.mock.calls.filter(([text]) => text === block)).toHaveLength(1);
       }
