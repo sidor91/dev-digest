@@ -1,0 +1,13 @@
+{
+  "name": "Skill import keeps long Markdown inside the form",
+  "description": "Previews a Markdown draft with a long fenced code line and cancels without saving.",
+  "steps": [
+    {"cmd": ["open", "{BASE}/skills"], "label": "open the Skills catalog"},
+    {"cmd": ["find", "role", "button", "click", "--name", "Add Skill"], "label": "open the add-skill menu"},
+    {"cmd": ["find", "role", "button", "click", "--name", "Import from file"], "label": "open the import form"},
+    {"cmd": ["eval", "(() => {\n  const input = document.querySelector('input[type=\"file\"]');\n  const markdown = [\n    '---',\n    'name: Layout fixture',\n    'description: A draft used to check long lines.',\n    '---',\n    '```text',\n    'wide'.repeat(400),\n    '```',\n  ].join('\\n');\n  const files = new DataTransfer();\n  files.items.add(new File([markdown], 'layout.md', { type: 'text/markdown' }));\n  input.files = files.files;\n  input.dispatchEvent(new Event('change', { bubbles: true }));\n})()"], "label": "load Markdown with a long code line into the draft"},
+    {"cmd": ["wait", "--text", "Import preview"], "label": "wait for the Markdown preview"},
+    {"cmd": ["eval", "(() => {\n  const editor = document.querySelector('[aria-label=\"Skill editor\"]');\n  const form = editor.querySelector('form');\n  const code = form.querySelector('pre');\n  const bounds = form.getBoundingClientRect();\n  const controls = Array.from(form.querySelectorAll('input, select, textarea, button'));\n  const fits = [document.documentElement, editor, form, code].every(\n    element => element.scrollWidth === element.clientWidth,\n  ) && controls.every(control => {\n    const rect = control.getBoundingClientRect();\n    return rect.left >= bounds.left && rect.right <= bounds.right;\n  });\n  return fits ? 'Skill import fits' : 'Skill import overflows';\n})()"], "label": "form, controls and code fit without horizontal scrolling", "assert": {"stdoutIncludes": "Skill import fits"}},
+    {"cmd": ["find", "role", "button", "click", "--name", "Cancel"], "label": "close the import draft"}
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "name": "Skills Lab shows seeded instructions, history, stats, and agent links",
+  "description": "Opens a seeded skill from the global catalog and follows its agent link. Uses read-only demo data and makes no model calls.",
+  "steps": [
+    { "cmd": ["open", "{BASE}/"], "label": "load the studio" },
+    { "cmd": ["find", "role", "link", "click", "--name", "Skills"], "label": "open the global Skills catalog" },
+    { "cmd": ["wait", "--url", "/skills"], "label": "Skills route reached" },
+    { "cmd": ["wait", "--text", "Configuration"], "label": "the first skill opens automatically in Config" },
+    { "cmd": ["find", "role", "button", "click", "--name", "Error branch coverage"], "label": "select the seeded skill" },
+    { "cmd": ["find", "role", "button", "click", "--name", "Preview"], "label": "open Markdown preview" },
+    { "cmd": ["wait", "--text", "Trace each changed conditional"], "label": "seeded Markdown renders" },
+    { "cmd": ["find", "role", "button", "click", "--name", "Versions"], "label": "open version history" },
+    { "cmd": ["wait", "--text", "Current"], "label": "seeded version appears as current" },
+    { "cmd": ["find", "role", "button", "click", "--name", "Stats"], "label": "open skill statistics" },
+    { "cmd": ["wait", "--text", "Pull frequency"], "label": "usage statistic renders" },
+    { "cmd": ["wait", "--text", "No completed runs used this skill"], "label": "unused skill has an empty history" },
+    { "cmd": ["find", "role", "link", "click", "--name", "Test Quality Reviewer"], "label": "follow the linked agent" },
+    { "cmd": ["wait", "--url", "tab=skills"], "label": "agent Skills tab reached" },
+    { "cmd": ["wait", "--text", "3 of 3 enabled"], "label": "all three seeded links are active" },
+    { "cmd": ["wait", "--text", "Mock fidelity"], "label": "other linked skills appear" }
+  ]
+}
