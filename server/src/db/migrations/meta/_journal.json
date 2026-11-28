@@ -85,6 +85,20 @@
       "when": 1795731137492,
       "tag": "0011_review_cost_source_checks",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1795811723488,
+      "tag": "0012_agent_skills",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1795816126475,
+      "tag": "0013_demo_agent_seed_key",
+      "breakpoints": true
     }
   ]
 }

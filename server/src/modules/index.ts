@@ -4,7 +4,8 @@ import repos from './repos/routes.js';
 import pulls from './pulls/routes.js';
 import polling from './polling/routes.js';
 import workspace from './workspace/routes.js';
-import agents from './agents/routes.js';
+import agents from './agents/composition.js';
+import { skills } from './skills/composition.js';
 import reviews from './reviews/routes.js';
 import repoIntel from './repo-intel/routes.js';
 
@@ -28,6 +29,7 @@ export const modules: Record<string, FastifyPluginAsync> = {
   polling,
   workspace,
   agents,
+  skills,
   reviews,
   repoIntel,
 };

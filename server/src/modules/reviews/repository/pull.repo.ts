@@ -37,7 +37,7 @@ export async function getPrFiles(
  * Record the commit a review just ran against, so the PR list can derive
  * `reviewed` vs `needs_review` (head moved since the last review) vs `stale`.
  */
-export async function markReviewed(db: Db, prId: string, sha: string): Promise<void> {
+export async function markReviewed(db: Pick<Db, 'update'>, prId: string, sha: string): Promise<void> {
   await db
     .update(t.pullRequests)
     .set({ lastReviewedSha: sha })

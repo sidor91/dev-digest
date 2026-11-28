@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
 import { waitForPrRuns } from './helpers/runs.js';
 import { buildApp } from '../src/app.js';
@@ -8,7 +8,7 @@ import { seed } from '../src/db/seed.js';
 import { MockLLMProvider, MockEmbedder, MockGitClient } from '../src/adapters/mocks.js';
 import * as t from '../src/db/schema.js';
 import { eq } from 'drizzle-orm';
-import type { Review, RunTrace } from '@devdigest/shared';
+import type { Review, RunTrace, Skill, StructuredRequest } from '@devdigest/shared';
 
 const hasDocker = await dockerAvailable();
 const d = hasDocker ? describe : describe.skip;
@@ -388,5 +388,298 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
     // seed has 2 enabled agents; we may have created more above in this PR's ws.
     expect(body.runs.length).toBeGreaterThanOrEqual(2);
     await app.close();
+  });
+
+  it('snapshots all agents’ ordered enabled skills before diff preparation and keeps the exact sent text', async () => {
+    const git = new MockGitClient({ diff: DIFF });
+    const llm = new MockLLMProvider('openai', { structured: REVIEW_FIXTURE });
+    const count = vi.fn((_text: string) => 17);
+    let releaseDiff = () => {};
+    const diffPaused = new Promise<void>((resolve) => { releaseDiff = resolve; });
+    const loadDiff = git.diff.bind(git);
+    vi.spyOn(git, 'diff').mockImplementationOnce(async () => {
+      await diffPaused;
+      return loadDiff();
+    });
+    const app = await buildApp({
+      config: config(),
+      db: pg.handle.db,
+      overrides: {
+        git,
+        llm: { openai: llm, anthropic: llm, openrouter: llm },
+        tokenizer: { count },
+      },
+    });
+
+    const startedRunIds: string[] = [];
+    const { pr } = await setupRepoAndPr(pg.handle.db, workspaceId);
+    type StartedRun = { run_id: string; agent_id: string; agent_name: string };
+
+    async function launch(payload: { all: true } | { agentId: string }): Promise<StartedRun[]> {
+      const res = await app.inject({ method: 'POST', url: `/pulls/${pr.id}/review`, payload });
+      expect(res.statusCode).toBe(200);
+      const { runs } = res.json<{ runs: StartedRun[] }>();
+      startedRunIds.push(...runs.map((run) => run.run_id));
+      return runs;
+    }
+
+    async function traceFor(run: StartedRun): Promise<RunTrace> {
+      await app.inject(`/runs/${run.run_id}/events`);
+      const res = await app.inject(`/runs/${run.run_id}/trace`);
+      expect(res.statusCode).toBe(200);
+      return res.json<RunTrace>();
+    }
+
+    function userPrompts(agentName: string): string[] {
+      return llm.calls
+        .filter(({ method }) => method === 'completeStructured')
+        .map(({ req }) => req as StructuredRequest<Review>)
+        .filter((req) => req.sessionId?.endsWith(`:${agentName}`))
+        .flatMap((req) => req.messages.filter(({ role }) => role === 'user').map(({ content }) => content));
+    }
+
+    async function createSkill(name: string, body: string): Promise<Skill> {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/skills',
+        payload: { name, description: 'Review test coverage.', type: 'rubric', body },
+      });
+      expect(res.statusCode).toBe(201);
+      return res.json<Skill>();
+    }
+
+    try {
+      const db = pg.handle.db;
+      const [first, second, empty, whitespace] = await db.insert(t.agents).values(
+        ['Snapshot order', 'Snapshot shared', 'Snapshot empty', 'Snapshot whitespace'].map((name): typeof t.agents.$inferInsert => ({
+          workspaceId, name, provider: 'openai', model: 'gpt-4.1', systemPrompt: 'Review tests.',
+          repoIntel: false,
+        })),
+      ).returning();
+      const orderedLater = await createSkill('Old title', '  Check missing branches.\n');
+      const orderedEarlier = await createSkill('Boundary', '\n    Check exact boundary values.');
+      const globalPause = await createSkill('Paused', 'This globally paused text must be absent.');
+      const linkPause = await createSkill('Detached instructions', 'This disabled link text must be absent.');
+      await db.update(t.skills).set({ enabled: false }).where(eq(t.skills.id, globalPause.id));
+      const [emptySkill, whitespaceSkill] = await db.insert(t.skills).values(
+        ['', '\t\n\u00a0'].map((body, index) => ({
+          workspaceId, name: `Legacy empty ${index}`, description: 'From an older catalog.',
+          body, type: 'rubric' as const, source: 'manual' as const,
+        })),
+      ).returning();
+      async function stats(skillId: string) {
+        const response = await app.inject(`/skills/${skillId}/stats`);
+        expect(response.statusCode, response.body).toBe(200);
+        return response.json();
+      }
+      const previousDenominator = (await stats(emptySkill!.id)).workspace_runs_30d;
+
+      await db.insert(t.agentSkills).values([
+        { agentId: first!.id, skillId: orderedLater.id, order: 4 },
+        { agentId: first!.id, skillId: emptySkill!.id, order: 2 },
+        { agentId: first!.id, skillId: whitespaceSkill!.id, order: 3 },
+        { agentId: first!.id, skillId: linkPause.id, order: 2, enabled: false },
+        { agentId: first!.id, skillId: orderedEarlier.id, order: 1 },
+        { agentId: first!.id, skillId: globalPause.id, order: 0 },
+        { agentId: second!.id, skillId: orderedLater.id, order: 0 },
+        { agentId: empty!.id, skillId: emptySkill!.id, order: 0 },
+        { agentId: whitespace!.id, skillId: whitespaceSkill!.id, order: 0 },
+      ]);
+
+      const allRuns = await launch({ all: true });
+      const firstRun = allRuns.find((run) => run.agent_id === first!.id)!;
+      const secondRun = allRuns.find((run) => run.agent_id === second!.id)!;
+      const emptyRun = allRuns.find((run) => run.agent_id === empty!.id)!;
+      const whitespaceRun = allRuns.find((run) => run.agent_id === whitespace!.id)!;
+      expect(llm.calls).toHaveLength(0);
+
+      const edited = await app.inject({
+        method: 'PATCH',
+        url: `/skills/${orderedLater.id}`,
+        payload: { name: 'New title', body: 'Check missing error branches.' },
+      });
+      expect(edited.statusCode).toBe(200);
+      expect(edited.json<Skill>().version).toBe(2);
+      await db.update(t.agentSkills).set({ order: 0 }).where(eq(t.agentSkills.skillId, orderedLater.id));
+      releaseDiff();
+
+      const [firstTrace, secondTrace, emptyTrace, whitespaceTrace] = await Promise.all([
+        traceFor(firstRun), traceFor(secondRun), traceFor(emptyRun), traceFor(whitespaceRun),
+      ]);
+      const firstBlock = `## Skills / rules
+${orderedEarlier.body}
+
+${orderedLater.body}`;
+      const secondBlock = `## Skills / rules
+${orderedLater.body}`;
+      expect(firstTrace.prompt_assembly).toMatchObject({ skills: firstBlock, skills_tokens: 17 });
+      expect(secondTrace.prompt_assembly).toMatchObject({ skills: secondBlock, skills_tokens: 17 });
+      expect(userPrompts(first!.name)[0]).toBe(firstTrace.prompt_assembly.user);
+      expect(userPrompts(second!.name)[0]).toBe(secondTrace.prompt_assembly.user);
+      expect(userPrompts(first!.name)[0]).toContain(`${firstBlock}
+
+## Diff to review`);
+      expect(userPrompts(first!.name)[0]).not.toContain(linkPause.body);
+      expect(userPrompts(first!.name)[0]).not.toContain(globalPause.body);
+      for (const [agent, skill, run, trace] of [
+        [empty!, emptySkill!, emptyRun, emptyTrace],
+        [whitespace!, whitespaceSkill!, whitespaceRun, whitespaceTrace],
+      ] as const) {
+        expect(trace.prompt_assembly.skills).toBeNull();
+        expect(trace.prompt_assembly.skills_tokens).toBeUndefined();
+        expect(trace.config.skills).toBeUndefined();
+        expect(trace.stats.findings).toBe(1);
+        expect(userPrompts(agent.name)[0]).toBe(trace.prompt_assembly.user);
+        expect(userPrompts(agent.name)[0]).not.toContain('## Skills / rules');
+        const [row] = await db.select().from(t.agentRuns).where(eq(t.agentRuns.id, run.run_id));
+        expect(row).toMatchObject({ status: 'done', skillsUsed: [], findingsCount: 1 });
+        const expected = {
+          runs_30d: 0, findings_30d: 0, workspace_runs_30d: previousDenominator + allRuns.length,
+        };
+        expect(await stats(skill.id)).toMatchObject(expected);
+
+        // Historical rows could have recorded an enabled link even with no prompt block.
+        await db.update(t.agentRuns).set({ skillsUsed: [{ id: skill.id, name: skill.name, version: 1 }] })
+          .where(eq(t.agentRuns.id, run.run_id));
+        expect(await stats(skill.id)).toMatchObject(expected);
+      }
+      expect(await stats(orderedEarlier.id)).toMatchObject({ runs_30d: 1, findings_30d: 1 });
+      expect(await stats(orderedLater.id)).toMatchObject({ runs_30d: 2, findings_30d: 2 });
+
+      const originalSnapshots = [
+        { id: orderedEarlier.id, name: orderedEarlier.name, version: 1 },
+        { id: orderedLater.id, name: orderedLater.name, version: 1 },
+      ];
+      expect(firstTrace.config.skills).toEqual(originalSnapshots);
+      const [row] = await db.select().from(t.agentRuns).where(eq(t.agentRuns.id, firstRun.run_id));
+      expect(row?.skillsUsed).toEqual(originalSnapshots);
+
+      const [next] = await launch({ agentId: first!.id });
+      const nextTrace = await traceFor(next!);
+      const newBlock = `## Skills / rules
+Check missing error branches.
+
+${orderedEarlier.body}`;
+      expect(nextTrace.prompt_assembly.skills).toBe(newBlock);
+      expect(nextTrace.config.skills).toEqual([
+        { id: orderedLater.id, name: 'New title', version: 2 },
+        originalSnapshots[0],
+      ]);
+      expect(userPrompts(first!.name)[1]).toBe(nextTrace.prompt_assembly.user);
+      expect(await traceFor(firstRun)).toEqual(firstTrace);
+      for (const block of [firstBlock, secondBlock, newBlock]) {
+        expect(count.mock.calls.filter(([text]) => text === block)).toHaveLength(1);
+      }
+    } finally {
+      releaseDiff();
+      await Promise.all(startedRunIds.map((id) => app.inject(`/runs/${id}/events`)));
+      await app.close();
+    }
+  });
+
+  it('keeps a cancelled in-flight skill run out of Stats even after its provider returns', async () => {
+    const db = pg.handle.db;
+    const { pr } = await setupRepoAndPr(db, workspaceId);
+    const [agent] = await db.insert(t.agents).values({
+      workspaceId, name: 'Cancellation reviewer', provider: 'openai', model: 'gpt-4.1',
+      systemPrompt: 'Review test coverage.', repoIntel: false,
+    }).returning();
+    const [skill] = await db.insert(t.skills).values({
+      workspaceId, name: 'Cancellation test skill', type: 'rubric', source: 'manual',
+      description: 'Check boundaries.', body: 'Check exact boundary values.',
+    }).returning();
+    await db.insert(t.agentSkills).values({ agentId: agent!.id, skillId: skill!.id });
+
+    const llm = new MockLLMProvider('openai', { structured: REVIEW_FIXTURE });
+    let release = () => {};
+    let entered = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const dispatched = new Promise<void>((resolve) => { entered = resolve; });
+    const complete = llm.completeStructured.bind(llm);
+    llm.completeStructured = async (request) => {
+      entered();
+      await held;
+      return complete(request);
+    };
+    const app = await buildApp({
+      config: config(),
+      db,
+      overrides: {
+        git: new MockGitClient({ diff: DIFF }),
+        llm: { openai: llm },
+        tokenizer: { count: () => 10 },
+      },
+    });
+
+    try {
+      const started = await app.inject({
+        method: 'POST', url: `/pulls/${pr.id}/review`, payload: { agentId: agent!.id },
+      });
+      expect(started.statusCode).toBe(200);
+      const runId = started.json().runs[0].run_id;
+      await dispatched;
+      expect((await app.inject({ method: 'POST', url: `/runs/${runId}/cancel` })).statusCode).toBe(200);
+      release();
+
+      const trace = await vi.waitFor(async () => {
+        const response = await app.inject(`/runs/${runId}/trace`);
+        expect(response.statusCode).toBe(200);
+        return response.json<RunTrace>();
+      });
+      expect(trace.prompt_assembly.skills).toBe(`## Skills / rules
+${skill!.body}`);
+      expect(trace.stats.findings).toBe(0);
+      const [run] = await db.select().from(t.agentRuns).where(eq(t.agentRuns.id, runId));
+      expect(run?.status).toBe('cancelled');
+      expect((await app.inject(`/pulls/${pr.id}/reviews`)).json()).toEqual([]);
+      expect((await app.inject(`/skills/${skill!.id}/stats`)).json()).toMatchObject({
+        runs_30d: 0,
+        findings_30d: 0,
+      });
+    } finally {
+      release();
+      await app.close();
+    }
+  });
+
+  it('marks a run failed when its trace cannot be stored and publishes no review', async () => {
+    const app = await appWith(REVIEW_FIXTURE);
+    const { db, sql } = pg.handle;
+    const { pr } = await setupRepoAndPr(db, workspaceId);
+    const [agent] = await db.insert(t.agents).values({
+      workspaceId, name: 'Trace failure reviewer', provider: 'openai', model: 'gpt-4.1',
+      systemPrompt: 'Review test coverage.', repoIntel: false,
+    }).returning();
+
+    await sql`
+      create function reject_review_trace() returns trigger language plpgsql as $$
+        begin raise exception 'Trace storage unavailable'; end
+      $$
+    `;
+    await sql`
+      create trigger reject_review_trace before insert on run_traces
+      for each row when (new.trace #>> '{config,agent}' = 'Trace failure reviewer')
+      execute function reject_review_trace()
+    `;
+
+    try {
+      const started = await app.inject({
+        method: 'POST', url: `/pulls/${pr.id}/review`, payload: { agentId: agent!.id },
+      });
+      expect(started.statusCode).toBe(200);
+      const runId = started.json().runs[0].run_id;
+      const events = await app.inject(`/runs/${runId}/events`);
+      expect(events.payload).toContain('Run failed');
+
+      const [run] = await db.select().from(t.agentRuns).where(eq(t.agentRuns.id, runId));
+      expect(run?.status).toBe('failed');
+      expect((await app.inject(`/pulls/${pr.id}/runs/active`)).json()).toEqual([]);
+      expect((await app.inject(`/pulls/${pr.id}/reviews`)).json()).toEqual([]);
+      expect((await app.inject(`/runs/${runId}/trace`)).statusCode).toBe(404);
+    } finally {
+      await app.close();
+      await sql`drop trigger reject_review_trace on run_traces`;
+      await sql`drop function reject_review_trace()`;
+    }
   });
 });

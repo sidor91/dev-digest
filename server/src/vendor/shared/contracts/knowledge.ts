@@ -115,7 +115,7 @@ export type MemoryItem = z.infer<typeof MemoryItem>;
 export const SkillType = z.enum(['rubric', 'convention', 'security', 'custom']);
 export type SkillType = z.infer<typeof SkillType>;
 
-export const SkillSource = z.enum(['manual', 'imported_url', 'extracted', 'community']);
+export const SkillSource = z.enum(['manual', 'imported_file', 'imported_url', 'extracted', 'community']);
 export type SkillSource = z.infer<typeof SkillSource>;
 
 export const Skill = z.object({
@@ -130,6 +130,32 @@ export const Skill = z.object({
   evidence_files: z.array(z.string()).nullish(),
 });
 export type Skill = z.infer<typeof Skill>;
+
+export const SkillVersion = z.object({
+  version: z.number().int().positive(),
+  body: z.string(),
+  created_at: z.string().datetime(),
+});
+export type SkillVersion = z.infer<typeof SkillVersion>;
+
+const statsCount = z.number().int().nonnegative();
+const SkillMetrics = z.object({
+  used_by: statsCount,
+  runs_30d: statsCount,
+  workspace_runs_30d: statsCount,
+  findings_30d: statsCount,
+  accepted_30d: statsCount,
+  decided_30d: statsCount,
+});
+
+export const SkillSummary = SkillMetrics.extend({ id: z.string() });
+export type SkillSummary = z.infer<typeof SkillSummary>;
+
+export const SkillStats = SkillMetrics.extend({
+  agents: z.array(z.object({ id: z.string(), name: z.string(), enabled: z.boolean() })),
+  categories: z.array(z.object({ category: z.string(), count: statsCount })),
+});
+export type SkillStats = z.infer<typeof SkillStats>;
 
 export const CommunitySkill = z.object({
   name: z.string(),
@@ -195,6 +221,7 @@ export const AgentSkillLink = z.object({
   agent_id: z.string(),
   skill_id: z.string(),
   order: z.number().int(),
+  enabled: z.boolean(),
 });
 export type AgentSkillLink = z.infer<typeof AgentSkillLink>;
 

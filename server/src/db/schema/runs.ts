@@ -3,6 +3,7 @@ import { check, doublePrecision, index, pgTable, uuid, text, integer, jsonb, tim
 import { workspaces } from './core';
 import { agents } from './agents';
 import { pullRequests } from './pulls';
+import type { RunSkill } from '../../modules/reviews/application/run-skill.js';
 
 // ============================================================ Observability
 
@@ -26,6 +27,7 @@ export const agentRuns = pgTable('agent_runs', {
   error: text('error'),
   source: text('source', { enum: ['local', 'ci'] }).notNull().default('local'),
   findingsCount: integer('findings_count'),
+  skillsUsed: jsonb('skills_used').$type<RunSkill[]>(),
   grounding: text('grounding'),
   /** Review score (0-100) for this run; null on failed/cancelled runs. */
   score: integer('score'),

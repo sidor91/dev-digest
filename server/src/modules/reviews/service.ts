@@ -4,7 +4,7 @@ import { AppError, NotFoundError } from '../../platform/errors.js';
 import type { AgentRow } from '../../db/rows.js';
 import { ReviewRepository } from './repository.js';
 import { type ReviewDto, type ReviewDtoFinding } from './helpers.js';
-import { ReviewRunExecutor, type Logger } from './run-executor.js';
+import { ReviewRunExecutor, type Logger, type ReviewJob } from './run-executor.js';
 import { actOnFinding as actOnFindingImpl } from './findings.js';
 import { reviewToDto } from './helpers.js';
 
@@ -115,17 +115,21 @@ export class ReviewService {
     // the client persists these in global state and subscribes to the SSE
     // stream. The actual (slow) review runs in the background below.
     const runs: { run_id: string; agent_id: string; agent_name: string }[] = [];
-    const jobs: { agent: AgentRow; runId: string }[] = [];
+    const jobs: ReviewJob[] = [];
+    const skillSnapshots = await this.repo.snapshotRunSkills(workspaceId, targets.map((agent) => agent.id));
     for (const agent of targets) {
+      const skills = skillSnapshots.get(agent.id) ?? [];
+      const skillsUsed = skills.map(({ id, name, version }) => ({ id, name, version }));
       const runId = await this.repo.createAgentRun({
         workspaceId,
         agentId: agent.id,
         prId,
         provider: agent.provider,
         model: agent.model,
+        skillsUsed,
       });
       runs.push({ run_id: runId, agent_id: agent.id, agent_name: agent.name });
-      jobs.push({ agent, runId });
+      jobs.push({ agent, runId, skills, skillsUsed });
     }
 
     // Fire-and-forget: the HTTP response returns now with the runIds; reviews

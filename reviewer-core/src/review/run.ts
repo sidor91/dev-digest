@@ -85,6 +85,8 @@ export interface ReviewInput {
   sessionId?: string;
   /** Progress sink. */
   onEvent?: (e: ReviewEvent) => void;
+  /** Observe the assembly immediately before the adapter receives the request. */
+  onPrompt?: (assembly: PromptAssembly) => void;
   /**
    * Cancellation checkpoint, called before each (expensive) chunk LLM call.
    * Supply a function that THROWS to abort mid-run (the caller owns the error
@@ -174,6 +176,7 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
     );
     const a = assemblePrompt({ ...promptParts, diff: chunk.diffText });
     if (mode === 'single-pass') assembly = a.assembly;
+    input.onPrompt?.(a.assembly);
     const res = await input.llm.completeStructured<Review>({
       model: input.model,
       schema: ReviewSchema,

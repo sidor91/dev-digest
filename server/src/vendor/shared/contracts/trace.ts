@@ -39,6 +39,8 @@ export type ToolCall = z.infer<typeof ToolCall>;
 export const PromptAssembly = z.object({
   system: z.string(),
   skills: z.string().nullish(),
+  /** Estimated tokens for one assembled Skills block, including its heading. */
+  skills_tokens: z.number().int().nonnegative().optional(),
   memory: z.string().nullish(),
   specs: z.string().nullish(),
   /** Callers-of-changed-symbols digest (T1.3); null when absent. */
@@ -78,6 +80,11 @@ export const RunTrace = z.object({
     model: z.string(),
     pr: z.number().int().nullish(),
     source: z.enum(['local', 'ci']).default('local'),
+    skills: z.array(z.object({
+      id: z.string(),
+      name: z.string(),
+      version: z.number().int(),
+    })).optional(),
   }),
   stats: RunStats,
   prompt_assembly: PromptAssembly,
