@@ -1,4 +1,4 @@
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, sql } from 'drizzle-orm';
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
 import type { CiFailOn, Provider, ReviewStrategy } from '@devdigest/shared';
@@ -45,8 +45,63 @@ export interface UpdateAgent {
 export class AgentsRepository {
   constructor(private db: Db) {}
 
-  async list(workspaceId: string): Promise<AgentRow[]> {
-    return this.db.select().from(t.agents).where(eq(t.agents.workspaceId, workspaceId));
+  async list(workspaceId: string) {
+    const recentRuns = this.db.$with('recent_agent_runs').as(
+      this.db.select({ id: t.agentRuns.id, agentId: t.agentRuns.agentId, costUsd: t.agentRuns.costUsd })
+        .from(t.agentRuns)
+        .where(and(
+          eq(t.agentRuns.workspaceId, workspaceId),
+          eq(t.agentRuns.status, 'done'),
+          gte(t.agentRuns.ranAt, sql`now() - interval '7 days'`),
+        )),
+    );
+    // Aggregate runs and decisions separately so findings cannot multiply a run's cost.
+    const runStats = this.db.$with('agent_run_stats').as(
+      this.db.select({
+        agentId: recentRuns.agentId,
+        runs: sql<number>`count(*)::integer`.as('runs'),
+        avgCost: sql<number | null>`avg(${recentRuns.costUsd})`.as('avg_cost'),
+      }).from(recentRuns).groupBy(recentRuns.agentId),
+    );
+    const decisions = this.db.$with('agent_decisions').as(
+      this.db.select({
+        agentId: recentRuns.agentId,
+        acceptRate: sql<number | null>`
+          count(${t.findings.acceptedAt})::float8 /
+          nullif(count(*) filter (where ${t.findings.acceptedAt} is not null or ${t.findings.dismissedAt} is not null), 0)
+        `.as('accept_rate'),
+      }).from(recentRuns)
+        .innerJoin(t.reviews, and(eq(t.reviews.runId, recentRuns.id), eq(t.reviews.workspaceId, workspaceId)))
+        .innerJoin(t.findings, eq(t.findings.reviewId, t.reviews.id))
+        .groupBy(recentRuns.agentId),
+    );
+    const enabledSkills = this.db.$with('enabled_agent_skills').as(
+      this.db.select({
+        agentId: t.agentSkills.agentId,
+        count: sql<number>`count(*)::integer`.as('skill_count'),
+      }).from(t.agentSkills)
+        .innerJoin(t.skills, eq(t.skills.id, t.agentSkills.skillId))
+        .innerJoin(t.agents, eq(t.agents.id, t.agentSkills.agentId))
+        .where(and(
+          eq(t.agents.workspaceId, workspaceId),
+          eq(t.skills.workspaceId, workspaceId),
+          eq(t.agentSkills.enabled, true),
+          eq(t.skills.enabled, true),
+        ))
+        .groupBy(t.agentSkills.agentId),
+    );
+
+    return this.db.with(recentRuns, runStats, decisions, enabledSkills).select({
+      agent: t.agents,
+      enabledSkillCount: sql<number>`coalesce(${enabledSkills.count}, 0)`,
+      runs: sql<number>`coalesce(${runStats.runs}, 0)`,
+      acceptRate: decisions.acceptRate,
+      avgCost: runStats.avgCost,
+    }).from(t.agents)
+      .leftJoin(enabledSkills, eq(enabledSkills.agentId, t.agents.id))
+      .leftJoin(runStats, eq(runStats.agentId, t.agents.id))
+      .leftJoin(decisions, eq(decisions.agentId, t.agents.id))
+      .where(eq(t.agents.workspaceId, workspaceId));
   }
 
   async listEnabled(workspaceId: string): Promise<AgentRow[]> {

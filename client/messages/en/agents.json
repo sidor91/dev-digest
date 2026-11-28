@@ -1,7 +1,14 @@
 {
   "card": {
     "noDescription": "No description",
-    "skillCount": "{count} skills"
+    "skillCount": "{count, plural, one {# skill} other {# skills}}",
+    "toggle": "Enable {name}",
+    "delete": "Delete agent",
+    "deleteConfirm": "Delete agent “{name}”? This cannot be undone.",
+    "stats": "Last 7 days",
+    "runs": "{count, plural, one {# run} other {# runs}}",
+    "acceptance": "{rate} accept",
+    "avgCost": "{cost} avg"
   },
   "list": {
     "breadcrumbLab": "Skills Lab",

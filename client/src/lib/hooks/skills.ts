@@ -44,7 +44,7 @@ export function useUpdateSkill() {
   return useMutation({
     mutationFn: ({ id, patch }: { id: string; patch: Partial<EditableSkill> }) =>
       api.patch<Skill>(`/skills/${id}`, patch),
-    onSuccess: async (skill) => {
+    onSuccess: async (skill, { patch }) => {
       await qc.cancelQueries({ queryKey: catalogKey });
       qc.setQueryData<Skill[]>(catalogKey, (current) =>
         current?.map((entry) => entry.id === skill.id ? skill : entry),
@@ -53,6 +53,7 @@ export function useUpdateSkill() {
         qc.invalidateQueries({ queryKey: catalogKey }),
         qc.invalidateQueries({ queryKey: versionsKey(skill.id) }),
         qc.invalidateQueries({ queryKey: skillStatsKey }),
+        ...(patch.enabled !== undefined ? [qc.invalidateQueries({ queryKey: ["agents"] })] : []),
       ]);
     },
   });

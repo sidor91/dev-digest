@@ -33,6 +33,8 @@ Record verified lessons from server work. Describe the symptom, cause, and reusa
 
 - 2026-11-28 — A conventions scan that finishes late can overwrite evidence from a newer scan even when both citations accurately match their Git commits. Allocate the scan order before sampling and compare it per candidate in the same PostgreSQL upsert that writes the evidence. The reverse-completion regression in `server/test/conventions.it.test.ts` verified that the newer SHA, snippet, lines, and confidence survive with the same ID, acceptance, and manual wording.
 
+- 2026-11-28 — Aggregating agent run costs after joining findings gives runs with more findings extra weight. Aggregate completed runs and finding decisions separately over the same time window and join the aggregates by agent. The PostgreSQL test in `server/test/agent-skill-links.it.test.ts` verified a $0.06 average across two priced runs even though all three findings belonged to the cheaper run and a third run had no price.
+
 ## Tool & Library Notes
 
 - 2026-11-26 — The Codex local test environment can supply multiple `GIT_CONFIG_KEY_n` and `GIT_CONFIG_VALUE_n` pairs. `gitAt` allows the count and slot 0 through simple-git, so a subprocess with a larger inherited count fails before reading `origin` with `missing config key GIT_CONFIG_KEY_1`. `scrubRemote` catches the read error and leaves the fixture URL in place. A temporary Git repo confirmed that the same local read and rewrite work with an explicit subprocess environment. Evidence: `server/src/adapters/git/simple-git.ts` (`gitAt`, `scrubRemote`) and `npm test -- test/git-adapter-safety.test.ts -t 'scrubs a PAT'` from `server/`.

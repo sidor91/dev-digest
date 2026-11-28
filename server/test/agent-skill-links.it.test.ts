@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { eq, sql } from 'drizzle-orm';
 import { buildApp } from '../src/app.js';
 import { MockGitClient, MockGitHubClient } from '../src/adapters/mocks.js';
-import { agents, agentVersions, skills, skillVersions, workspaces } from '../src/db/schema.js';
+import { agentRuns, agents, agentVersions, findings, pullRequests, reviews, skills, skillVersions, workspaces } from '../src/db/schema.js';
 import { seed } from '../src/db/seed.js';
 import { seedTestQualityReviewer } from '../src/db/seed-test-quality.js';
 import { loadConfig } from '../src/platform/config.js';
@@ -44,6 +44,11 @@ describe.skipIf(!hasDocker)('agent skill links with Postgres', () => {
     const general = agentRows.find((agent) => agent.name === 'General Reviewer')!;
     const qualityUrl = `/agents/${quality.id}/skills`;
     const generalUrl = `/agents/${general.id}/skills`;
+    async function card(id: string) {
+      const response = await app.inject('/agents');
+      expect(response.statusCode).toBe(200);
+      return response.json<Array<{ id: string; enabled_skill_count: number }>>().find((agent) => agent.id === id);
+    }
     const toList = (result: Awaited<ReturnType<typeof app.inject>>) =>
       result.json<{ skill_id: string; order: number; enabled: boolean }[]>()
         .map(({ skill_id, order, enabled }) => ({ skill_id, order, enabled }));
@@ -53,6 +58,8 @@ describe.skipIf(!hasDocker)('agent skill links with Postgres', () => {
       { skill_id: mocks.id, order: 1, enabled: true },
       { skill_id: deterministic.id, order: 2, enabled: true },
     ]);
+    expect(await card(quality.id)).toMatchObject({ enabled_skill_count: 3 });
+    expect(await card(general.id)).toMatchObject({ enabled_skill_count: 0 });
     const replacement = { links: [
       { skill_id: deterministic.id, enabled: true },
       { skill_id: errors.id, enabled: false },
@@ -61,6 +68,7 @@ describe.skipIf(!hasDocker)('agent skill links with Postgres', () => {
     const updated = await app.inject({ method: 'POST', url: qualityUrl, payload: replacement });
     expect(updated.statusCode).toBe(200);
     expect(toList(updated)).toEqual(expected);
+    expect(await card(quality.id)).toMatchObject({ enabled_skill_count: 1 });
     const legacyLink = await app.inject({ method: 'POST', url: generalUrl, payload: { skill_id: errors.id } });
     expect(toList(legacyLink)).toEqual([{ skill_id: errors.id, order: 0, enabled: true }]);
 
@@ -69,6 +77,8 @@ describe.skipIf(!hasDocker)('agent skill links with Postgres', () => {
       expect(changed.statusCode).toBe(200);
       expect(toList(await app.inject(qualityUrl))).toEqual(expected);
       expect(toList(await app.inject(generalUrl))).toEqual(toList(legacyLink));
+      expect(await card(general.id)).toMatchObject({ enabled_skill_count: enabled ? 1 : 0 });
+      expect(await card(quality.id)).toMatchObject({ enabled_skill_count: 1 });
     }
 
     const db = pg.handle.db;
@@ -140,6 +150,45 @@ describe.skipIf(!hasDocker)('agent skill links with Postgres', () => {
     expect(removed.statusCode).toBe(200);
     expect(toList(await app.inject(qualityUrl))).toEqual(expected.slice(0, 1));
     expect(toList(await app.inject(generalUrl))).toEqual([]);
+  });
+
+  it('summarizes completed runs and decided findings over seven days without multiplying costs', async () => {
+    const db = pg.handle.db;
+    const created = await app.inject({
+      method: 'POST', url: '/agents', payload: {
+        name: 'Card metrics fixture', provider: 'openrouter', model: 'model', system_prompt: 'Review tests.',
+      },
+    });
+    expect(created.statusCode).toBe(201);
+    const agentId = created.json<{ id: string }>().id;
+    const [pull] = await db.select().from(pullRequests).where(eq(pullRequests.workspaceId, workspaceId)).limit(1);
+    const recent = { workspaceId, agentId, prId: pull!.id, status: 'done' };
+    const [priced] = await db.insert(agentRuns).values([
+      { ...recent, costUsd: 0.04 },
+      { ...recent, costUsd: 0.08 },
+      { ...recent, costUsd: null },
+      { ...recent, costUsd: 5, status: 'failed' },
+      { ...recent, costUsd: 5, ranAt: new Date(Date.now() - 8 * 86_400_000) },
+    ]).returning({ id: agentRuns.id });
+    const [review] = await db.insert(reviews).values({
+      workspaceId, prId: pull!.id, agentId, runId: priced!.id, kind: 'review',
+    }).returning({ id: reviews.id });
+    const finding = {
+      reviewId: review!.id, file: 'fixture.ts', startLine: 1, endLine: 1, severity: 'WARNING',
+      category: 'test', title: 'Fixture', rationale: 'Fixture', confidence: 1,
+    };
+    await db.insert(findings).values([
+      { ...finding, acceptedAt: new Date() },
+      { ...finding, dismissedAt: new Date() },
+      finding,
+    ]);
+    const response = await app.inject('/agents');
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toContainEqual(expect.objectContaining({
+      id: agentId,
+      enabled_skill_count: 0,
+      stats_7d: { runs: 3, accept_rate: 0.5, avg_cost_usd: 0.06 },
+    }));
   });
 
   it('preserves the existing order with gaps and compacts before an append at the integer limit', async () => {

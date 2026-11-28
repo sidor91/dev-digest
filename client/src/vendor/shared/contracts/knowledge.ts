@@ -217,6 +217,16 @@ export const Agent = z.object({
 });
 export type Agent = z.infer<typeof Agent>;
 
+export const AgentListItem = Agent.extend({
+  enabled_skill_count: z.number().int().nonnegative(),
+  stats_7d: z.object({
+    runs: z.number().int().nonnegative(),
+    accept_rate: z.number().min(0).max(1).nullable(),
+    avg_cost_usd: z.number().nullable(),
+  }),
+});
+export type AgentListItem = z.infer<typeof AgentListItem>;
+
 export const AgentSkillLink = z.object({
   agent_id: z.string(),
   skill_id: z.string(),
