@@ -50,7 +50,8 @@
     "defaultDescription": "Coding conventions accepted for this repository.",
     "cancel": "Cancel",
     "submit": "Create skill",
-    "stale": "Some selected conventions are no longer accepted. Check the current selection and review your Markdown.",
+    "stale": "Some selected conventions are no longer accepted. Review the updated selection and Markdown, then confirm them to continue.",
+    "confirmSelection": "Confirm selection and Markdown",
     "createError": "Could not create the skill. Try again."
   }
 }

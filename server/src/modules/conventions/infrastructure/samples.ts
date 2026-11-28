@@ -1,71 +1,77 @@
-import { readdir, realpath } from 'node:fs/promises';
-import { posix, resolve } from 'node:path';
+import { posix } from 'node:path';
 import type { GitClient } from '@devdigest/shared/adapters';
-import { readContainedFile } from '../../../platform/contained-read.js';
 import type { Checkout } from '../application/conventions.js';
 
-const CONFIGS = new Set([
-  'eslint.config.js', 'eslint.config.mjs', 'eslint.config.cjs',
-  'eslint.config.ts', 'eslint.config.mts', 'eslint.config.cts',
-  '.eslintrc', '.eslintrc.js', '.eslintrc.cjs', '.eslintrc.json', '.eslintrc.yml', '.eslintrc.yaml',
-  'tsconfig.json', 'tsconfig.base.json', 'tsconfig.build.json',
-  'prettier.config.js', 'prettier.config.mjs', 'prettier.config.cjs',
-  'prettier.config.ts', 'prettier.config.mts', 'prettier.config.cts',
-  '.prettierrc', '.prettierrc.json', '.prettierrc.json5', '.prettierrc.yml', '.prettierrc.yaml',
-  '.prettierrc.toml', '.prettierrc.js', '.prettierrc.mjs', '.prettierrc.cjs',
-]);
+const CONFIG_NAMES_BY_TOOL = {
+  eslint: [
+    'eslint.config.js', 'eslint.config.mjs', 'eslint.config.cjs',
+    'eslint.config.ts', 'eslint.config.mts', 'eslint.config.cts',
+    '.eslintrc', '.eslintrc.js', '.eslintrc.cjs', '.eslintrc.json', '.eslintrc.yml', '.eslintrc.yaml',
+  ].sort(),
+  typescript: ['tsconfig.json', 'tsconfig.base.json', 'tsconfig.build.json'].sort(),
+  prettier: [
+    'prettier.config.js', 'prettier.config.mjs', 'prettier.config.cjs',
+    'prettier.config.ts', 'prettier.config.mts', 'prettier.config.cts',
+    '.prettierrc', '.prettierrc.json', '.prettierrc.json5', '.prettierrc.yml', '.prettierrc.yaml',
+    '.prettierrc.toml', '.prettierrc.js', '.prettierrc.mjs', '.prettierrc.cjs',
+  ].sort(),
+};
+const CONFIG_NAMES = Object.values(CONFIG_NAMES_BY_TOOL).flat().sort();
+
+const SAMPLE_LIMIT = 12;
+const MAX_FILE_BYTES = 96 * 1024;
 
 export async function readSamples(
-  git: Pick<GitClient, 'currentHead'>,
+  git: Pick<GitClient, 'currentHead' | 'readFilesAt'>,
   getRankedPaths: () => Promise<string[]>,
-  checkout: Checkout & { clonePath: string },
+  checkout: Pick<Checkout, 'owner' | 'name'>,
 ) {
   const repo = { owner: checkout.owner, name: checkout.name };
-  const cloneRoot = await realpath(checkout.clonePath).catch(() => null);
   const sha = await git.currentHead(repo).catch(() => null);
-  if (!cloneRoot || !sha || !/^[a-f0-9]{40}$/i.test(sha)) return null;
+  if (!sha || !/^[a-f0-9]{40}$/i.test(sha)) return null;
 
-  const ranked = (await getRankedPaths()).slice(0, 12).filter(isCheckoutPath);
-  const configs = await configPaths(cloneRoot, ranked);
-  const paths = [...new Set([...ranked, ...configs])];
-  const sampled = await Promise.all(paths.map(async (path) => {
-    // Only ordinary checkout paths are candidates. A symlink could point at
-    // Git metadata even when it stays inside the clone.
-    const candidate = resolve(cloneRoot, path);
-    if (await realpath(candidate).catch(() => null) !== candidate) return null;
-    const content = await readContainedFile(cloneRoot, path, { maxBytes: 96 * 1024 });
-    if (!content?.trim() || content.includes('\0')) return null;
-    return [path, content.slice(0, 6_000)] as const;
-  }));
-  if (await git.currentHead(repo).catch(() => null) !== sha) return null;
-  return {
-    sha,
-    files: new Map(sampled.filter((entry) => entry !== null)),
-  };
+  const ranked = (await getRankedPaths()).slice(0, SAMPLE_LIMIT).filter(isCheckoutPath);
+  const options = { limit: SAMPLE_LIMIT, maxBytes: MAX_FILE_BYTES };
+  try {
+    const sources = await git.readFilesAt(repo, sha, ranked, options);
+    const directories = configDirectories(ranked);
+    // Reserve each tool's most relevant file, then spend remaining places in source order.
+    const preferredByTool = await Promise.all(Object.values(CONFIG_NAMES_BY_TOOL).map((names) =>
+      git.readFilesAt(repo, sha, configPaths(directories, names), { ...options, limit: 1 }),
+    ));
+    const preferred = new Map(preferredByTool.flatMap((files) => [...files]));
+    const remainingPaths = configPaths(directories, CONFIG_NAMES).filter((path) => !preferred.has(path));
+    const remaining = await git.readFilesAt(repo, sha, remainingPaths, {
+      ...options,
+      limit: SAMPLE_LIMIT - preferred.size,
+    });
+    if (await git.currentHead(repo) !== sha) return null;
+
+    const files = new Map([...sources, ...preferred, ...remaining].map(
+      ([path, content]) => [path, content.slice(0, 6_000)],
+    ));
+    return { sha, files };
+  } catch {
+    return null;
+  }
 }
 
 function isCheckoutPath(path: string): boolean {
-  return !path.includes('\\') && !path.includes(':') && path.split('/').every(
+  return !path.includes('\\') && !path.includes(':') && !path.includes('\0') && path.split('/').every(
     (part) => part && part !== '.' && part !== '..' && part.toLowerCase() !== '.git',
   );
 }
 
-async function configPaths(cloneRoot: string, ranked: string[]) {
-  // In a multi-package repo, package-level configs sit above ranked sources.
-  const directories = new Set(['.']);
+function configDirectories(ranked: string[]) {
+  const directories = new Set<string>();
   for (const path of ranked) {
     for (let directory = posix.dirname(path); directory !== '.'; directory = posix.dirname(directory)) {
       directories.add(directory);
     }
   }
-  const paths = await Promise.all([...directories].map(async (directory) => {
-    const folder = resolve(cloneRoot, directory);
-    if (await realpath(folder).catch(() => null) !== folder) return [];
-    const entries = await readdir(folder, { withFileTypes: true }).catch(() => []);
-    return entries
-      .filter((entry) => entry.isFile() && CONFIGS.has(entry.name))
-      .map((entry) => posix.join(directory, entry.name))
-      .sort();
-  }));
-  return paths.flat().slice(0, 12);
+  return [...directories, '.'];
+}
+
+function configPaths(directories: string[], names: string[]) {
+  return directories.flatMap((directory) => names.map((name) => posix.join(directory, name)));
 }

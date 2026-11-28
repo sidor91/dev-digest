@@ -293,6 +293,19 @@ export class MockGitClient implements GitClient {
   async readFile(_repo: RepoRef, path: string): Promise<string> {
     return this.opts.files?.[path] ?? '';
   }
+
+  async readFilesAt(
+    _repo: RepoRef,
+    _sha: string,
+    paths: string[],
+    { limit, maxBytes }: { limit: number; maxBytes: number },
+  ): Promise<Map<string, string>> {
+    const files = paths.flatMap((path) => {
+      const content = this.opts.files?.[path];
+      return content?.trim() && !content.includes('\0') && Buffer.byteLength(content) <= maxBytes ? [[path, content] as const] : [];
+    });
+    return new Map(files.slice(0, limit));
+  }
 }
 
 // ---------- Mock CodeIndex ----------

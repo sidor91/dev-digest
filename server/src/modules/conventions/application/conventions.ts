@@ -46,9 +46,10 @@ export type GroundedCandidate = {
 };
 
 export interface CandidateStore {
+  nextScanOrder(): Promise<bigint>;
   checkout(scope: RepoScope): Promise<Checkout | undefined>;
   list(scope: RepoScope): Promise<Candidate[]>;
-  saveScan(scope: RepoScope, candidates: GroundedCandidate[]): Promise<Candidate[]>;
+  saveScan(scope: RepoScope, scanOrder: bigint, candidates: GroundedCandidate[]): Promise<Candidate[]>;
   update(scope: RepoScope, id: string, patch: CandidatePatch): Promise<Candidate | undefined>;
 }
 
@@ -64,6 +65,7 @@ export class ConventionScanner {
   constructor(private readonly store: CandidateStore, private readonly ports: ScanPorts) {}
 
   async scan(scope: RepoScope) {
+    const scanOrder = await this.store.nextScanOrder();
     const checkout = await this.store.checkout(scope);
     if (!checkout) return { kind: 'not_found' } as const;
     if (!checkout.clonePath) return { kind: 'checkout_unavailable' } as const;
@@ -92,7 +94,7 @@ export class ConventionScanner {
         confidence: model.confidence,
       });
     }
-    const candidates = await this.store.saveScan(scope, [...grounded.values()]);
+    const candidates = await this.store.saveScan(scope, scanOrder, [...grounded.values()]);
     return { kind: 'ok', candidates } as const;
   }
 }

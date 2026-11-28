@@ -227,6 +227,13 @@ export interface GitClient {
   blame(repo: RepoRef, path: string): Promise<BlameLine[]>;
   log(repo: RepoRef, path?: string): Promise<GitCommit[]>;
   readFile(repo: RepoRef, path: string): Promise<string>;
+  /** Read bounded nonempty text from regular files in an immutable commit, in requested path order. */
+  readFilesAt(
+    repo: RepoRef,
+    sha: string,
+    paths: string[],
+    options: { limit: number; maxBytes: number },
+  ): Promise<Map<string, string>>;
   clonePathFor(repo: RepoRef): string;
 }
 

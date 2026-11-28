@@ -262,6 +262,39 @@ export class SimpleGitClient implements GitClient {
     }
     return readFile(target, 'utf8');
   }
+
+  async readFilesAt(
+    repo: RepoRef,
+    sha: string,
+    paths: string[],
+    { limit, maxBytes }: { limit: number; maxBytes: number },
+  ): Promise<Map<string, string>> {
+    if (!/^[0-9a-f]{40}$/i.test(sha)) throw new Error('Expected a full commit SHA');
+    const git = this.git(repo);
+    const files = new Map<string, string>();
+    // Limit each Git command's argument list when looking up many config paths.
+    const batchSize = 32;
+    for (let i = 0; i < paths.length && files.size < limit; i += batchSize) {
+      const batch = paths.slice(i, i + batchSize);
+      const tree = await git.raw([
+        '--no-replace-objects', '--literal-pathspecs', 'ls-tree', '-zl', '--full-tree', sha, '--', ...batch,
+      ]);
+      const blobs = new Map<string, string>();
+      for (const entry of tree.split('\0')) {
+        // Check tree mode as well as object type. Symlinks also have blob objects.
+        const match = /^100(?:644|755) blob ([0-9a-f]{40}) +([0-9]+)\t([\s\S]+)$/.exec(entry);
+        if (match && Number(match[2]) <= maxBytes) blobs.set(match[3]!, match[1]!);
+      }
+      for (const path of batch) {
+        if (files.size === limit) break;
+        const blob = blobs.get(path);
+        if (!blob) continue;
+        const content = await git.raw(['--no-replace-objects', 'cat-file', 'blob', blob]);
+        if (content.trim() && !content.includes('\0')) files.set(path, content);
+      }
+    }
+    return files;
+  }
 }
 
 function parseBlamePorcelain(raw: string): BlameLine[] {

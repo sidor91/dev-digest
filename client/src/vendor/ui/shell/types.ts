@@ -20,6 +20,8 @@ export interface ShellContext {
   Link?: LinkLike;
   /** Active nav key (e.g. "pulls"). */
   activeKey?: string;
+  /** Translated sidebar labels keyed by navigation item. */
+  navLabels?: Readonly<Record<string, string>>;
   /** Active repo id, used to fill :repoId in hrefs. */
   repoId?: string | null;
   repos?: RepoSummary[];

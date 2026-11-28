@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import type { Db } from '../../../db/client.js';
-import { conventions, repos } from '../../../db/schema.js';
+import { conventionScanOrder, conventions, repos } from '../../../db/schema.js';
 import { createSkillWithVersion } from '../../skills/infrastructure/skills-repository.js';
 import type { CandidatePatch, CandidateStore, GroundedCandidate, RepoScope } from '../application/conventions.js';
 import type { ConventionSkillDraft } from '../application/skill.js';
@@ -12,6 +12,13 @@ function scopeCondition({ repoId, workspaceId }: RepoScope) {
 
 export class ConventionsRepository implements CandidateStore {
   constructor(private readonly db: Db) {}
+
+  async nextScanOrder(): Promise<bigint> {
+    const [row] = await this.db.execute<{ scan_order: string }>(
+      sql`select nextval(${conventionScanOrder.seqName})::text as scan_order`,
+    );
+    return BigInt(row!.scan_order);
+  }
 
   async checkout({ repoId, workspaceId }: RepoScope) {
     const [row] = await this.db.select({
@@ -27,11 +34,12 @@ export class ConventionsRepository implements CandidateStore {
       .orderBy(asc(conventions.rule), asc(conventions.id));
   }
 
-  async saveScan(scope: RepoScope, candidates: GroundedCandidate[]) {
+  async saveScan(scope: RepoScope, scanOrder: bigint, candidates: GroundedCandidate[]) {
     if (candidates.length) {
       const values = candidates.map((candidate) => ({
         ...scope,
         ...candidate,
+        evidenceScanOrder: scanOrder,
         originalKey: createHash('sha256').update(candidate.rule).digest('hex'),
       })).sort((a, b) => a.originalKey.localeCompare(b.originalKey));
       await this.db.insert(conventions).values(values).onConflictDoUpdate({
@@ -43,7 +51,9 @@ export class ConventionsRepository implements CandidateStore {
           evidenceEndLine: sql`excluded.evidence_end_line`,
           evidenceSha: sql`excluded.evidence_sha`,
           confidence: sql`excluded.confidence`,
+          evidenceScanOrder: scanOrder,
         },
+        setWhere: or(isNull(conventions.evidenceScanOrder), lt(conventions.evidenceScanOrder, scanOrder)),
       });
     }
     return this.list(scope);

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, expect, it, vi } from "vitest";
@@ -43,7 +43,10 @@ it("retries a failed scan, saves decisions, selects a subset and keeps a draft t
     }
     if (path.endsWith("/skills")) {
       requests.push(JSON.parse(String(init?.body)));
-      if (requests.length === 1) return Response.json({ error: { code: "conventions_changed" } }, { status: 409 });
+      if (requests.length === 1) {
+        candidates = candidates.map((item) => item.id === "amount" ? { ...item, status: "rejected" } : item);
+        return Response.json({ error: { code: "conventions_changed" } }, { status: 409 });
+      }
       return Response.json({ id: "created", name: "repo-conventions" }, { status: 201 });
     }
     if (init?.method === "PATCH") {
@@ -97,17 +100,30 @@ it("retries a failed scan, saves decisions, selects a subset and keeps a draft t
   click("Create skill");
   const dialog = within(await screen.findByRole("dialog", { name: "Create skill from conventions" }));
   expect(dialog.queryByRole("checkbox", { name: "Avoid whole dollars." })).toBeNull();
-  fireEvent.click(dialog.getByRole("checkbox", { name: "Use positive amounts." }));
+  const selectable = dialog.getByRole("checkbox", { name: "Use positive amounts." });
+  fireEvent.click(selectable);
   const markdown = dialog.getByRole("textbox", { name: "Markdown" });
   expect(markdown).toHaveValue("# repo-conventions\n\n- Store money in cents.\n");
-  fireEvent.change(markdown, { target: { value: "# Custom rule\n\nStore amounts in cents." } });
-  fireEvent.click(dialog.getByRole("button", { name: "Create skill" }));
+  fireEvent.click(selectable);
+  const originalDraft = "# Custom rule\n\nStore amounts in cents. Use positive amounts.";
+  fireEvent.change(markdown, { target: { value: originalDraft } });
+  const submit = dialog.getByRole("button", { name: "Create skill" });
+  fireEvent.click(submit);
   expect(await dialog.findByRole("alert")).toHaveTextContent("Some selected conventions are no longer accepted");
-  expect(markdown).toHaveValue("# Custom rule\n\nStore amounts in cents.");
-  fireEvent.click(dialog.getByRole("button", { name: "Create skill" }));
+  await waitFor(() => expect(dialog.queryByRole("checkbox", { name: "Use positive amounts." })).toBeNull());
+  expect(markdown).toHaveValue(originalDraft);
+  expect(submit).toBeDisabled();
+  fireEvent.click(submit);
+  expect(requests).toHaveLength(1);
+
+  const reviewedDraft = "# Custom rule\n\nStore amounts in cents.";
+  fireEvent.change(markdown, { target: { value: reviewedDraft } });
+  expect(submit).toBeDisabled();
+  fireEvent.click(dialog.getByRole("button", { name: "Confirm selection and Markdown" }));
+  fireEvent.click(submit);
   expect(await screen.findByText("Created repo-conventions.")).toBeInTheDocument();
   expect(requests).toEqual([
-    expect.objectContaining({ candidate_ids: ["quote"], body: "# Custom rule\n\nStore amounts in cents." }),
-    expect.objectContaining({ candidate_ids: ["quote"], body: "# Custom rule\n\nStore amounts in cents." }),
+    expect.objectContaining({ candidate_ids: ["quote", "amount"], body: originalDraft }),
+    expect.objectContaining({ candidate_ids: ["quote"], body: reviewedDraft }),
   ]);
 });

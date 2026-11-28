@@ -17,6 +17,8 @@ Record verified lessons from client work. Describe the symptom, cause, and reusa
 
 - 2026-11-28 — A long-running Next.js dev server can retain the old source path after a module is renamed. In the Skills worktree, both `/` and `/skills` returned 500 and SWC tried to open `skillPresentation.ts` after its rename to `skillPresentation.tsx`. Restarting the dev server after moving aside `client/.next` restored both routes. Chrome opened Config and Stats without errors.
 
+- 2026-11-28 — Refetching accepted conventions after a create-skill conflict can remove a selected ID while leaving its rule in edited Markdown. Require explicit review of the refreshed selection and draft before re-enabling submit. The conflict regression in `client/src/app/repos/[repoId]/conventions/_components/ConventionsPanel.test.tsx` verified that a second submit is blocked and the draft survives.
+
 ## Codebase Patterns
 
 - 2026-11-26 — The screen width can overstate the space available for PR-list tables because AppFrame keeps the 264 px sidebar beside the content. At a 390 px viewport, the original list gutters left 60 px for the scroller. Responsive gutters gave it 124 px, enough to reveal the full 116 px Cost column. Evidence: browser smoke test at 390 px and `client/src/app/repos/[repoId]/pulls/styles.ts` (`pageGutter`, `tableScroll`).

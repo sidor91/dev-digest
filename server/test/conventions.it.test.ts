@@ -1,4 +1,5 @@
-import { copyFile, mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { copyFile, mkdtemp, mkdir, readFile, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
@@ -7,7 +8,8 @@ import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ConventionCandidate, Skill } from '@devdigest/shared';
 import { buildApp } from '../src/app.js';
-import { MockGitClient, MockLLMProvider } from '../src/adapters/mocks.js';
+import { SimpleGitClient } from '../src/adapters/git/simple-git.js';
+import { MockLLMProvider } from '../src/adapters/mocks.js';
 import { createDb } from '../src/db/client.js';
 import { runMigrations } from '../src/db/migrate.js';
 import { DEFAULT_WORKSPACE_NAME, seed } from '../src/db/seed.js';
@@ -17,7 +19,9 @@ import { loadConfig } from '../src/platform/config.js';
 import { dockerAvailable, startPg, type PgFixture } from './helpers/pg.js';
 
 const suite = (await dockerAvailable()) ? describe : describe.skip;
-const sha = 'a'.repeat(40);
+const ref = { owner: 'fixture', name: 'shipping' };
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
 const first = { rule: 'Use integer cents', evidence_path: 'src/quote.ts', evidence_snippet: 'const cents = 500;', confidence: 0.9 };
 const second = { rule: 'Use strict TypeScript', evidence_path: 'src/tsconfig.json', evidence_snippet: '"strict": true', confidence: 0.95 };
 const third = { ...first, rule: 'Name the variable cents' };
@@ -26,12 +30,16 @@ const fixtures = { ConventionExtraction: { candidates: [
   { ...first, rule: 'Fabricated quote', evidence_snippet: 'const cents = 999;' },
   { ...first, rule: 'Unselected file', evidence_path: 'unselected.ts' },
   { ...first, rule: 'Symlinked file', evidence_path: 'src/symlink.ts' },
+  { ...first, rule: 'Uncommitted source', evidence_snippet: '// local edit' },
+  { ...first, rule: 'Untracked config', evidence_path: 'src/.prettierrc', evidence_snippet: '"semi": false' },
 ] } };
 
 suite('Repository conventions', () => {
   let pg: PgFixture;
   let app: FastifyInstance;
+  let cloneDir: string;
   let clone: string;
+  let sha: string;
   let path: string;
   let otherPath: string;
   const llm = new MockLLMProvider('anthropic', { structuredBySchema: fixtures });
@@ -40,12 +48,24 @@ suite('Repository conventions', () => {
 
   beforeAll(async () => {
     pg = await startPg();
-    clone = await mkdtemp(join(tmpdir(), 'conventions-test-'));
-    await mkdir(join(clone, 'src'));
+    cloneDir = await mkdtemp(join(tmpdir(), 'conventions-test-'));
+    const gitClient = new SimpleGitClient(cloneDir);
+    clone = gitClient.clonePathFor(ref);
+    await mkdir(join(clone, 'src'), { recursive: true });
+    git(clone, 'init', '-q');
+    git(clone, 'config', 'user.email', 'test@example.com');
+    git(clone, 'config', 'user.name', 'Conventions test');
     await writeFile(join(clone, 'src/quote.ts'), '// quote\nconst cents = 500;\n');
     await writeFile(join(clone, 'unselected.ts'), 'const cents = 500;\n');
     await symlink('../unselected.ts', join(clone, 'src/symlink.ts'));
     await writeFile(join(clone, 'src/tsconfig.json'), '{"compilerOptions":{"strict": true}}\n');
+    git(clone, 'add', '.');
+    git(clone, 'commit', '-q', '-m', 'Fixture');
+    sha = git(clone, 'rev-parse', 'HEAD');
+    await writeFile(join(clone, 'src/quote.ts'), '// local edit\n// quote\nconst cents = 500;\n');
+    await writeFile(join(clone, 'src/.prettierrc'), '{"semi": false}\n');
+    await unlink(join(clone, 'src/symlink.ts'));
+    await writeFile(join(clone, 'src/symlink.ts'), 'const cents = 500;\n');
     const { db } = pg.handle;
     await seed(db);
     const [workspace] = await db.select().from(t.workspaces).where(eq(t.workspaces.name, DEFAULT_WORKSPACE_NAME));
@@ -58,7 +78,7 @@ suite('Repository conventions', () => {
     otherPath = `/repos/${other!.id}/conventions`;
     app = await buildApp({
       config: loadConfig({ ...process.env, NODE_ENV: 'test' }), db,
-      overrides: { git: new MockGitClient({ head: sha }), llm: { anthropic: llm } },
+      overrides: { git: gitClient, llm: { anthropic: llm } },
     });
     const settings = await app.inject({
       method: 'PUT', url: '/settings',
@@ -71,7 +91,7 @@ suite('Repository conventions', () => {
     sample.mockRestore();
     await app?.close();
     await pg?.stop();
-    if (clone) await rm(clone, { recursive: true, force: true });
+    if (cloneDir) await rm(cloneDir, { recursive: true, force: true });
   });
 
   it('grounds exact evidence with one structured call and keeps decisions, edits, and IDs on rescan', async () => {
@@ -104,13 +124,16 @@ suite('Repository conventions', () => {
       expect.objectContaining({ id: byRule(third.rule).id, status: 'rejected' }),
     ]));
     await writeFile(join(clone, 'src/quote.ts'), '// quote\n// local convention\nconst cents = 500;\n');
+    git(clone, 'add', 'src/quote.ts');
+    git(clone, 'commit', '-q', '-m', 'Move the quote');
+    const newSha = git(clone, 'rev-parse', 'HEAD');
     fixtures.ConventionExtraction.candidates.push({ ...second, rule: 'Keep strict mode explicit' });
     const rescan = await app.inject({ method: 'POST', url: `${path}/scan` });
     expect(rescan.statusCode, rescan.body).toBe(200);
     const rescanned = rescan.json<ConventionCandidate[]>();
     expect(rescanned).toHaveLength(4);
     expect(rescanned).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id, status: 'accepted', rule: 'Represent every quote in integer cents', evidence_start_line: 3 }),
+      expect.objectContaining({ id, status: 'accepted', rule: 'Represent every quote in integer cents', evidence_sha: newSha, evidence_start_line: 3 }),
       expect.objectContaining({ id: byRule(second.rule).id, status: 'accepted' }),
       expect.objectContaining({ id: byRule(third.rule).id, status: 'rejected' }),
       expect.objectContaining({ rule: 'Keep strict mode explicit', status: 'pending' }),
@@ -136,7 +159,67 @@ suite('Repository conventions', () => {
     expect((await app.inject({ method: 'POST', url: `${otherPath}/scan` })).statusCode).toBe(409);
     expect(llm.calls).toHaveLength(2);
   });
-  it('preserves IDs, decisions, and evidence when upgrading legacy duplicates', async () => {
+  it('keeps newer evidence when scans finish in reverse order', async () => {
+    const candidate = { ...first, rule: 'Use a fixed conversion factor', evidence_snippet: 'const factor = 10;' };
+    const oldModel = new MockLLMProvider('anthropic', { structured: { candidates: [candidate] } });
+    const newModel = new MockLLMProvider('anthropic', { structured: { candidates: [
+      { ...candidate, evidence_snippet: 'const factor = 100;', confidence: 0.95 },
+    ] } });
+    const generate = vi.spyOn(llm, 'completeStructured');
+    const scan = async () => app.inject({ method: 'POST', url: `${path}/scan` });
+    const commit = async (source: string) => {
+      await writeFile(join(clone, 'src/quote.ts'), source);
+      git(clone, 'add', 'src/quote.ts');
+      git(clone, 'commit', '-q', '-m', 'Update conversion');
+      return git(clone, 'rev-parse', 'HEAD');
+    };
+    try {
+      await commit('const factor = 10;\n');
+      generate.mockImplementationOnce((request) => oldModel.completeStructured(request));
+      const initial = await scan();
+      expect(initial.statusCode, initial.body).toBe(200);
+      const { id } = initial.json<ConventionCandidate[]>().find(({ rule }) => rule === candidate.rule)!;
+
+      let notifyStarted!: () => void;
+      let resumeOlder!: () => void;
+      const olderStarted = new Promise<void>((resolve) => { notifyStarted = resolve; });
+      const olderPaused = new Promise<void>((resolve) => { resumeOlder = resolve; });
+      generate.mockImplementationOnce(async (request) => {
+        notifyStarted();
+        await olderPaused;
+        return oldModel.completeStructured(request);
+      });
+      const older = scan();
+      try {
+        await Promise.race([olderStarted, older.then(({ body }) => { throw new Error(body); })]);
+        const updated = await app.inject({
+          method: 'PATCH', url: `${path}/${id}`, payload: { status: 'accepted', rule: 'Keep the fixed factor' },
+        });
+        expect(updated.statusCode, updated.body).toBe(200);
+        const newerSha = await commit('// conversion\nconst factor = 100;\n');
+        generate.mockImplementationOnce((request) => newModel.completeStructured(request));
+        const newer = await scan();
+        expect(newer.statusCode, newer.body).toBe(200);
+        const fresh = {
+          id, status: 'accepted', rule: 'Keep the fixed factor', confidence: 0.95,
+          evidence_sha: newerSha, evidence_start_line: 2, evidence_end_line: 2, evidence_snippet: 'const factor = 100;',
+        };
+        expect(newer.json()).toContainEqual(expect.objectContaining(fresh));
+        resumeOlder();
+        const finished = await older;
+        expect(finished.statusCode, finished.body).toBe(200);
+        expect(finished.json()).toContainEqual(expect.objectContaining(fresh));
+        expect((await app.inject(path)).json()).toContainEqual(expect.objectContaining(fresh));
+      } finally {
+        resumeOlder();
+        await older;
+      }
+    } finally {
+      generate.mockRestore();
+    }
+  });
+
+  it('preserves legacy decisions and evidence text while clearing unverified commit coordinates', async () => {
     await pg.handle.db.execute(sql`create database convention_upgrade`);
     const url = new URL(pg.url);
     url.pathname = '/convention_upgrade';
@@ -145,7 +228,8 @@ suite('Repository conventions', () => {
     try {
       const source = new URL('../src/db/migrations/', import.meta.url);
       const journal = JSON.parse(await readFile(new URL('meta/_journal.json', source), 'utf8'));
-      journal.entries = journal.entries.filter(({ idx }: { idx: number }) => idx <= 13);
+      const previousEntries = journal.entries.filter(({ idx }: { idx: number }) => idx <= 14);
+      journal.entries = previousEntries.slice(0, -1);
       await mkdir(join(folder, 'meta'));
       await writeFile(join(folder, 'meta/_journal.json'), JSON.stringify(journal));
       for (const { tag } of journal.entries) {
@@ -164,6 +248,14 @@ suite('Repository conventions', () => {
           (${ws!.id}, ${repo!.id}, 'Use cents', 'other.ts', 'const cents = 10;', 0.75, false)
         returning id, accepted
       `);
+      const candidateMigration = previousEntries.at(-1).tag;
+      await copyFile(new URL(`${candidateMigration}.sql`, source), join(folder, `${candidateMigration}.sql`));
+      await writeFile(join(folder, 'meta/_journal.json'), JSON.stringify({ ...journal, entries: previousEntries }));
+      await migrate(database.db, { migrationsFolder: folder });
+      await database.db.update(t.conventions).set({
+        evidenceSha: 'a'.repeat(40), evidenceStartLine: 99, evidenceEndLine: 100,
+      }).where(eq(t.conventions.status, 'accepted'));
+
       await runMigrations(url.href);
       const migrated = await database.db.select().from(t.conventions);
       expect(migrated).toHaveLength(2);
@@ -171,6 +263,7 @@ suite('Repository conventions', () => {
         expect.objectContaining({
           id: rows.find((row) => row.accepted)?.id, status: 'accepted',
           rule: 'Use cents', evidencePath: 'old.ts', evidenceSnippet: 'const cents = 42;', confidence: 0.93,
+          evidenceSha: null, evidenceStartLine: null, evidenceEndLine: null,
           originalKey: expect.stringMatching(/^[a-f0-9]{64}$/),
         }),
         expect.objectContaining({

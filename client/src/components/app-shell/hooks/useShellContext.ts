@@ -61,6 +61,7 @@ export function useShellContext({ onOpenCommandPalette }: ShellContextOptions): 
     () => ({
       Link,
       activeKey: activeKeyFor(pathname),
+      navLabels: { conventions: t("nav.conventions") },
       repoId,
       repos: repos.map(toShellRepo),
       activeRepo: activeRepo ? toShellRepo(activeRepo) : null,
@@ -75,6 +76,7 @@ export function useShellContext({ onOpenCommandPalette }: ShellContextOptions): 
       prCount: pulls?.filter((p) => p.status === "needs_review").length || undefined,
     }),
     [
+      t,
       pathname,
       repoId,
       repos,

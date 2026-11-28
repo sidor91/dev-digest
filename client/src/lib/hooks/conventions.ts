@@ -41,7 +41,7 @@ export function useCreateConventionSkill(repoId: string) {
     onSuccess: () => query.invalidateQueries({ queryKey: ["skills"] }),
     onError: (error) => {
       if (error instanceof ApiError && error.code === "conventions_changed") {
-        void query.invalidateQueries({ queryKey: key(repoId) });
+        return query.invalidateQueries({ queryKey: key(repoId) });
       }
     },
   });

@@ -25,8 +25,9 @@ export function ConventionSkillDialog({ repoId, accepted, onClose, onCreated }: 
   const [editedBody, setEditedBody] = useState<string>();
   const selected = accepted.filter(({ id }) => selectedIds.has(id));
   const markdown = editedBody ?? `# ${name.trim() || t("defaultName")}\n\n${selected.map(({ rule }) => `- ${rule.replace(/\r?\n/g, "\n  ")}`).join("\n")}\n`;
-  const valid = selected.length > 0 && !!name.trim() && !!description.trim() && !!markdown.trim();
   const stale = create.error instanceof ApiError && create.error.code === "conventions_changed";
+  const needsReview = stale || selected.length !== selectedIds.size;
+  const canSave = !needsReview && selected.length > 0 && !!name.trim() && !!description.trim() && !!markdown.trim();
 
   useEffect(() => {
     const element = dialog.current;
@@ -43,6 +44,11 @@ export function ConventionSkillDialog({ repoId, accepted, onClose, onCreated }: 
     });
   }
 
+  function confirmSelection() {
+    setSelectedIds(new Set(selected.map(({ id }) => id)));
+    create.reset();
+  }
+
   function dismiss() {
     dialog.current?.close();
     onClose();
@@ -50,7 +56,7 @@ export function ConventionSkillDialog({ repoId, accepted, onClose, onCreated }: 
 
   function save(event: FormEvent) {
     event.preventDefault();
-    if (!valid || create.isPending) return;
+    if (!canSave || create.isPending) return;
     create.mutate(
       { name, description, body: markdown, candidate_ids: selected.map(({ id }) => id) },
       { onSuccess: (skill) => { dialog.current?.close(); onCreated(skill); } },
@@ -86,10 +92,14 @@ export function ConventionSkillDialog({ repoId, accepted, onClose, onCreated }: 
           <textarea value={markdown} required maxLength={65536} rows={8} aria-describedby={hint} onChange={(event) => setEditedBody(event.target.value)} />
         </label>
         <p className={styles.hint} id={hint}>{t("markdownHint")}</p>
-        {create.isError && <p className={styles.error} role="alert">{stale ? t("stale") : t("createError")}</p>}
+        {needsReview && <p className={styles.error} role="alert">{t("stale")}</p>}
+        {create.isError && !stale && <p className={styles.error} role="alert">{t("createError")}</p>}
         <div className={styles.actions}>
           <Button type="button" disabled={create.isPending} onClick={dismiss}>{t("cancel")}</Button>
-          <Button type="submit" kind="primary" className={styles.primary} disabled={!valid} loading={create.isPending}>{t("submit")}</Button>
+          {needsReview && (
+            <Button type="button" disabled={create.isPending} onClick={confirmSelection}>{t("confirmSelection")}</Button>
+          )}
+          <Button type="submit" kind="primary" className={styles.primary} disabled={!canSave} loading={create.isPending}>{t("submit")}</Button>
         </div>
       </form>
     </dialog>
