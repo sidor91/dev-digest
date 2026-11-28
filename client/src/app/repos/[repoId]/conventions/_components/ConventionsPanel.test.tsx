@@ -12,7 +12,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const repo = { owner: "test", name: "shipping" };
+const repo = { owner: "test", name: "shipping", clone_path: null };
 const candidate: ConventionCandidate = {
   id: "quote",
   rule: "Use integer cents.",
@@ -25,7 +25,7 @@ const candidate: ConventionCandidate = {
   evidence_sha: "a".repeat(40),
 };
 
-function renderPanel() {
+function renderPanel(repository: { owner: string; name: string; clone_path: string | null } = repo) {
   Object.defineProperties(HTMLDialogElement.prototype, {
     showModal: {
       configurable: true,
@@ -40,11 +40,21 @@ function renderPanel() {
   render(
     <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ conventions: messages }}>
       <QueryClientProvider client={query}>
-        <ConventionsPanel repoId="shipping" repo={repo} />
+        <ConventionsPanel repoId={repository.name} repo={repository} />
       </QueryClientProvider>
     </NextIntlClientProvider>,
   );
 }
+
+it("explains the demo checkout is unavailable without offering a scan or retry", () => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json([])));
+  renderPanel({ owner: "acme", name: "payments-api", clone_path: null });
+
+  expect(screen.getByText("This demo repository has no local copy.")).toBeVisible();
+  expect(screen.getByText(/Choose another repository.*to scan for conventions/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Run extraction" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+});
 
 it("retries a failed scan, saves decisions, selects a subset and recovers a rewritten draft after a conflict", async () => {
   let candidates: ConventionCandidate[] = [];

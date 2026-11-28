@@ -10,6 +10,10 @@
     "extractionFailed": "Extraction failed",
     "extractionFailedBody": "Try again or check the Conventions model in Settings.",
     "checkoutUnavailable": "Wait for the repository to finish cloning or refreshing, then try again.",
+    "demoNoCheckout": {
+      "title": "This demo repository has no local copy.",
+      "body": "Choose another repository in the sidebar to scan for conventions."
+    },
     "loadError": "Could not load conventions.",
     "retry": "Try again",
     "empty": {

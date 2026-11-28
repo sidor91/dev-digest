@@ -29,6 +29,8 @@ Record verified lessons from client work. Describe the symptom, cause, and reusa
 
 - 2026-11-28 — The shared searchable picker handled keys inside its search input, but its clickable div left keyboard users unable to open it. Use a native button for the trigger and restore focus to it after selection or Escape. The interaction test in `client/src/app/agents/_components/AgentsListView/_components/CreateAgentModal/CreateAgentModal.test.tsx` verifies access to the trigger, search focus, and keyboard selection.
 
+- 2026-11-28 — The seeded `acme/payments-api` record has no checkout or pending clone, so the generic checkout retry cannot start a Conventions scan. Use the fixture identity together with the missing checkout to distinguish it from ordinary repositories still cloning. The demo and retry cases in `client/src/app/repos/[repoId]/conventions/_components/ConventionsPanel.test.tsx` exercise both states.
+
 ## Codebase Patterns
 
 - 2026-11-26 — The screen width can overstate the space available for PR-list tables because AppFrame keeps the 264 px sidebar beside the content. At a 390 px viewport, the original list gutters left 60 px for the scroller. Responsive gutters gave it 124 px, enough to reveal the full 116 px Cost column. Evidence: browser smoke test at 390 px and `client/src/app/repos/[repoId]/pulls/styles.ts` (`pageGutter`, `tableScroll`).

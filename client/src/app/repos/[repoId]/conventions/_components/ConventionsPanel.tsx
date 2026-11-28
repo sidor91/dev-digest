@@ -13,7 +13,7 @@ import { ConventionCard } from "./ConventionCard";
 import { ConventionSkillDialog } from "./ConventionSkillDialog";
 import styles from "./conventions.module.css";
 
-type Repository = Pick<Repo, "name" | "owner">;
+type Repository = Pick<Repo, "name" | "owner" | "clone_path">;
 
 export function RepositoryConventions({ repoId }: { repoId: string }) {
   const { activeRepo } = useActiveRepo();
@@ -31,6 +31,7 @@ export function ConventionsPanel({ repoId, repo }: { repoId: string; repo: Repos
   const accepted = candidates.filter(({ status }) => status === "accepted");
   const scanError = scan.error instanceof ApiError ? scan.error.code : undefined;
   const hasLoaded = conventions.data !== undefined;
+  const demoWithoutCheckout = repo?.owner === "acme" && repo.name === "payments-api" && repo.clone_path === null;
   const runScan = () => scan.mutate();
 
   return (
@@ -41,36 +42,48 @@ export function ConventionsPanel({ repoId, repo }: { repoId: string; repo: Repos
             name: repo?.name ?? t("repoFallback"),
             repo: (name) => <span className="mono">{name}</span>,
           })}</h1>
-          <p>{candidates.length > 0 ? t("candidateCount", { count: candidates.length }) : t("subtitle")}</p>
+          {!demoWithoutCheckout && (
+            <p>{candidates.length > 0 ? t("candidateCount", { count: candidates.length }) : t("subtitle")}</p>
+          )}
         </div>
-        {candidates.length > 0 && (
+        {!demoWithoutCheckout && candidates.length > 0 && (
           <Button type="button" size="sm" icon="RefreshCw" onClick={runScan} loading={scan.isPending}>
             {scan.isPending ? t("scanning") : t("rescan")}
           </Button>
         )}
       </header>
-      {!hasLoaded && conventions.isPending && <Skeleton height={120} />}
-      {!hasLoaded && conventions.isError && (
-        <div className={styles.error} role="alert">
-          {t("loadError")} <Button type="button" size="sm" onClick={() => conventions.refetch()}>{t("retry")}</Button>
-        </div>
-      )}
-      {scan.isError && (
-        <div className={styles.error} role="alert">
-          <strong>{t("extractionFailed")}</strong>
-          <span>{scanError === "checkout_unavailable" ? t("checkoutUnavailable") : t("extractionFailedBody")}</span>
-          <Button type="button" size="sm" onClick={runScan}>{t("retry")}</Button>
-        </div>
-      )}
-      {hasLoaded && candidates.length === 0 && !scan.isError && (
+      {demoWithoutCheckout ? (
         <EmptyState
           icon="ListChecks"
-          title={scan.isSuccess ? t("empty.noMatches") : t("empty.title")}
-          body={scan.isSuccess ? t("empty.noMatchesBody") : t("empty.body")}
-          cta={scan.isPending ? t("scanning") : scan.isSuccess ? t("rescan") : t("empty.cta")}
-          onCta={runScan}
-          ctaLoading={scan.isPending}
+          title={t("demoNoCheckout.title")}
+          body={t("demoNoCheckout.body")}
         />
+      ) : (
+        <>
+          {!hasLoaded && conventions.isPending && <Skeleton height={120} />}
+          {!hasLoaded && conventions.isError && (
+            <div className={styles.error} role="alert">
+              {t("loadError")} <Button type="button" size="sm" onClick={() => conventions.refetch()}>{t("retry")}</Button>
+            </div>
+          )}
+          {scan.isError && (
+            <div className={styles.error} role="alert">
+              <strong>{t("extractionFailed")}</strong>
+              <span>{scanError === "checkout_unavailable" ? t("checkoutUnavailable") : t("extractionFailedBody")}</span>
+              <Button type="button" size="sm" onClick={runScan}>{t("retry")}</Button>
+            </div>
+          )}
+          {hasLoaded && candidates.length === 0 && !scan.isError && (
+            <EmptyState
+              icon="ListChecks"
+              title={scan.isSuccess ? t("empty.noMatches") : t("empty.title")}
+              body={scan.isSuccess ? t("empty.noMatchesBody") : t("empty.body")}
+              cta={scan.isPending ? t("scanning") : scan.isSuccess ? t("rescan") : t("empty.cta")}
+              onCta={runScan}
+              ctaLoading={scan.isPending}
+            />
+          )}
+        </>
       )}
       {candidates.length > 0 && (
         <>
