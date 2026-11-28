@@ -8,8 +8,9 @@ export function CatalogRoute() {
   const params = useSearchParams();
   const select = useCallback((id: string) => {
     const url = new URL(window.location.href);
+    if (url.searchParams.get("skill") === id) return;
     url.searchParams.set("skill", id);
-    window.history.replaceState(null, "", url);
+    window.history.pushState(null, "", url);
   }, []);
   return <SkillsCatalog selectedId={params.get("skill")} onSelect={select} />;
 }

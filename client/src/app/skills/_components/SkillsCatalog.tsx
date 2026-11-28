@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button, Dropdown, EmptyState, ErrorState, Icon, Skeleton, TextInput, Toggle } from "@devdigest/ui";
 import type { Skill, SkillSummary } from "@devdigest/shared";
@@ -83,21 +83,28 @@ export function SkillsCatalog({
   const catalog = skills.data ?? [];
   const summaries = useSkillSummaries(catalog.length > 0);
   const byId = new Map(summaries.data?.map((summary) => [summary.id, summary]));
-  const selected = catalog.find((skill) => skill.id === selectedId) ?? catalog[0];
-
-  useEffect(() => {
-    if (!createMode && selected && selected.id !== selectedId) onSelect(selected.id);
-  }, [createMode, onSelect, selected, selectedId]);
+  const selected = catalog.find((skill) => skill.id === selectedId);
+  const editorOpen = !!(createMode || selected);
   const query = filter.trim().toLowerCase();
   const matches = catalog.filter((skill) =>
     [skill.name, skill.description, skill.type].some((text) => text.toLowerCase().includes(query)),
   );
 
   return (
-    <div className={styles.layout}>
-      <aside className={styles.sidebar} aria-label={t("page.heading")}>
+    <div className={editorOpen ? styles.layout : styles.catalog}>
+      <section className={editorOpen ? styles.sidebar : undefined} aria-label={t("page.heading")}>
         <div className={styles.heading}>
           <h1>{t("page.heading")}</h1>
+          <div className={styles.search}>
+            <TextInput
+              type="search"
+              aria-label={t("page.search")}
+              placeholder={t("page.search")}
+              value={filter}
+              onChange={setFilter}
+              suffix={<Icon.Search size={15} aria-hidden />}
+            />
+          </div>
           <Dropdown
             align="right"
             trigger={<Button kind="primary" size="sm" icon="Plus">{t("page.addSkill")}</Button>}
@@ -107,14 +114,6 @@ export function SkillsCatalog({
             ]}
           />
         </div>
-        <TextInput
-          type="search"
-          aria-label={t("page.search")}
-          placeholder={t("page.search")}
-          value={filter}
-          onChange={setFilter}
-          suffix={<Icon.Search size={15} aria-hidden />}
-        />
         {skills.isPending && <div className={styles.loading} role="status" aria-label={t("loading")}><Skeleton height={80} /></div>}
         {skills.isError && !skills.data && (
           <ErrorState title={t("page.loadError")} body={skills.error.message} onRetry={() => skills.refetch()} />
@@ -122,6 +121,9 @@ export function SkillsCatalog({
         {toggle.isError && <p className={styles.error} role="alert">{toggle.error.message}</p>}
         {skills.isSuccess && catalog.length > 0 && matches.length === 0 && (
           <p className={styles.muted}>{t("page.noMatch")}</p>
+        )}
+        {skills.isSuccess && catalog.length === 0 && !createMode && (
+          <EmptyState icon="Sparkles" title={t("page.empty")} />
         )}
         <ul className={styles.list}>
           {matches.map((skill) => (
@@ -139,24 +141,24 @@ export function SkillsCatalog({
             />
           ))}
         </ul>
-      </aside>
-      <section className={styles.main} aria-label={t("page.editor")}>
-        {createMode ? (
-          <CreateSkill
-            key={createMode}
-            source={createMode}
-            onCancel={() => setCreateMode(undefined)}
-            onCreated={(id) => {
-              setCreateMode(undefined);
-              onSelect(id);
-            }}
-          />
-        ) : selected ? (
-          <SkillEditor key={selected.id} skill={selected} />
-        ) : skills.isSuccess && (
-          <EmptyState icon="Sparkles" title={t("page.empty")} />
-        )}
       </section>
+      {editorOpen && (
+        <section className={styles.main} aria-label={t("page.editor")}>
+          {createMode ? (
+            <CreateSkill
+              key={createMode}
+              source={createMode}
+              onCancel={() => setCreateMode(undefined)}
+              onCreated={(id) => {
+                setCreateMode(undefined);
+                onSelect(id);
+              }}
+            />
+          ) : selected && (
+            <SkillEditor key={selected.id} skill={selected} />
+          )}
+        </section>
+      )}
     </div>
   );
 }

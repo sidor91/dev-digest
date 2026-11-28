@@ -58,22 +58,40 @@ function snapshot(version: number, body: string): SkillVersion {
 }
 
 describe("Skills catalog", () => {
-  it("falls back to the first skill and preserves it after a background refresh", async () => {
+  it("starts at the full catalog and keeps the chosen skill open through a refresh", async () => {
     const second = { ...initialSkill, id: "skill-2", name: "Security" };
     let catalog = [initialSkill, second];
     vi.stubGlobal("fetch", vi.fn(async (url: string) =>
       Response.json(new URL(url).pathname === "/skills" ? catalog : [])));
-    const { client, unmount } = renderCatalog("missing");
+    const { client, unmount } = renderCatalog();
 
-    expect(await screen.findByRole("heading", { name: "Coverage" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Coverage" })).toHaveAttribute("aria-pressed", "true");
+    const firstCard = await screen.findByRole("button", { name: "Coverage" });
+    expect(firstCard).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Security" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Skill editor" })).not.toBeInTheDocument();
+
+    fireEvent.click(firstCard);
+    const editor = within(screen.getByRole("region", { name: "Skill editor" }));
+    expect(editor.getByRole("heading", { name: "Coverage" })).toBeInTheDocument();
+    expect(editor.getByRole("textbox", { name: "Description" })).toHaveValue(initialSkill.description);
+    expect(firstCard).toHaveAttribute("aria-pressed", "true");
     catalog = [second, initialSkill];
     await act(() => client.invalidateQueries({ queryKey: ["skills"] }));
-    expect(screen.getByRole("heading", { name: "Coverage" })).toBeInTheDocument();
+    expect(editor.getByRole("heading", { name: "Coverage" })).toBeInTheDocument();
+    click("Security");
+    expect(editor.getByRole("heading", { name: "Security" })).toBeInTheDocument();
 
     unmount();
     renderCatalog(second.id);
     expect(await screen.findByRole("heading", { name: "Security" })).toBeInTheDocument();
+  });
+
+  it("shows the catalog when a direct link points to a missing skill", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) =>
+      Response.json(new URL(url).pathname === "/skills" ? [initialSkill] : [])));
+    renderCatalog("missing");
+    expect(await screen.findByRole("button", { name: "Coverage" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("region", { name: "Skill editor" })).not.toBeInTheDocument();
   });
 
   it("creates, edits, compares, and restores Markdown while retaining the version history", async () => {
