@@ -99,6 +99,13 @@
       "when": 1795816126475,
       "tag": "0013_demo_agent_seed_key",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1795869186367,
+      "tag": "0014_convention_candidates",
+      "breakpoints": true
     }
   ]
 }

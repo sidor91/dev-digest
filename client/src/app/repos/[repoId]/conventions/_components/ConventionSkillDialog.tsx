@@ -1,0 +1,97 @@
+"use client";
+
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useTranslations } from "next-intl";
+import { Button } from "@devdigest/ui";
+import type { ConventionCandidate, Skill } from "@devdigest/shared";
+import { ApiError } from "@/lib/api";
+import { useCreateConventionSkill } from "@/lib/hooks/conventions";
+import styles from "./conventions.module.css";
+
+export function ConventionSkillDialog({ repoId, accepted, onClose, onCreated }: {
+  repoId: string;
+  accepted: ConventionCandidate[];
+  onClose: () => void;
+  onCreated: (skill: Skill) => void;
+}) {
+  const t = useTranslations("conventions.dialog");
+  const dialog = useRef<HTMLDialogElement>(null);
+  const title = useId();
+  const hint = useId();
+  const create = useCreateConventionSkill(repoId);
+  const [selectedIds, setSelectedIds] = useState(() => new Set(accepted.map(({ id }) => id)));
+  const [name, setName] = useState(t("defaultName"));
+  const [description, setDescription] = useState(t("defaultDescription"));
+  const [editedBody, setEditedBody] = useState<string>();
+  const selected = accepted.filter(({ id }) => selectedIds.has(id));
+  const markdown = editedBody ?? `# ${name.trim() || t("defaultName")}\n\n${selected.map(({ rule }) => `- ${rule.replace(/\r?\n/g, "\n  ")}`).join("\n")}\n`;
+  const valid = selected.length > 0 && !!name.trim() && !!description.trim() && !!markdown.trim();
+  const stale = create.error instanceof ApiError && create.error.code === "conventions_changed";
+
+  useEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    return () => element?.close();
+  }, []);
+
+  function toggle(id: string, checked: boolean) {
+    setSelectedIds((previous) => {
+      const next = new Set(previous);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  function dismiss() {
+    dialog.current?.close();
+    onClose();
+  }
+
+  function save(event: FormEvent) {
+    event.preventDefault();
+    if (!valid || create.isPending) return;
+    create.mutate(
+      { name, description, body: markdown, candidate_ids: selected.map(({ id }) => id) },
+      { onSuccess: (skill) => { dialog.current?.close(); onCreated(skill); } },
+    );
+  }
+
+  return (
+    <dialog
+      className={styles.dialog}
+      ref={dialog}
+      aria-labelledby={title}
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!create.isPending) dismiss();
+      }}
+    >
+      <h2 id={title}>{t("title")}</h2>
+      <form className={styles.form} onSubmit={save}>
+        <fieldset disabled={create.isPending}>
+          <legend>{t("rules")}</legend>
+          {accepted.length === 0 && <p>{t("noAccepted")}</p>}
+          {accepted.map(({ id, rule }) => (
+            <label className={styles.choice} key={id}>
+              <input type="checkbox" checked={selectedIds.has(id)} onChange={(event) => toggle(id, event.target.checked)} />
+              <span>{rule}</span>
+            </label>
+          ))}
+        </fieldset>
+        <label>{t("name")}<input autoFocus value={name} required maxLength={200} onChange={(event) => setName(event.target.value)} /></label>
+        <label>{t("description")}<input value={description} required maxLength={2000} onChange={(event) => setDescription(event.target.value)} /></label>
+        <label>
+          {t("markdown")}
+          <textarea value={markdown} required maxLength={65536} rows={8} aria-describedby={hint} onChange={(event) => setEditedBody(event.target.value)} />
+        </label>
+        <p className={styles.hint} id={hint}>{t("markdownHint")}</p>
+        {create.isError && <p className={styles.error} role="alert">{stale ? t("stale") : t("createError")}</p>}
+        <div className={styles.actions}>
+          <Button type="button" disabled={create.isPending} onClick={dismiss}>{t("cancel")}</Button>
+          <Button type="submit" kind="primary" className={styles.primary} disabled={!valid} loading={create.isPending}>{t("submit")}</Button>
+        </div>
+      </form>
+    </dialog>
+  );
+}

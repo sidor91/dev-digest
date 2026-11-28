@@ -3,6 +3,19 @@ import type { Db } from '../../../db/client.js';
 import { agentRuns, agents, agentSkills, findings, reviews, runTraces, skills, skillVersions } from '../../../db/schema.js';
 import type { NewSkill, SkillPatch, SkillStats, SkillStore, SkillSummary } from '../application/skill-store.js';
 
+type SkillInsert = NewSkill | (Omit<NewSkill, 'source' | 'type'> & {
+  source: 'extracted';
+  type: 'convention';
+  evidenceFiles: string[];
+});
+
+export async function createSkillWithVersion(db: Pick<Db, 'insert'>, workspaceId: string, input: SkillInsert) {
+  const [row] = await db.insert(skills).values({ workspaceId, ...input }).returning();
+  if (!row) throw new Error('Skill insert returned no row');
+  await db.insert(skillVersions).values({ skillId: row.id, version: row.version, body: row.body });
+  return row;
+}
+
 type SkillChange = { patch: SkillPatch } | { restoreVersion: number };
 
 function scope(workspaceId: string, skillId: string) {
@@ -23,12 +36,7 @@ export class SkillsRepository implements SkillStore {
   }
 
   create(workspaceId: string, input: NewSkill) {
-    return this.db.transaction(async (tx) => {
-      const [row] = await tx.insert(skills).values({ workspaceId, ...input }).returning();
-      if (!row) throw new Error('Skill insert returned no row');
-      await tx.insert(skillVersions).values({ skillId: row.id, version: row.version, body: row.body });
-      return row;
-    });
+    return this.db.transaction((tx) => createSkillWithVersion(tx, workspaceId, input));
   }
 
   update(workspaceId: string, skillId: string, patch: SkillPatch) {

@@ -1,0 +1,113 @@
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { NextIntlClientProvider } from "next-intl";
+import { afterEach, expect, it, vi } from "vitest";
+import type { ConventionCandidate } from "@devdigest/shared";
+import messages from "../../../../../../messages/en/conventions.json";
+import { ConventionsPanel } from "./ConventionsPanel";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const repo = { owner: "test", name: "shipping" };
+const candidate: ConventionCandidate = {
+  id: "quote",
+  rule: "Use integer cents.",
+  status: "pending",
+  confidence: 0.91,
+  evidence_path: "src/shipping quote.ts",
+  evidence_snippet: "const cents = 500;",
+  evidence_start_line: 2,
+  evidence_end_line: 2,
+  evidence_sha: "a".repeat(40),
+};
+
+it("retries a failed scan, saves decisions, selects a subset and keeps a draft through a conflict", async () => {
+  let candidates: ConventionCandidate[] = [];
+  let attempts = 0;
+  const requests: unknown[] = [];
+  const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+    const path = new URL(url).pathname;
+    if (path.endsWith("/scan")) {
+      attempts++;
+      if (attempts === 1) return Response.json({ error: { code: "checkout_unavailable" } }, { status: 409 });
+      candidates = [
+        candidate,
+        { ...candidate, id: "amount", rule: "Use positive amounts." },
+        { ...candidate, id: "third", rule: "Avoid whole dollars." },
+      ];
+      return Response.json(candidates);
+    }
+    if (path.endsWith("/skills")) {
+      requests.push(JSON.parse(String(init?.body)));
+      if (requests.length === 1) return Response.json({ error: { code: "conventions_changed" } }, { status: 409 });
+      return Response.json({ id: "created", name: "repo-conventions" }, { status: 201 });
+    }
+    if (init?.method === "PATCH") {
+      const id = path.split("/").pop();
+      candidates = candidates.map((item) => item.id === id ? { ...item, ...JSON.parse(String(init.body)) } : item);
+      return Response.json(candidates.find((item) => item.id === id));
+    }
+    return Response.json(candidates);
+  });
+  vi.stubGlobal("fetch", fetch);
+  Object.defineProperties(HTMLDialogElement.prototype, {
+    showModal: {
+      configurable: true,
+      value(this: HTMLDialogElement) { this.setAttribute("open", ""); },
+    },
+    close: {
+      configurable: true,
+      value(this: HTMLDialogElement) { this.removeAttribute("open"); },
+    },
+  });
+  const query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ conventions: messages }}>
+      <QueryClientProvider client={query}>
+        <ConventionsPanel repoId="shipping" repo={repo} />
+      </QueryClientProvider>
+    </NextIntlClientProvider>,
+  );
+
+  const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  fireEvent.click(await screen.findByRole("button", { name: "Run extraction" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Extraction failed");
+  click("Try again");
+  const quote = within(await screen.findByRole("article", { name: "Use integer cents." }));
+  expect(quote.getByRole("link")).toHaveAttribute(
+    "href", `https://github.com/test/shipping/blob/${candidate.evidence_sha}/src/shipping%20quote.ts#L2`,
+  );
+  fireEvent.click(quote.getByRole("button", { name: "Edit" }));
+  fireEvent.change(quote.getByRole("textbox", { name: "Rule" }), { target: { value: "Store money in cents." } });
+  fireEvent.click(quote.getByRole("button", { name: "Save edit" }));
+  const edited = within(await screen.findByRole("article", { name: "Store money in cents." }));
+  fireEvent.click(edited.getByRole("button", { name: "Accept" }));
+  await edited.findByText("Accepted");
+  const amount = within(screen.getByRole("article", { name: "Use positive amounts." }));
+  fireEvent.click(amount.getByRole("button", { name: "Accept" }));
+  await amount.findByText("Accepted");
+  const third = within(screen.getByRole("article", { name: "Avoid whole dollars." }));
+  fireEvent.click(third.getByRole("button", { name: "Reject" }));
+  await third.findByText("Rejected");
+
+  click("Create skill");
+  const dialog = within(await screen.findByRole("dialog", { name: "Create skill from conventions" }));
+  expect(dialog.queryByRole("checkbox", { name: "Avoid whole dollars." })).toBeNull();
+  fireEvent.click(dialog.getByRole("checkbox", { name: "Use positive amounts." }));
+  const markdown = dialog.getByRole("textbox", { name: "Markdown" });
+  expect(markdown).toHaveValue("# repo-conventions\n\n- Store money in cents.\n");
+  fireEvent.change(markdown, { target: { value: "# Custom rule\n\nStore amounts in cents." } });
+  fireEvent.click(dialog.getByRole("button", { name: "Create skill" }));
+  expect(await dialog.findByRole("alert")).toHaveTextContent("Some selected conventions are no longer accepted");
+  expect(markdown).toHaveValue("# Custom rule\n\nStore amounts in cents.");
+  fireEvent.click(dialog.getByRole("button", { name: "Create skill" }));
+  expect(await screen.findByText("Created repo-conventions.")).toBeInTheDocument();
+  expect(requests).toEqual([
+    expect.objectContaining({ candidate_ids: ["quote"], body: "# Custom rule\n\nStore amounts in cents." }),
+    expect.objectContaining({ candidate_ids: ["quote"], body: "# Custom rule\n\nStore amounts in cents." }),
+  ]);
+});

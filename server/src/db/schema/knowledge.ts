@@ -1,4 +1,5 @@
-import { pgTable, uuid, text, jsonb, timestamp, doublePrecision, boolean, vector, index } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { pgTable, uuid, text, jsonb, timestamp, doublePrecision, vector, index, integer, check, uniqueIndex } from 'drizzle-orm/pg-core';
 import { now } from './_shared';
 import { workspaces } from './core';
 import { repos } from './repos';
@@ -38,5 +39,13 @@ export const conventions = pgTable('conventions', {
   evidencePath: text('evidence_path'),
   evidenceSnippet: text('evidence_snippet'),
   confidence: doublePrecision('confidence'),
-  accepted: boolean('accepted').notNull().default(false),
-});
+  status: text('status', { enum: ['pending', 'accepted', 'rejected'] }).notNull().default('pending'),
+  // NULL also preserves legacy duplicate rows that have a canonical match.
+  originalKey: text('original_key'),
+  evidenceStartLine: integer('evidence_start_line'),
+  evidenceEndLine: integer('evidence_end_line'),
+  evidenceSha: text('evidence_sha'),
+}, (t) => ({
+  statusCheck: check('conventions_status_check', sql`${t.status} IN ('pending', 'accepted', 'rejected')`),
+  originalKeyIndex: uniqueIndex('conventions_original_key_idx').on(t.workspaceId, t.repoId, t.originalKey),
+}));

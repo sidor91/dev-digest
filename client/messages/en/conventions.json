@@ -2,25 +2,55 @@
   "page": {
     "crumbLab": "Skills Lab",
     "crumbConventions": "Conventions",
-    "headingPrefix": "Conventions in ",
+    "heading": "Conventions in <repo>{name}</repo>",
     "repoFallback": "repo",
-    "subtitle": "Scan the cloned repo to surface house-rules — each backed by evidence you can turn into a Skill.",
+    "subtitle": "Scan the cloned repository for coding rules backed by source evidence.",
     "scanning": "Scanning…",
     "rescan": "Re-scan",
-    "runExtraction": "Run extraction",
     "extractionFailed": "Extraction failed",
+    "extractionFailedBody": "Try again or check the Conventions model in Settings.",
+    "checkoutUnavailable": "Wait for the repository to finish cloning or refreshing, then try again.",
     "loadError": "Could not load conventions.",
+    "retry": "Try again",
     "empty": {
       "title": "No conventions extracted yet",
-      "body": "Scan the repo to surface house-rules — naming, error handling, structure — each backed by evidence you can turn into a Skill.",
-      "cta": "Run extraction"
+      "body": "Scan the repository for patterns in naming, error handling, and code structure.",
+      "cta": "Run extraction",
+      "noMatches": "No grounded conventions found",
+      "noMatchesBody": "The scan found no rules with a matching quote in the sampled files."
     },
-    "candidateCount": "{count, plural, one {# candidate} other {# candidates}} · grounded against sampled files"
+    "candidateCount": "{count, plural, one {# candidate} other {# candidates}}",
+    "acceptedCount": "{count, plural, one {# accepted rule} other {# accepted rules}}",
+    "createSkill": "Create skill",
+    "skillCreated": "Created {name}.",
+    "viewSkill": "Open in Skills"
   },
   "card": {
     "confidence": "Confidence",
+    "pending": "Pending",
     "accepted": "Accepted",
-    "accepting": "Accepting…",
-    "acceptAsSkill": "Accept as Skill"
+    "rejected": "Rejected",
+    "accept": "Accept",
+    "reject": "Reject",
+    "edit": "Edit",
+    "rule": "Rule",
+    "saveEdit": "Save edit",
+    "cancel": "Cancel",
+    "saveError": "Could not save this convention. Try again."
+  },
+  "dialog": {
+    "title": "Create skill from conventions",
+    "rules": "Accepted rules",
+    "noAccepted": "No accepted rules are available.",
+    "name": "Name",
+    "description": "Description",
+    "markdown": "Markdown",
+    "markdownHint": "After you edit the Markdown, selection changes keep your draft. Review the text before saving.",
+    "defaultName": "repo-conventions",
+    "defaultDescription": "Coding conventions accepted for this repository.",
+    "cancel": "Cancel",
+    "submit": "Create skill",
+    "stale": "Some selected conventions are no longer accepted. Check the current selection and review your Markdown.",
+    "createError": "Could not create the skill. Try again."
   }
 }

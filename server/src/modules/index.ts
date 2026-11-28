@@ -1,4 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
+import { conventions } from './conventions/composition.js';
 import settings from './settings/routes.js';
 import repos from './repos/routes.js';
 import pulls from './pulls/routes.js';
@@ -32,4 +33,5 @@ export const modules: Record<string, FastifyPluginAsync> = {
   skills,
   reviews,
   repoIntel,
+  conventions,
 };
