@@ -28,14 +28,15 @@ function SkillCard({
   const t = useTranslations("skills");
   const percentage = useSkillRates();
   const labelId = useId();
-  const showSummary = summary && (summary.used_by > 0 || summary.runs_30d > 0);
+  const pullRate = percentage(summary?.runs_30d ?? 0, summary?.workspace_runs_30d ?? 0);
+  const acceptRate = percentage(summary?.accepted_30d ?? 0, summary?.decided_30d ?? 0);
   return (
     <li className={styles.card} data-active={active}>
       <button
         type="button"
         aria-pressed={active}
         aria-labelledby={labelId}
-        aria-describedby={`${labelId}-description ${labelId}-meta${showSummary ? ` ${labelId}-summary` : ""}`}
+        aria-describedby={`${labelId}-description ${labelId}-meta ${labelId}-summary`}
         className={styles.select}
         onClick={onSelect}
       >
@@ -50,13 +51,11 @@ function SkillCard({
           <SkillTypeBadge type={skill.type} />
           <span>{t(`source.${skill.source}`)}</span>
         </span>
-        {showSummary && (
-          <span className={styles.cardSummary} id={`${labelId}-summary`}>
-            <span>{t("page.agents", { count: summary.used_by })}</span>
-            <span>{t("page.pullRate", { rate: percentage(summary.runs_30d, summary.workspace_runs_30d) })}</span>
-            <span>{t("page.acceptRate", { rate: percentage(summary.accepted_30d, summary.decided_30d) })}</span>
-          </span>
-        )}
+        <span className={styles.cardSummary} id={`${labelId}-summary`}>
+          <span>{summary ? t("page.agents", { count: summary.used_by }) : t("page.agentsUnavailable")}</span>
+          <span>{t("page.pullRate", { rate: pullRate })}</span>
+          <span>{t("page.acceptRate", { rate: acceptRate })}</span>
+        </span>
       </button>
       <Toggle
         label={t("page.toggle", { name: skill.name })}

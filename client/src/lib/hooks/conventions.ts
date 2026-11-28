@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ConventionCandidate, Skill } from "@devdigest/shared";
 import { api } from "../api";
+import { skillStatsKey } from "./skills";
 
 type ConventionPatch = Partial<Pick<ConventionCandidate, "rule" | "status">>;
 type SkillDraft = Pick<Skill, "name" | "description" | "body"> & { candidate_ids: string[] };
@@ -38,6 +39,9 @@ export function useCreateConventionSkill(repoId: string) {
   const query = useQueryClient();
   return useMutation({
     mutationFn: (draft: SkillDraft) => api.post<Skill>(`${path(repoId)}/skills`, draft),
-    onSuccess: () => query.invalidateQueries({ queryKey: ["skills"] }),
+    onSuccess: () => Promise.all([
+      query.invalidateQueries({ queryKey: ["skills"] }),
+      query.invalidateQueries({ queryKey: skillStatsKey }),
+    ]),
   });
 }

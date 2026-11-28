@@ -230,6 +230,33 @@ describe("Skills catalog", () => {
       .toContain('"source":"imported_file"');
   });
 
+  it("shows zero usage and an unknown accept rate on unused skill cards", async () => {
+    const unused: Skill = { ...initialSkill, type: "convention", source: "extracted", name: "Repository rules" };
+    const missing = { ...initialSkill, id: "skill-2", name: "Awaiting statistics" };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (new URL(url).pathname === "/skills/summaries") {
+        return Response.json([{
+          id: unused.id,
+          used_by: 0,
+          runs_30d: 0,
+          workspace_runs_30d: 8,
+          findings_30d: 0,
+          accepted_30d: 0,
+          decided_30d: 0,
+        }]);
+      }
+      return Response.json([unused, missing]);
+    }));
+    renderCatalog();
+
+    const card = await screen.findByRole("button", { name: unused.name });
+    expect(await within(card).findByText("0 agents")).toBeVisible();
+    expect(within(card).getByText("0% pull")).toBeVisible();
+    expect(within(card).getByText("— accept")).toBeVisible();
+    expect(card).toHaveAccessibleDescription(/0 agents.*0% pull.*— accept/);
+    expect(within(screen.getByRole("button", { name: missing.name })).getByText("— agents")).toBeVisible();
+  });
+
   it("shows labeled statistics for the selected skill and divides by decided findings", async () => {
     const sample: SkillStats = {
       agents: [{ id: "test-agent", name: "Test Quality Reviewer", enabled: true }],

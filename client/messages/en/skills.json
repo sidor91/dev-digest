@@ -12,6 +12,7 @@
     "noMatch": "No skills match your search.",
     "toggle": "Enable {name} for agents",
     "agents": "{count, plural, one {# agent} other {# agents}}",
+    "agentsUnavailable": "— agents",
     "pullRate": "{rate} pull",
     "acceptRate": "{rate} accept"
   },
