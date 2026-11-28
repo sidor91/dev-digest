@@ -2,18 +2,22 @@ import React from "react";
 import type { ShellContext, Crumb } from "./types";
 import { Sidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";
+import styles from "./app-frame.module.css";
 
 export function AppFrame({
   ctx,
   crumb,
+  compactOnMobile,
   children,
 }: {
   ctx: ShellContext;
   crumb?: Crumb[];
+  compactOnMobile?: boolean;
   children?: React.ReactNode;
 }) {
   return (
     <div
+      className={compactOnMobile ? styles.compact : undefined}
       style={{
         display: "flex",
         width: "100%",

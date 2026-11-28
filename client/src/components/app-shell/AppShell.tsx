@@ -7,7 +7,11 @@ import React from "react";
 import { AppFrame, CommandPalette, ShortcutsHelp, type Crumb } from "@devdigest/ui";
 import { useGlobalShortcuts, useShellCommands, useShellContext } from "./hooks";
 
-export function AppShell({ children, crumb }: { children: React.ReactNode; crumb?: Crumb[] }) {
+export function AppShell({ children, crumb, compactOnMobile }: {
+  children: React.ReactNode;
+  crumb?: Crumb[];
+  compactOnMobile?: boolean;
+}) {
   const [paletteOpen, setPaletteOpen] = React.useState(false);
   const [helpOpen, setHelpOpen] = React.useState(false);
   const openPalette = React.useCallback(() => setPaletteOpen(true), []);
@@ -21,7 +25,7 @@ export function AppShell({ children, crumb }: { children: React.ReactNode; crumb
 
   return (
     <>
-      <AppFrame ctx={ctx} crumb={crumb}>
+      <AppFrame ctx={ctx} crumb={crumb} compactOnMobile={compactOnMobile}>
         {children}
       </AppFrame>
       <CommandPalette open={paletteOpen} commands={commands} onClose={closePalette} />

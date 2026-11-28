@@ -7,9 +7,9 @@ import prReview from "../../../../../../../../messages/en/prReview.json";
 
 // Mock the trace hooks so the drawer renders without a query client / SSE.
 const TRACE: RunTrace = {
-  config: { agent: "Security", version: "1", provider: "openai", model: "gpt-4.1", pr: 482, source: "local" },
+  config: { agent: "Security", version: "1", provider: "openai", model: "gpt-4.1", pr: 482, source: "local", skills: [{ id: "s1", name: "Coverage", version: 3 }] },
   stats: { duration_ms: 8200, tokens_in: 12000, tokens_out: 1500, cost_usd: 0.004, cost_source: "reported", findings: 2, grounding: "2/2 passed" },
-  prompt_assembly: { system: "You are a reviewer.", skills: "### skill", memory: null, specs: null, user: "Review PR #482" },
+  prompt_assembly: { system: "You are a reviewer.", skills: "## Skills / rules\n### Coverage", skills_tokens: 7, memory: null, specs: null, user: "Review PR #482" },
   tool_calls: [{ tool: "review_file", args: "src/config.ts", meta: "single-pass", ms: 1200 }],
   raw_output: '{"verdict":"request_changes"}',
   memory_pulled: [{ pr: 471, text: "rate-limit public endpoints" }],
@@ -50,6 +50,18 @@ describe("A5 Run Trace drawer (smoke)", () => {
     expect(cost).toHaveTextContent("$0.004");
     expect(cost.previousElementSibling).toHaveTextContent("TOKENS");
     expect(cost.nextElementSibling).toHaveTextContent("FINDINGS");
+  });
+
+  it("shows the loaded version and expands the stored Skills block", () => {
+    renderWithIntl(<RunTraceDrawer runId="r1" agentName="Security" prNumber={482} onClose={() => {}} />);
+    expect(screen.getByText("Coverage (v3)")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Prompt assembly" }));
+    const skills = screen.getByRole("button", { name: "Skills ~7 added tokens" });
+    expect(skills).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(skills);
+    expect(skills).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("## Skills / rules ### Coverage")).toBeInTheDocument();
   });
 
   it("switches to the live log tab", () => {

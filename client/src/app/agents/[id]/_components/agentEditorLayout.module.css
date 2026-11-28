@@ -1,0 +1,69 @@
+.layout {
+  display: flex;
+  height: calc(100vh - 52px);
+}
+
+.agentList {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  width: 280px;
+  border-right: 1px solid var(--border);
+  background: var(--bg-surface);
+}
+
+.listHeader {
+  padding: 16px 16px 12px;
+}
+
+.listTitle,
+.editorHeader {
+  display: flex;
+  align-items: center;
+}
+
+.listTitle {
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.agentCards {
+  flex: 1;
+  overflow: auto;
+  padding: 0 12px 12px;
+}
+
+.editorHeader {
+  flex-shrink: 0;
+  gap: 12px;
+  padding: 16px 28px 0;
+}
+
+@media (max-width: 1024px) {
+  .layout[data-tab="skills"] {
+    flex-direction: column;
+    height: auto;
+    min-height: calc(100vh - 52px);
+    --agent-editor-padding: 12px;
+    --agent-editor-tabs-gutter: 0px;
+  }
+
+  .layout[data-tab="skills"] .agentList {
+    width: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .layout[data-tab="skills"] :is(.listTitle, .editorHeader) {
+    flex-wrap: wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .layout[data-tab="skills"] .agentCards {
+    max-height: 210px;
+  }
+
+  .layout[data-tab="skills"] .editorHeader {
+    padding: 12px 12px 0;
+  }
+}
