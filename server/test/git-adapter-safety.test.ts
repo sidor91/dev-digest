@@ -105,3 +105,21 @@ describe('SimpleGitClient.clone', () => {
     await expect(access(sentinel)).resolves.toBeUndefined();
   });
 });
+
+describe('SimpleGitClient.readFilesAt', () => {
+  it('skips malformed UTF-8 and preserves exact text in a regular blob', async () => {
+    const client = new SimpleGitClient(cloneDir);
+    const ref = { owner: 'fixtures', name: 'blob-encoding' };
+    const { path } = await client.clone(ref, upstream);
+    const exact = '\uFEFF// literal replacement: \uFFFD\r\n';
+    await writeFile(join(path, 'invalid.ts'), Buffer.from('// café\n', 'latin1'));
+    await writeFile(join(path, 'valid.ts'), exact);
+    run(path, '-c', 'core.autocrlf=false', 'add', 'invalid.ts', 'valid.ts');
+    run(path, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'Fixture bytes');
+    const sha = await client.currentHead(ref);
+    run(path, 'replace', run(path, 'rev-parse', 'HEAD:valid.ts'), run(path, 'rev-parse', 'HEAD:invalid.ts'));
+
+    expect(await client.readFilesAt(ref, sha, ['invalid.ts', 'valid.ts'], { limit: 1, maxBytes: 1024 }))
+      .toEqual(new Map([['valid.ts', exact]]));
+  });
+});

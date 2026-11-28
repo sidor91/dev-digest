@@ -48,3 +48,30 @@ it('fills unused tool places without duplicates and skips empty configs', async 
 
   expect([...sample!.files.keys()]).toEqual([...ranked, ...configs]);
 });
+
+it('reserves a Prettier slot for package.json with a configuration and skips unrelated manifests', async () => {
+  const ranked = Array.from({ length: 13 }, (_, index) => `packages/p${index}/src/main.ts`);
+  const files = Object.fromEntries(ranked.flatMap((path, index) => [
+    [path, 'export const main = true;'],
+    [`packages/p${index}/tsconfig.json`, '{}'],
+  ]));
+  const manifest = '\uFEFF{\n  "name": "sample",\n  "prettier": { "semi": false }\n}\n';
+  Object.assign(files, {
+    'eslint.config.mjs': 'export default [];',
+    'packages/p0/src/package.json': '{ malformed',
+    'packages/p0/package.json': '{"devDependencies":{"prettier":"3.0.0"}}',
+    'packages/p1/package.json': '{"prettier":false}',
+    'package.json': manifest,
+  });
+
+  const sample = await readSamples(new MockGitClient({ head: sha, files }), async () => ranked, repo);
+
+  expect([...sample!.files.keys()]).toEqual([
+    ...ranked.slice(0, 12),
+    'eslint.config.mjs',
+    'packages/p0/tsconfig.json',
+    'package.json',
+    ...Array.from({ length: 9 }, (_, index) => `packages/p${index + 1}/tsconfig.json`),
+  ]);
+  expect(sample?.files.get('package.json')).toBe(manifest);
+});

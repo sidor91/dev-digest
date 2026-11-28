@@ -4,6 +4,7 @@ import { mkdir, readFile, access, rm, realpath } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import type {
   GitClient,
+  GitFileReadOptions,
   RepoRef,
   CloneOptions,
   UnifiedDiff,
@@ -67,6 +68,7 @@ export class UnsafeClonePathError extends Error {
 const ALLOWED_GIT_ENV = [
   'GIT_TERMINAL_PROMPT',
   'GCM_INTERACTIVE',
+  'GIT_NO_REPLACE_OBJECTS',
   'GIT_CONFIG_COUNT',
   'GIT_CONFIG_KEY_0',
   'GIT_CONFIG_VALUE_0',
@@ -267,17 +269,18 @@ export class SimpleGitClient implements GitClient {
     repo: RepoRef,
     sha: string,
     paths: string[],
-    { limit, maxBytes }: { limit: number; maxBytes: number },
+    { limit, maxBytes, accept }: GitFileReadOptions,
   ): Promise<Map<string, string>> {
     if (!/^[0-9a-f]{40}$/i.test(sha)) throw new Error('Expected a full commit SHA');
-    const git = this.git(repo);
+    const git = this.git(repo).env('GIT_NO_REPLACE_OBJECTS', '1');
+    const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
     const files = new Map<string, string>();
     // Limit each Git command's argument list when looking up many config paths.
     const batchSize = 32;
     for (let i = 0; i < paths.length && files.size < limit; i += batchSize) {
       const batch = paths.slice(i, i + batchSize);
       const tree = await git.raw([
-        '--no-replace-objects', '--literal-pathspecs', 'ls-tree', '-zl', '--full-tree', sha, '--', ...batch,
+        '--literal-pathspecs', 'ls-tree', '-zl', '--full-tree', sha, '--', ...batch,
       ]);
       const blobs = new Map<string, string>();
       for (const entry of tree.split('\0')) {
@@ -289,8 +292,17 @@ export class SimpleGitClient implements GitClient {
         if (files.size === limit) break;
         const blob = blobs.get(path);
         if (!blob) continue;
-        const content = await git.raw(['--no-replace-objects', 'cat-file', 'blob', blob]);
-        if (content.trim() && !content.includes('\0')) files.set(path, content);
+        const bytes: Buffer = await git.binaryCatFile(['blob', blob]);
+        let content: string;
+        try {
+          content = decoder.decode(bytes);
+        } catch {
+          // Lossy decoding would allow evidence that does not occur in this blob.
+          continue;
+        }
+        if (content.trim() && !content.includes('\0') && (!accept || accept(path, content))) {
+          files.set(path, content);
+        }
       }
     }
     return files;

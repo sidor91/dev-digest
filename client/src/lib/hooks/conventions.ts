@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ConventionCandidate, Skill } from "@devdigest/shared";
-import { api, ApiError } from "../api";
+import { api } from "../api";
 
 type ConventionPatch = Partial<Pick<ConventionCandidate, "rule" | "status">>;
 type SkillDraft = Pick<Skill, "name" | "description" | "body"> & { candidate_ids: string[] };
@@ -39,10 +39,5 @@ export function useCreateConventionSkill(repoId: string) {
   return useMutation({
     mutationFn: (draft: SkillDraft) => api.post<Skill>(`${path(repoId)}/skills`, draft),
     onSuccess: () => query.invalidateQueries({ queryKey: ["skills"] }),
-    onError: (error) => {
-      if (error instanceof ApiError && error.code === "conventions_changed") {
-        return query.invalidateQueries({ queryKey: key(repoId) });
-      }
-    },
   });
 }

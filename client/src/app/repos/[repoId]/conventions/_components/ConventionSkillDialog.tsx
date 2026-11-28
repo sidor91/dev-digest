@@ -3,14 +3,13 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@devdigest/ui";
-import type { ConventionCandidate, Skill } from "@devdigest/shared";
+import type { Skill } from "@devdigest/shared";
 import { ApiError } from "@/lib/api";
-import { useCreateConventionSkill } from "@/lib/hooks/conventions";
+import { useConventions, useCreateConventionSkill } from "@/lib/hooks/conventions";
 import styles from "./conventions.module.css";
 
-export function ConventionSkillDialog({ repoId, accepted, onClose, onCreated }: {
+export function ConventionSkillDialog({ repoId, onClose, onCreated }: {
   repoId: string;
-  accepted: ConventionCandidate[];
   onClose: () => void;
   onCreated: (skill: Skill) => void;
 }) {
@@ -18,7 +17,10 @@ export function ConventionSkillDialog({ repoId, accepted, onClose, onCreated }: 
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useId();
   const hint = useId();
+  const conventions = useConventions(repoId);
+  const accepted = (conventions.data ?? []).filter(({ status }) => status === "accepted");
   const create = useCreateConventionSkill(repoId);
+  const [refreshState, setRefreshState] = useState<"pending" | "failed" | "ready">();
   const [selectedIds, setSelectedIds] = useState(() => new Set(accepted.map(({ id }) => id)));
   const [name, setName] = useState(t("defaultName"));
   const [description, setDescription] = useState(t("defaultDescription"));
@@ -27,6 +29,7 @@ export function ConventionSkillDialog({ repoId, accepted, onClose, onCreated }: 
   const markdown = editedBody ?? `# ${name.trim() || t("defaultName")}\n\n${selected.map(({ rule }) => `- ${rule.replace(/\r?\n/g, "\n  ")}`).join("\n")}\n`;
   const stale = create.error instanceof ApiError && create.error.code === "conventions_changed";
   const needsReview = stale || selected.length !== selectedIds.size;
+  const canConfirm = needsReview && (!stale || refreshState === "ready");
   const canSave = !needsReview && selected.length > 0 && !!name.trim() && !!description.trim() && !!markdown.trim();
 
   useEffect(() => {
@@ -44,8 +47,19 @@ export function ConventionSkillDialog({ repoId, accepted, onClose, onCreated }: 
     });
   }
 
+  async function refreshAccepted() {
+    setRefreshState("pending");
+    try {
+      await conventions.refetch({ throwOnError: true });
+      setRefreshState("ready");
+    } catch {
+      setRefreshState("failed");
+    }
+  }
+
   function confirmSelection() {
     setSelectedIds(new Set(selected.map(({ id }) => id)));
+    setRefreshState(undefined);
     create.reset();
   }
 
@@ -59,7 +73,12 @@ export function ConventionSkillDialog({ repoId, accepted, onClose, onCreated }: 
     if (!canSave || create.isPending) return;
     create.mutate(
       { name, description, body: markdown, candidate_ids: selected.map(({ id }) => id) },
-      { onSuccess: (skill) => { dialog.current?.close(); onCreated(skill); } },
+      {
+        onSuccess: (skill) => { dialog.current?.close(); onCreated(skill); },
+        onError: (error) => {
+          if (error instanceof ApiError && error.code === "conventions_changed") void refreshAccepted();
+        },
+      },
     );
   }
 
@@ -92,11 +111,16 @@ export function ConventionSkillDialog({ repoId, accepted, onClose, onCreated }: 
           <textarea value={markdown} required maxLength={65536} rows={8} aria-describedby={hint} onChange={(event) => setEditedBody(event.target.value)} />
         </label>
         <p className={styles.hint} id={hint}>{t("markdownHint")}</p>
-        {needsReview && <p className={styles.error} role="alert">{t("stale")}</p>}
+        {stale && refreshState === "pending" && <p className={styles.hint} role="status">{t("refreshing")}</p>}
+        {stale && refreshState === "failed" && <p className={styles.error} role="alert">{t("refreshError")}</p>}
+        {canConfirm && <p className={styles.error} role="alert">{t("stale")}</p>}
         {create.isError && !stale && <p className={styles.error} role="alert">{t("createError")}</p>}
         <div className={styles.actions}>
           <Button type="button" disabled={create.isPending} onClick={dismiss}>{t("cancel")}</Button>
-          {needsReview && (
+          {stale && refreshState === "failed" && (
+            <Button type="button" onClick={() => void refreshAccepted()}>{t("retryRefresh")}</Button>
+          )}
+          {canConfirm && (
             <Button type="button" disabled={create.isPending} onClick={confirmSelection}>{t("confirmSelection")}</Button>
           )}
           <Button type="submit" kind="primary" className={styles.primary} disabled={!canSave} loading={create.isPending}>{t("submit")}</Button>

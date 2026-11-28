@@ -25,6 +25,27 @@ const candidate: ConventionCandidate = {
   evidence_sha: "a".repeat(40),
 };
 
+function renderPanel() {
+  Object.defineProperties(HTMLDialogElement.prototype, {
+    showModal: {
+      configurable: true,
+      value(this: HTMLDialogElement) { this.setAttribute("open", ""); },
+    },
+    close: {
+      configurable: true,
+      value(this: HTMLDialogElement) { this.removeAttribute("open"); },
+    },
+  });
+  const query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ conventions: messages }}>
+      <QueryClientProvider client={query}>
+        <ConventionsPanel repoId="shipping" repo={repo} />
+      </QueryClientProvider>
+    </NextIntlClientProvider>,
+  );
+}
+
 it("retries a failed scan, saves decisions, selects a subset and keeps a draft through a conflict", async () => {
   let candidates: ConventionCandidate[] = [];
   let attempts = 0;
@@ -57,24 +78,7 @@ it("retries a failed scan, saves decisions, selects a subset and keeps a draft t
     return Response.json(candidates);
   });
   vi.stubGlobal("fetch", fetch);
-  Object.defineProperties(HTMLDialogElement.prototype, {
-    showModal: {
-      configurable: true,
-      value(this: HTMLDialogElement) { this.setAttribute("open", ""); },
-    },
-    close: {
-      configurable: true,
-      value(this: HTMLDialogElement) { this.removeAttribute("open"); },
-    },
-  });
-  const query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ conventions: messages }}>
-      <QueryClientProvider client={query}>
-        <ConventionsPanel repoId="shipping" repo={repo} />
-      </QueryClientProvider>
-    </NextIntlClientProvider>,
-  );
+  renderPanel();
 
   const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
   fireEvent.click(await screen.findByRole("button", { name: "Run extraction" }));
@@ -125,5 +129,55 @@ it("retries a failed scan, saves decisions, selects a subset and keeps a draft t
   expect(requests).toEqual([
     expect.objectContaining({ candidate_ids: ["quote", "amount"], body: originalDraft }),
     expect.objectContaining({ candidate_ids: ["quote"], body: reviewedDraft }),
+  ]);
+});
+
+it("requires a successful refresh before confirming a skill conflict", async () => {
+  const first = { ...candidate, status: "accepted" };
+  const second = { ...first, id: "amount", rule: "Use positive amounts." };
+  let failRefresh = true;
+  const requests: unknown[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (new URL(url).pathname.endsWith("/skills")) {
+      requests.push(JSON.parse(String(init?.body)));
+      return requests.length === 1
+        ? Response.json({ error: { code: "conventions_changed" } }, { status: 409 })
+        : Response.json({ id: "created", name: "repo-conventions" }, { status: 201 });
+    }
+    if (requests.length === 0) return Response.json([first, second]);
+    return failRefresh
+      ? Response.json({ error: { code: "unavailable" } }, { status: 500 })
+      : Response.json([first, { ...second, status: "rejected" }]);
+  }));
+  renderPanel();
+
+  const create = await screen.findByRole("button", { name: "Create skill" });
+  fireEvent.click(create);
+  const dialog = within(await screen.findByRole("dialog"));
+  const submit = dialog.getByRole("button", { name: "Create skill" });
+  const markdown = dialog.getByRole("textbox", { name: "Markdown" });
+  const draft = "# Reviewed rules\n\nUse integer cents.";
+  fireEvent.change(markdown, { target: { value: draft } });
+  fireEvent.click(submit);
+
+  expect(await dialog.findByRole("alert")).toHaveTextContent("Could not refresh the accepted rules.");
+  expect(dialog.queryByRole("button", { name: "Confirm selection and Markdown" })).toBeNull();
+  expect(markdown).toHaveValue(draft);
+  expect(submit).toBeDisabled();
+  fireEvent.click(submit);
+  expect(requests).toHaveLength(1);
+
+  failRefresh = false;
+  fireEvent.click(dialog.getByRole("button", { name: "Retry refresh" }));
+  const confirm = await dialog.findByRole("button", { name: "Confirm selection and Markdown" });
+  expect(dialog.queryByRole("checkbox", { name: second.rule })).toBeNull();
+  expect(markdown).toHaveValue(draft);
+  expect(submit).toBeDisabled();
+  fireEvent.click(confirm);
+  fireEvent.click(submit);
+  expect(await screen.findByText("Created repo-conventions.")).toBeInTheDocument();
+  expect(requests).toEqual([
+    expect.objectContaining({ candidate_ids: ["quote", "amount"], body: draft }),
+    expect.objectContaining({ candidate_ids: ["quote"], body: draft }),
   ]);
 });

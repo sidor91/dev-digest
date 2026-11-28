@@ -96,7 +96,6 @@ export function ConventionsPanel({ repoId, repo }: { repoId: string; repo: Repos
       {dialogOpen && (
         <ConventionSkillDialog
           repoId={repoId}
-          accepted={accepted}
           onClose={() => setDialogOpen(false)}
           onCreated={(skill) => {
             setCreated(skill);

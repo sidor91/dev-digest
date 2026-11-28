@@ -25,12 +25,14 @@ const git = (cwd: string, ...args: string[]) =>
 const first = { rule: 'Use integer cents', evidence_path: 'src/quote.ts', evidence_snippet: 'const cents = 500;', confidence: 0.9 };
 const second = { rule: 'Use strict TypeScript', evidence_path: 'src/tsconfig.json', evidence_snippet: '"strict": true', confidence: 0.95 };
 const third = { ...first, rule: 'Name the variable cents' };
+const prettier = { rule: 'Use single quotes', evidence_path: 'package.json', evidence_snippet: '"singleQuote": true', confidence: 0.99 };
 const fixtures = { ConventionExtraction: { candidates: [
-  first, second, third,
+  first, second, third, prettier,
   { ...first, rule: 'Fabricated quote', evidence_snippet: 'const cents = 999;' },
   { ...first, rule: 'Unselected file', evidence_path: 'unselected.ts' },
   { ...first, rule: 'Symlinked file', evidence_path: 'src/symlink.ts' },
   { ...first, rule: 'Uncommitted source', evidence_snippet: '// local edit' },
+  { ...first, rule: 'Lossy quote', evidence_path: 'src/legacy.ts', evidence_snippet: '// caf�' },
   { ...first, rule: 'Untracked config', evidence_path: 'src/.prettierrc', evidence_snippet: '"semi": false' },
 ] } };
 
@@ -44,7 +46,7 @@ suite('Repository conventions', () => {
   let otherPath: string;
   const llm = new MockLLMProvider('anthropic', { structuredBySchema: fixtures });
   const sample = vi.spyOn(RepoIntelService.prototype, 'getConventionSamples')
-    .mockResolvedValue(['src/quote.ts', 'src/symlink.ts']);
+    .mockResolvedValue(['src/quote.ts', 'src/symlink.ts', 'src/legacy.ts']);
 
   beforeAll(async () => {
     pg = await startPg();
@@ -56,13 +58,16 @@ suite('Repository conventions', () => {
     git(clone, 'config', 'user.email', 'test@example.com');
     git(clone, 'config', 'user.name', 'Conventions test');
     await writeFile(join(clone, 'src/quote.ts'), '// quote\nconst cents = 500;\n');
+    await writeFile(join(clone, 'src/legacy.ts'), Buffer.from('// café\n', 'latin1'));
     await writeFile(join(clone, 'unselected.ts'), 'const cents = 500;\n');
     await symlink('../unselected.ts', join(clone, 'src/symlink.ts'));
     await writeFile(join(clone, 'src/tsconfig.json'), '{"compilerOptions":{"strict": true}}\n');
+    await writeFile(join(clone, 'package.json'), '{\n  "name": "fixture",\n  "prettier": {\n    "singleQuote": true\n  }\n}\n');
     git(clone, 'add', '.');
     git(clone, 'commit', '-q', '-m', 'Fixture');
     sha = git(clone, 'rev-parse', 'HEAD');
     await writeFile(join(clone, 'src/quote.ts'), '// local edit\n// quote\nconst cents = 500;\n');
+    await writeFile(join(clone, 'package.json'), '{"name":"fixture"}\n');
     await writeFile(join(clone, 'src/.prettierrc'), '{"semi": false}\n');
     await unlink(join(clone, 'src/symlink.ts'));
     await writeFile(join(clone, 'src/symlink.ts'), 'const cents = 500;\n');
@@ -105,10 +110,14 @@ suite('Repository conventions', () => {
       req: expect.objectContaining({ model: 'fixture-model', maxRetries: 0 }),
     }]);
     const candidates = scan.json<ConventionCandidate[]>();
-    expect(candidates.map(({ rule }) => rule).sort()).toEqual([first.rule, second.rule, third.rule].sort());
+    expect(candidates.map(({ rule }) => rule).sort()).toEqual([first.rule, second.rule, third.rule, prettier.rule].sort());
     const byRule = (rule: string) => candidates.find((candidate) => candidate.rule === rule)!;
     expect(byRule(first.rule)).toMatchObject({
       status: 'pending', evidence_sha: sha, evidence_start_line: 2, evidence_end_line: 2,
+    });
+    expect(byRule(prettier.rule)).toMatchObject({
+      evidence_path: 'package.json', evidence_snippet: prettier.evidence_snippet,
+      evidence_sha: sha, evidence_start_line: 4, evidence_end_line: 4,
     });
     const id = byRule(first.rule).id;
     for (const [rule, payload] of [
@@ -131,7 +140,7 @@ suite('Repository conventions', () => {
     const rescan = await app.inject({ method: 'POST', url: `${path}/scan` });
     expect(rescan.statusCode, rescan.body).toBe(200);
     const rescanned = rescan.json<ConventionCandidate[]>();
-    expect(rescanned).toHaveLength(4);
+    expect(rescanned).toHaveLength(5);
     expect(rescanned).toEqual(expect.arrayContaining([
       expect.objectContaining({ id, status: 'accepted', rule: 'Represent every quote in integer cents', evidence_sha: newSha, evidence_start_line: 3 }),
       expect.objectContaining({ id: byRule(second.rule).id, status: 'accepted' }),

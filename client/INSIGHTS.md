@@ -19,6 +19,8 @@ Record verified lessons from client work. Describe the symptom, cause, and reusa
 
 - 2026-11-28 — Refetching accepted conventions after a create-skill conflict can remove a selected ID while leaving its rule in edited Markdown. Require explicit review of the refreshed selection and draft before re-enabling submit. The conflict regression in `client/src/app/repos/[repoId]/conventions/_components/ConventionsPanel.test.tsx` verified that a second submit is blocked and the draft survives.
 
+- 2026-11-28 — Follow-up to the create-skill conflict check above. TanStack Query invalidation can resolve after a failed refetch while retaining the previous accepted rules. Require a successful post-conflict refetch before offering confirmation, and retain the draft while retrying. Evidence in `client/src/app/repos/[repoId]/conventions/_components/ConventionsPanel.test.tsx` (successful refresh required before confirming a skill conflict).
+
 ## Codebase Patterns
 
 - 2026-11-26 — The screen width can overstate the space available for PR-list tables because AppFrame keeps the 264 px sidebar beside the content. At a 390 px viewport, the original list gutters left 60 px for the scroller. Responsive gutters gave it 124 px, enough to reveal the full 116 px Cost column. Evidence: browser smoke test at 390 px and `client/src/app/repos/[repoId]/pulls/styles.ts` (`pageGutter`, `tableScroll`).

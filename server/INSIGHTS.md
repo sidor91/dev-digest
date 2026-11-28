@@ -13,6 +13,10 @@ Record verified lessons from server work. Describe the symptom, cause, and reusa
 
 - 2026-11-28 — A stable checkout HEAD does not establish that working-tree bytes belong to that commit. Read bounded regular-file blobs from the cited Git tree for commit-pinned evidence. `server/test/conventions.it.test.ts` verified the original citation line and excluded local edits, an untracked config, and a committed symlink replaced by a working-tree file. Migration `0015_convention_evidence_commit.sql` clears earlier unverified coordinates while retaining candidate decisions and evidence text.
 
+- 2026-11-28 — Follow-up to the commit-pinned evidence entry above. Text output from Git can replace invalid UTF-8 bytes with U+FFFD before quote matching. Read blob bytes with replacement objects disabled and decode strictly to preserve a byte-faithful excerpt. Evidence in `server/test/git-adapter-safety.test.ts` (malformed blob skipped while valid BOM, literal U+FFFD and CRLF survive) and `server/test/conventions.it.test.ts` (the scanner rejects the lossy quote).
+
+- 2026-11-28 — A plain `package.json` can consume a reserved Prettier slot and hide a real config farther up the tree if it is counted before validation. Check for a valid `prettier` field before counting the file toward the budget. Keep the original manifest text for commit-pinned citations. Evidence in `server/test/convention-samples.test.ts` (a configured root manifest after unrelated and malformed package manifests).
+
 ## Codebase Patterns
 
 - 2026-11-26 — The local PR executor discards the cost returned by the reviewer engine, and migration `0009_complex_runaways.sql` dropped the historical `agent_runs.cost_usd` column. Reuse the engine result when storing cost for new runs and keep legacy run costs unknown unless an independent historical source is available. Evidence: `server/src/modules/reviews/run-executor.ts` (review outcome and run write), `server/src/db/migrations/0009_complex_runaways.sql`, and `reviewer-core/src/review/run.ts` (`ReviewRunResult.costUsd`).

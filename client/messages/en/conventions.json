@@ -51,6 +51,9 @@
     "cancel": "Cancel",
     "submit": "Create skill",
     "stale": "Some selected conventions are no longer accepted. Review the updated selection and Markdown, then confirm them to continue.",
+    "refreshing": "Refreshing accepted rules…",
+    "refreshError": "Could not refresh the accepted rules. Retry to continue.",
+    "retryRefresh": "Retry refresh",
     "confirmSelection": "Confirm selection and Markdown",
     "createError": "Could not create the skill. Try again."
   }
