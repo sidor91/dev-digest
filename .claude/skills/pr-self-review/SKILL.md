@@ -1,5 +1,6 @@
 ---
 name: pr-self-review
+disable-model-invocation: true
 description: Review DevDigest's local changes by module after implementation and before reporting the work complete, on request, or before opening or merging a GitHub PR. Apply the review skills that match each change.
 ---
 

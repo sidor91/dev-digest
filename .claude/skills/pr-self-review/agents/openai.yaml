@@ -1,2 +1,4 @@
 interface:
   display_name: "PR Self Review"
+policy:
+  allow_implicit_invocation: false
