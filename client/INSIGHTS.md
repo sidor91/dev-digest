@@ -6,6 +6,8 @@ Record verified lessons from client work. Describe the symptom, cause, and reusa
 
 - 2026-11-26 — Check runtime severity values against `FINDING_SEVERITIES` before using them as counter keys. The regression test in `client/src/app/repos/[repoId]/pulls/[number]/_components/FindingsPanel/helpers.test.ts` reproduced extra `NaN` keys for unknown or missing values and an inflated `CRITICAL` count when an array was coerced to a property key. Exact membership keeps the counters limited to the three supported levels.
 
+- 2026-11-27 — A synchronous line diff for two 8,001-line Markdown bodies with one shared line took about 8.8 seconds on Node 22, even though each body fits the Skills size limit. Compare large versions in a worker so the editor stays responsive. A Chrome production-build check loaded the worker and verified the exact columns and common line on a 1,301-line fixture. Evidence in `client/src/app/skills/_components/VersionDiff.tsx` (`useComparison`) and `client/src/app/skills/_components/version-diff.worker.ts`.
+
 ## What Doesn't Work
 
 - 2026-11-26 — A runtime `Severity` import from `@devdigest/shared` passed Vitest and `tsc`, but Next.js Webpack could not resolve the `.js` re-exports in `client/src/vendor/shared/index.ts` when opening a PR page. For client code that only needs the contract type, use a type-only import and type-check the local values against it. The Agent runs page rendered after `FindingsPanel` switched to this pattern.
@@ -13,9 +15,13 @@ Record verified lessons from client work. Describe the symptom, cause, and reusa
 
 - 2026-11-27 — On a direct PR URL, resolving the PR number through `usePulls` also enables list polling and focus refetch on the detail screen. That list read may sync GitHub. Give the detail route its own query identity and retry the failed read. Evidence in `client/src/app/repos/[repoId]/pulls/[number]/page.tsx` (`PRDetailPage`), `client/src/lib/hooks/core.ts` (`usePulls`), and `server/src/modules/pulls/routes.ts` (PR list handler).
 
+- 2026-11-28 — A long-running Next.js dev server can retain the old source path after a module is renamed. In the Skills worktree, both `/` and `/skills` returned 500 and SWC tried to open `skillPresentation.ts` after its rename to `skillPresentation.tsx`. Restarting the dev server after moving aside `client/.next` restored both routes. Chrome opened Config and Stats without errors.
+
 ## Codebase Patterns
 
 - 2026-11-26 — The screen width can overstate the space available for PR-list tables because AppFrame keeps the 264 px sidebar beside the content. At a 390 px viewport, the original list gutters left 60 px for the scroller. Responsive gutters gave it 124 px, enough to reveal the full 116 px Cost column. Evidence: browser smoke test at 390 px and `client/src/app/repos/[repoId]/pulls/styles.ts` (`pageGutter`, `tableScroll`).
+
+- 2026-11-28 — A fenced code block in a Skills import preview can set the minimum width of the form’s implicit grid column, pushing controls out of view even when the code block itself has overflow handling. Give the form a `minmax(0, 1fr)` track and wrap long code lines in the preview. Chrome measured 1,075 px of form overflow at a 1,440 px viewport before the fix and none afterward across 320–1,440 px. Evidence in `client/src/app/skills/_components/skills.module.css` and `e2e/specs/09-skill-import-layout.flow.json`.
 
 ## Tool & Library Notes
 

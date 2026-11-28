@@ -1,0 +1,42 @@
+From b10d51c1c4cd7a2a40f44bb3c100a78cfa139e11 Mon Sep 17 00:00:00 2001
+From: DevDigest fixture <fixture@example.test>
+Date: Fri, 27 Nov 2026 09:01:00 +0100
+Subject: [PATCH] Add shipping quote and test
+
+---
+ src/checkout/shipping.ts | 9 +++++++++
+ test/shipping.test.ts    | 6 ++++++
+ 2 files changed, 15 insertions(+)
+ create mode 100644 src/checkout/shipping.ts
+ create mode 100644 test/shipping.test.ts
+
+diff --git a/src/checkout/shipping.ts b/src/checkout/shipping.ts
+new file mode 100644
+index 0000000..b1ac4b0
+--- /dev/null
++++ b/src/checkout/shipping.ts
+@@ -0,0 +1,9 @@
++const FREE_SHIPPING_MINIMUM_CENTS = 5_000;
++const STANDARD_SHIPPING_CENTS = 499;
++
++export function shippingCents(subtotalCents: number): number {
++  if (!Number.isInteger(subtotalCents) || subtotalCents < 0) {
++    throw new RangeError('Subtotal must be a non-negative integer');
++  }
++  return subtotalCents >= FREE_SHIPPING_MINIMUM_CENTS ? 0 : STANDARD_SHIPPING_CENTS;
++}
+diff --git a/test/shipping.test.ts b/test/shipping.test.ts
+new file mode 100644
+index 0000000..015fabe
+--- /dev/null
++++ b/test/shipping.test.ts
+@@ -0,0 +1,6 @@
++import { expect, it } from 'vitest';
++import { shippingCents } from '../src/checkout/shipping';
++
++it('waives shipping for a qualifying order', () => {
++  expect(shippingCents(7_500)).toBe(0);
++});
+-- 
+2.56.0
+
