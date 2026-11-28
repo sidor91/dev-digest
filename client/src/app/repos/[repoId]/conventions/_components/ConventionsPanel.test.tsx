@@ -46,7 +46,7 @@ function renderPanel() {
   );
 }
 
-it("retries a failed scan, saves decisions, selects a subset and keeps a draft through a conflict", async () => {
+it("retries a failed scan, saves decisions, selects a subset and recovers a rewritten draft after a conflict", async () => {
   let candidates: ConventionCandidate[] = [];
   let attempts = 0;
   const requests: unknown[] = [];
@@ -109,13 +109,15 @@ it("retries a failed scan, saves decisions, selects a subset and keeps a draft t
   const markdown = dialog.getByRole("textbox", { name: "Markdown" });
   expect(markdown).toHaveValue("# repo-conventions\n\n- Store money in cents.\n");
   fireEvent.click(selectable);
-  const originalDraft = "# Custom rule\n\nStore amounts in cents. Use positive amounts.";
+  const originalDraft = "# Custom rule\n\n- Store amounts in cents.\n- Use positive amounts.\nApply a zero floor.";
   fireEvent.change(markdown, { target: { value: originalDraft } });
   const submit = dialog.getByRole("button", { name: "Create skill" });
   fireEvent.click(submit);
   expect(await dialog.findByRole("alert")).toHaveTextContent("Some selected conventions are no longer accepted");
   await waitFor(() => expect(dialog.queryByRole("checkbox", { name: "Use positive amounts." })).toBeNull());
-  expect(markdown).toHaveValue(originalDraft);
+  expect(markdown).toHaveValue("# repo-conventions\n\n- Store money in cents.\n");
+  fireEvent.click(dialog.getByText("Previous Markdown draft"));
+  expect(dialog.getByRole("textbox", { name: "Previous Markdown draft" })).toHaveValue(originalDraft);
   expect(submit).toBeDisabled();
   fireEvent.click(submit);
   expect(requests).toHaveLength(1);
@@ -156,7 +158,7 @@ it("requires a successful refresh before confirming a skill conflict", async () 
   const dialog = within(await screen.findByRole("dialog"));
   const submit = dialog.getByRole("button", { name: "Create skill" });
   const markdown = dialog.getByRole("textbox", { name: "Markdown" });
-  const draft = "# Reviewed rules\n\nUse integer cents.";
+  const draft = "# Reviewed rules\n\n- Use integer cents.\n- Use positive amounts.\n";
   fireEvent.change(markdown, { target: { value: draft } });
   fireEvent.click(submit);
 
@@ -171,13 +173,46 @@ it("requires a successful refresh before confirming a skill conflict", async () 
   fireEvent.click(dialog.getByRole("button", { name: "Retry refresh" }));
   const confirm = await dialog.findByRole("button", { name: "Confirm selection and Markdown" });
   expect(dialog.queryByRole("checkbox", { name: second.rule })).toBeNull();
-  expect(markdown).toHaveValue(draft);
+  const refreshedDraft = "# Reviewed rules\n\n- Use integer cents.\n";
+  expect(markdown).toHaveValue(refreshedDraft);
   expect(submit).toBeDisabled();
   fireEvent.click(confirm);
   fireEvent.click(submit);
   expect(await screen.findByText("Created repo-conventions.")).toBeInTheDocument();
   expect(requests).toEqual([
     expect.objectContaining({ candidate_ids: ["quote", "amount"], body: draft }),
-    expect.objectContaining({ candidate_ids: ["quote"], body: draft }),
+    expect.objectContaining({ candidate_ids: ["quote"], body: refreshedDraft }),
   ]);
+});
+
+it("drops a rule rejected in another tab and keeps unrelated Markdown edits", async () => {
+  const first = { ...candidate, status: "accepted" };
+  const second = { ...first, id: "amount", rule: "Use positive amounts.\nReject zero." };
+  const requests: unknown[] = [];
+
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (new URL(url).pathname.endsWith("/skills")) {
+      requests.push(JSON.parse(String(init?.body)));
+      return requests.length === 1
+        ? Response.json({ error: { code: "conventions_changed" } }, { status: 409 })
+        : Response.json({ id: "created", name: "repo-conventions" }, { status: 201 });
+    }
+    return Response.json(requests.length ? [first, { ...second, status: "rejected" }] : [first, second]);
+  }));
+  renderPanel();
+
+  fireEvent.click(await screen.findByRole("button", { name: "Create skill" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  const markdown = dialog.getByRole<HTMLTextAreaElement>("textbox", { name: "Markdown" });
+  const submit = dialog.getByRole("button", { name: "Create skill" });
+  fireEvent.change(markdown, { target: { value: markdown.value + "\nApply these rules in shipping.\n" } });
+  fireEvent.click(submit);
+
+  fireEvent.click(await dialog.findByRole("button", { name: "Confirm selection and Markdown" }));
+  fireEvent.click(submit);
+  expect(await screen.findByText("Created repo-conventions.")).toBeInTheDocument();
+  expect(requests[1]).toEqual(expect.objectContaining({
+    candidate_ids: ["quote"],
+    body: "# repo-conventions\n\n- Use integer cents.\n\nApply these rules in shipping.\n",
+  }));
 });

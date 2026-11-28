@@ -3,10 +3,43 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@devdigest/ui";
-import type { Skill } from "@devdigest/shared";
+import type { ConventionCandidate, Skill } from "@devdigest/shared";
 import { ApiError } from "@/lib/api";
 import { useConventions, useCreateConventionSkill } from "@/lib/hooks/conventions";
 import styles from "./conventions.module.css";
+
+type SelectedRule = Pick<ConventionCandidate, "id" | "rule">;
+type EditedDraft = {
+  body: string;
+  rules: SelectedRule[];
+  previousBody?: string;
+};
+
+function markdownRule({ rule }: SelectedRule) {
+  return `- ${rule.replace(/\r?\n/g, "\n  ")}`;
+}
+
+function reconcileDraft(draft: EditedDraft, selected: SelectedRule[], generatedBody: string): EditedDraft {
+  const selectedIds = new Set(selected.map(({ id }) => id));
+  const removed = draft.rules.filter(({ id }) => !selectedIds.has(id));
+  if (removed.length === 0) return draft;
+
+  let body = `\n${draft.body}\n`;
+  for (const rule of removed) {
+    const block = `\n${markdownRule(rule)}\n`;
+    const start = body.indexOf(block);
+    const end = start + block.length;
+    const following = body.slice(end);
+    const continuesRule = /^(?:[ \t]*\n)*[ \t]+\S/.test(following) ||
+      (/^\S/.test(following) && !following.startsWith("- "));
+    // Keep an ambiguous draft available for reference while rebuilding from current rules.
+    if (start === -1 || body.indexOf(block, start + 1) !== -1 || continuesRule) {
+      return { body: generatedBody, rules: selected, previousBody: draft.body };
+    }
+    body = body.slice(0, start) + "\n" + body.slice(end);
+  }
+  return { ...draft, body: body.slice(1, -1), rules: selected };
+}
 
 export function ConventionSkillDialog({ repoId, onClose, onCreated }: {
   repoId: string;
@@ -24,9 +57,11 @@ export function ConventionSkillDialog({ repoId, onClose, onCreated }: {
   const [selectedIds, setSelectedIds] = useState(() => new Set(accepted.map(({ id }) => id)));
   const [name, setName] = useState(t("defaultName"));
   const [description, setDescription] = useState(t("defaultDescription"));
-  const [editedBody, setEditedBody] = useState<string>();
+  const [editedDraft, setEditedDraft] = useState<EditedDraft>();
   const selected = accepted.filter(({ id }) => selectedIds.has(id));
-  const markdown = editedBody ?? `# ${name.trim() || t("defaultName")}\n\n${selected.map(({ rule }) => `- ${rule.replace(/\r?\n/g, "\n  ")}`).join("\n")}\n`;
+  const generatedBody = `# ${name.trim() || t("defaultName")}\n\n${selected.map(markdownRule).join("\n")}\n`;
+  const draft = editedDraft && reconcileDraft(editedDraft, selected, generatedBody);
+  const markdown = draft?.body ?? generatedBody;
   const stale = create.error instanceof ApiError && create.error.code === "conventions_changed";
   const needsReview = stale || selected.length !== selectedIds.size;
   const canConfirm = needsReview && (!stale || refreshState === "ready");
@@ -59,6 +94,7 @@ export function ConventionSkillDialog({ repoId, onClose, onCreated }: {
 
   function confirmSelection() {
     setSelectedIds(new Set(selected.map(({ id }) => id)));
+    setEditedDraft(draft);
     setRefreshState(undefined);
     create.reset();
   }
@@ -108,9 +144,27 @@ export function ConventionSkillDialog({ repoId, onClose, onCreated }: {
         <label>{t("description")}<input value={description} required maxLength={2000} onChange={(event) => setDescription(event.target.value)} /></label>
         <label>
           {t("markdown")}
-          <textarea value={markdown} required maxLength={65536} rows={8} aria-describedby={hint} onChange={(event) => setEditedBody(event.target.value)} />
+          <textarea
+            value={markdown}
+            required
+            maxLength={65536}
+            rows={8}
+            aria-describedby={hint}
+            onChange={(event) => setEditedDraft({
+              body: event.target.value, rules: selected, previousBody: draft?.previousBody,
+            })}
+          />
         </label>
         <p className={styles.hint} id={hint}>{t("markdownHint")}</p>
+        {draft?.previousBody !== undefined && (
+          <>
+            <p className={styles.hint} role="status">{t("draftRebuilt")}</p>
+            <details>
+              <summary>{t("previousDraft")}</summary>
+              <textarea aria-label={t("previousDraft")} value={draft.previousBody} readOnly rows={5} />
+            </details>
+          </>
+        )}
         {stale && refreshState === "pending" && <p className={styles.hint} role="status">{t("refreshing")}</p>}
         {stale && refreshState === "failed" && <p className={styles.error} role="alert">{t("refreshError")}</p>}
         {canConfirm && <p className={styles.error} role="alert">{t("stale")}</p>}
