@@ -35,6 +35,7 @@
     "accepted": "Accepted",
     "rejected": "Rejected",
     "accept": "Accept",
+    "undoAccept": "Undo accept",
     "reject": "Reject",
     "edit": "Edit",
     "rule": "Rule",

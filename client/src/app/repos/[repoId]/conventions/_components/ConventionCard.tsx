@@ -76,7 +76,11 @@ export function ConventionCard({ candidate, repo, repoId }: {
       </div>
       {draft === null && (
         <div className={styles.cardActions}>
-          {status !== "accepted" && (
+          {status === "accepted" ? (
+            <Button type="button" size="sm" kind="ghost" disabled={update.isPending} onClick={() => update.mutate({ status: "pending" })}>
+              {t("undoAccept")}
+            </Button>
+          ) : (
             <Button type="button" size="sm" kind="primary" className={styles.primary} icon="Check" disabled={update.isPending} onClick={() => update.mutate({ status: "accepted" })}>
               {t("accept")}
             </Button>

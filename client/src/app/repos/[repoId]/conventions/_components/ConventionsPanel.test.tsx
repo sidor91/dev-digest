@@ -56,6 +56,33 @@ it("explains the demo checkout is unavailable without offering a scan or retry",
   expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
 });
 
+it("can undo acceptance and keep the convention pending", async () => {
+  let saved = candidate;
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => {
+    if (init?.method === "PATCH") {
+      const patch = JSON.parse(String(init.body));
+      saved = { ...saved, ...patch };
+      return Response.json(saved);
+    }
+    return Response.json([saved]);
+  }));
+  renderPanel();
+
+  const rule = within(await screen.findByRole("article", { name: candidate.rule }));
+  expect(rule.queryByRole("button", { name: "Undo accept" })).not.toBeInTheDocument();
+  fireEvent.click(rule.getByRole("button", { name: "Accept" }));
+  expect(await rule.findByText("Accepted")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Create skill" })).toBeEnabled();
+
+  fireEvent.click(rule.getByRole("button", { name: "Undo accept" }));
+
+  expect(await rule.findByText("Pending")).toBeVisible();
+  expect(rule.getByRole("button", { name: "Accept" })).toBeInTheDocument();
+  expect(rule.queryByRole("button", { name: "Undo accept" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Create skill" })).toBeDisabled();
+  expect(saved).toEqual(candidate);
+});
+
 it("retries a failed scan, saves decisions, selects a subset and recovers a rewritten draft after a conflict", async () => {
   let candidates: ConventionCandidate[] = [];
   let attempts = 0;
