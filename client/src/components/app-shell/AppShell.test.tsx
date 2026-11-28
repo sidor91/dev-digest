@@ -18,7 +18,7 @@ vi.mock("../../lib/hooks", () => ({
 
 afterEach(cleanup);
 
-it("uses the shell navigation message for the Conventions link", () => {
+it("groups Skills, Agents and the localized Conventions link under Skills Lab", () => {
   const shell = { ...shellMessages, nav: { ...shellMessages.nav, conventions: "Repository rules" } };
   render(
     <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ shell }}>
@@ -26,6 +26,16 @@ it("uses the shell navigation message for the Conventions link", () => {
     </NextIntlClientProvider>,
   );
 
-  expect(within(screen.getByRole("complementary")).getByRole("link", { name: "Repository rules" }))
+  const sidebar = within(screen.getByRole("complementary"));
+  const workspace = within(sidebar.getByRole("group", { name: "WORKSPACE" }));
+  expect(workspace.getAllByRole("link")).toEqual([workspace.getByRole("link", { name: /Pull Requests/ })]);
+
+  const skillsLab = within(sidebar.getByRole("group", { name: "SKILLS LAB" }));
+  expect(skillsLab.getAllByRole("link")).toEqual([
+    skillsLab.getByRole("link", { name: "Skills" }),
+    skillsLab.getByRole("link", { name: "Agents" }),
+    skillsLab.getByRole("link", { name: "Repository rules" }),
+  ]);
+  expect(skillsLab.getByRole("link", { name: "Repository rules" }))
     .toHaveAttribute("href", "/repos/fixture/conventions");
 });

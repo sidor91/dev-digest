@@ -42,8 +42,8 @@ export function Sidebar({ ctx }: { ctx: ShellContext }) {
       </Link>
       <RepoSwitcher ctx={ctx} />
       <div style={{ overflowY: "auto", flex: 1, margin: "5px -5px 0", padding: "0 5px" }}>
-        {NAV.map((grp, gi) => (
-          <div key={gi} style={{ marginBottom: 16 }}>
+        {NAV.map((grp) => (
+          <div key={grp.section} role="group" aria-label={grp.section} style={{ marginBottom: 16 }}>
             <div
               style={{
                 fontSize: 12,
