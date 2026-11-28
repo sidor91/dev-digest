@@ -27,6 +27,8 @@ Record verified lessons from client work. Describe the symptom, cause, and reusa
 
 - 2026-11-28 — Opening the PR run drawer while a review is active can show a missing trace even though the live events have arrived. Use the selected run's active status to open the live log and keep streamed lines visible until the saved trace loads. Confirmed in the browser with a delayed test provider and after reloading the completed run. Evidence in `client/src/app/repos/[repoId]/pulls/[number]/page.tsx` and `client/src/app/repos/[repoId]/pulls/[number]/_components/RunTraceDrawer/RunTraceDrawer.test.tsx`.
 
+- 2026-11-28 — The shared searchable picker handled keys inside its search input, but its clickable div left keyboard users unable to open it. Use a native button for the trigger and restore focus to it after selection or Escape. The interaction test in `client/src/app/agents/_components/AgentsListView/_components/CreateAgentModal/CreateAgentModal.test.tsx` verifies access to the trigger, search focus, and keyboard selection.
+
 ## Codebase Patterns
 
 - 2026-11-26 — The screen width can overstate the space available for PR-list tables because AppFrame keeps the 264 px sidebar beside the content. At a 390 px viewport, the original list gutters left 60 px for the scroller. Responsive gutters gave it 124 px, enough to reveal the full 116 px Cost column. Evidence: browser smoke test at 390 px and `client/src/app/repos/[repoId]/pulls/styles.ts` (`pageGutter`, `tableScroll`).

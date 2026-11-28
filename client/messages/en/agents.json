@@ -38,6 +38,8 @@
       "descriptionPlaceholder": "What this agent reviews",
       "provider": "Provider",
       "model": "Model",
+      "modelLoading": "Loading models…",
+      "modelLoadError": "Could not load models.",
       "systemPrompt": "System prompt"
     }
   },

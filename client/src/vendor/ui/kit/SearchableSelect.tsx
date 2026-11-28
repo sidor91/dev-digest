@@ -29,6 +29,7 @@ export function SearchableSelect({
   const [query, setQuery] = React.useState("");
   const [hi, setHi] = React.useState(0);
   const ref = React.useRef<HTMLDivElement>(null);
+  const triggerRef = React.useRef<HTMLButtonElement>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
@@ -56,9 +57,13 @@ export function SearchableSelect({
   const current = options.find((o) => optValue(o) === value);
   const currentLabel = current ? optLabel(current) : value || placeholder;
 
+  const close = () => {
+    setOpen(false);
+    triggerRef.current?.focus();
+  };
   const pick = (o: SelectOption) => {
     onChange?.(optValue(o));
-    setOpen(false);
+    close();
   };
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === "ArrowDown") {
@@ -73,16 +78,21 @@ export function SearchableSelect({
       if (o) pick(o);
     } else if (e.key === "Escape") {
       e.preventDefault();
-      setOpen(false);
+      close();
     }
   };
 
   return (
     <div ref={ref} style={{ position: "relative" }}>
-      <div
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
         style={{
           display: "flex",
+          width: "100%",
+          textAlign: "left",
           alignItems: "center",
           gap: 10,
           padding: "10px 12px",
@@ -106,7 +116,7 @@ export function SearchableSelect({
           {currentLabel}
         </span>
         <Icon.ChevronsUpDown size={14} style={{ color: "var(--text-muted)" }} />
-      </div>
+      </button>
       {open && (
         <div
           style={{
