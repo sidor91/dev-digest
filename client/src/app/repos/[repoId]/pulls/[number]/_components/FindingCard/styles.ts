@@ -26,12 +26,14 @@ export const s = {
   } satisfies CSSProperties,
   badgeWrap: { paddingTop: 1 } satisfies CSSProperties,
   headerMain: { flex: 1, minWidth: 0 } satisfies CSSProperties,
-  titleRow: {
+  titleRow: (expanded: boolean): CSSProperties => ({
     display: "flex",
     alignItems: "center",
     gap: 10,
-    flexWrap: "wrap",
-  } satisfies CSSProperties,
+    flexWrap: expanded ? "wrap" : "nowrap",
+    overflow: expanded ? "visible" : "hidden",
+    whiteSpace: expanded ? "normal" : "nowrap",
+  }),
   title: (muted: boolean, dismissed: boolean): CSSProperties => ({
     fontSize: 14,
     fontWeight: 600,

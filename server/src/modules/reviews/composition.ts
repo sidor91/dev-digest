@@ -13,6 +13,8 @@ import { createIntentSourceReader } from './infrastructure/intent-sources.js';
 import { IntentStore } from './infrastructure/intent-store.js';
 import { createReviewQueue } from './repository/run.repo.js';
 import reviewsRoutes from './routes.js';
+import { createSmartDiff } from './application/smart-diff.js';
+import { smartDiffStore } from './infrastructure/smart-diff-store.js';
 import { ReviewService } from './service.js';
 import { ReviewRepository } from './repository.js';
 import { loadDiff } from './diff-loader.js';
@@ -76,6 +78,7 @@ export const reviews: FastifyPluginAsync = async (app) => {
     service: new ReviewService(container, repository, createReviewQueue(container.db), launch, refreshPullDetail, writeVerbosePromptLog),
     readIntent: async (workspaceId: string, prId: string) => readPullIntent(await store.find(workspaceId, prId)),
     generateIntent,
+    readSmartDiff: createSmartDiff(smartDiffStore(container.db)),
     writeVerbosePromptLog,
   });
 };

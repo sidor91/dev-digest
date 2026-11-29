@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
-import { PullIntent, RunRequest } from '@devdigest/shared';
+import { PullIntent, RunRequest, SmartDiffResponse } from '@devdigest/shared';
 import type { RunEvent } from '@devdigest/shared';
 import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
@@ -19,14 +19,22 @@ import { z } from 'zod';
  *   POST   /findings/:id/(accept|dismiss)              → finding actions
  */
 const FINDING_ACTIONS = ['accept', 'dismiss'] as const;
-export default async function reviewsRoutes(appBase: FastifyInstance, { service, readIntent, generateIntent, writeVerbosePromptLog }: {
+export default async function reviewsRoutes(appBase: FastifyInstance, { service, readIntent, generateIntent, readSmartDiff, writeVerbosePromptLog }: {
   service: ReviewService;
   readIntent: (workspaceId: string, prId: string) => Promise<PullIntent | undefined>;
   generateIntent: GenerateIntent;
+  readSmartDiff: (workspaceId: string, prId: string) => Promise<SmartDiffResponse | undefined>;
   writeVerbosePromptLog?: WriteVerbosePromptLog;
 }) {
   const app = appBase.withTypeProvider<ZodTypeProvider>();
   const { container } = app;
+
+  app.get('/pulls/:id/smart-diff', { schema: { params: IdParams, response: { 200: SmartDiffResponse } } }, async (req) => {
+    const { workspaceId } = await getContext(container, req);
+    const result = await readSmartDiff(workspaceId, req.params.id);
+    if (!result) throw new NotFoundError('Pull request not found');
+    return result;
+  });
 
   // ---- Run a review (manual trigger) -------------------------------
   // Tight per-route limit: each call can fan out to expensive LLM runs.

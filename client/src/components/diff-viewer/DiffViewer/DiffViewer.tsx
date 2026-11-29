@@ -14,9 +14,13 @@ import { FileCard } from "../FileCard";
 export function DiffViewer({
   files,
   commenting,
+  findings, renderFinding, findingLabels,
 }: {
   files: PrFile[];
   commenting?: DiffCommentApi;
+  findings?: import("@devdigest/shared").FindingRecord[];
+  renderFinding?: (finding: import("@devdigest/shared").FindingRecord) => React.ReactNode;
+  findingLabels?: { file: string; blocker: string; warning: string; suggestion: string };
 }) {
   const t = useTranslations("shell");
   if (!files || files.length === 0) {
@@ -24,8 +28,8 @@ export function DiffViewer({
   }
   return (
     <div style={s.list}>
-      {files.map((f, i) => (
-        <FileCard key={i} file={f} commenting={commenting} />
+      {files.map((f) => (
+        <FileCard key={f.path} file={f} commenting={commenting} findings={findings?.filter(x => x.file === f.path)} renderFinding={renderFinding} findingLabels={findingLabels} />
       ))}
     </div>
   );
