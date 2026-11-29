@@ -6,6 +6,8 @@ import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
 import { NotFoundError } from '../../platform/errors.js';
 import type { ReviewService } from './service.js';
+import type { GenerateIntent } from './application/generate-intent.js';
+import { z } from 'zod';
 
 /**
  * reviews module.
@@ -16,9 +18,10 @@ import type { ReviewService } from './service.js';
  *   POST   /findings/:id/(accept|dismiss)              → finding actions
  */
 const FINDING_ACTIONS = ['accept', 'dismiss'] as const;
-export default async function reviewsRoutes(appBase: FastifyInstance, { service, readIntent }: {
+export default async function reviewsRoutes(appBase: FastifyInstance, { service, readIntent, generateIntent }: {
   service: ReviewService;
   readIntent: (workspaceId: string, prId: string) => Promise<PullIntent | undefined>;
+  generateIntent: GenerateIntent;
 }) {
   const app = appBase.withTypeProvider<ZodTypeProvider>();
   const { container } = app;
@@ -50,6 +53,60 @@ export default async function reviewsRoutes(appBase: FastifyInstance, { service,
     const intent = await readIntent(workspaceId, req.params.id);
     if (!intent) throw new NotFoundError('Pull request not found');
     return intent;
+  });
+
+  app.post('/pulls/:id/intent', { schema: { params: IdParams, response: { 200: PullIntent } }, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
+    const { workspaceId } = await getContext(container, req);
+    const { operation_id } = z.object({ operation_id: z.string().uuid().optional() }).parse(req.body ?? {});
+    const channel = operation_id ? `intent:${workspaceId}:${req.params.id}:${operation_id}` : null;
+    if (channel) container.runBus.begin(channel);
+    try {
+      const result = await generateIntent(workspaceId, req.params.id, channel ? (call) => {
+        container.runBus.publish(channel, 'tool', `Intent model call: ${call.model} · estimated ${call.estimated_tokens} tokens · blocks: ${call.blocks.join(', ')} · sources: ${call.source_ids.join(', ')}`, call);
+      } : undefined);
+      if (result.status === 'not_found') throw new NotFoundError(result.entity === 'repo' ? 'Repo not found' : 'Pull request not found');
+    } finally {
+      if (channel) {
+        container.runBus.complete(channel);
+        setTimeout(() => container.runBus.disposeIfIdle(channel), 60_000).unref();
+      }
+    }
+    const intent = await readIntent(workspaceId, req.params.id);
+    if (!intent) throw new NotFoundError('Pull request not found');
+    return intent;
+  });
+
+  app.get('/pulls/:id/intent/events/:operationId', { schema: { params: IdParams.extend({ operationId: z.string().uuid() }) }, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const { workspaceId } = await getContext(container, req);
+    if (!await readIntent(workspaceId, req.params.id)) throw new NotFoundError('Pull request not found');
+    const channel = `intent:${workspaceId}:${req.params.id}:${req.params.operationId}`;
+    reply.sse((async function* () {
+      const queue: RunEvent[] = [];
+      let resolve: (() => void) | undefined;
+      let done = false;
+      const stop = () => { done = true; resolve?.(); };
+      reply.raw.once('close', stop);
+      const timeout = setTimeout(stop, 90_000);
+      const unsubscribe = container.runBus.subscribe(channel, (event) => { queue.push(event); resolve?.(); });
+      const offDone = container.runBus.onDone(channel, () => { done = true; resolve?.(); });
+      try {
+        while (true) {
+          if (!queue.length) {
+            if (done) break;
+            await new Promise<void>((r) => { resolve = r; });
+            resolve = undefined;
+            continue;
+          }
+          const event = queue.shift()!;
+          yield { id: String(event.seq), event: event.kind, data: JSON.stringify(event) };
+        }
+      } finally {
+        clearTimeout(timeout);
+        reply.raw.off('close', stop);
+        unsubscribe(); offDone();
+        setTimeout(() => container.runBus.disposeIfIdle(channel), 60_000).unref();
+      }
+    })());
   });
 
   // ---- SSE: live run events (replay buffer first, then live; ends on done) -

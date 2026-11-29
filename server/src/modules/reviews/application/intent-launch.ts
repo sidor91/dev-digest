@@ -1,4 +1,4 @@
-import { unavailableIntent, type IntentSnapshot, type IntentTraceData, type IntentUsage } from '../domain/intent.js';
+import { unavailableIntent, type IntentSnapshot, type IntentTraceData, type IntentUsage, type ModelCall } from '../domain/intent.js';
 import { findIntentSources, type PullSourceContext } from './intent-references.js';
 import { prepareIntent, type IntentCache, type IntentPreparation } from './prepare-intent.js';
 import type { RunSkill, RunSkillSnapshot } from './run-skill.js';
@@ -23,6 +23,7 @@ export interface IntentLaunchInput {
   diff: { raw: string; files: { path: string; additions: number; deletions: number }[] };
   diffBaseSha: string | null;
   commits: string[];
+  onModelCall?: (call: ModelCall) => void;
 }
 
 export interface PreparedIntent {
@@ -32,6 +33,7 @@ export interface PreparedIntent {
 
 export interface IntentLaunch {
   prepare(input: IntentLaunchInput): Promise<PreparedIntent>;
+  load(input: IntentLaunchInput): Promise<PreparedIntent>;
 }
 
 interface IntentLaunchPorts {
@@ -44,8 +46,7 @@ interface IntentLaunchPorts {
 }
 
 export function createIntentLaunch(ports: IntentLaunchPorts): IntentLaunch {
-  return {
-    async prepare({ workspaceId, prId, attempt, repo, number, pull, diff, diffBaseSha, commits }) {
+  const run = async ({ workspaceId, prId, attempt, repo, number, pull, diff, diffBaseSha, commits, onModelCall }: IntentLaunchInput, cacheOnly: boolean) => {
       const start = Date.now();
       let result: Awaited<ReturnType<typeof prepareIntent>>;
       try {
@@ -62,6 +63,8 @@ export function createIntentLaunch(ports: IntentLaunchPorts): IntentLaunch {
           commits, files: diff.files.slice(0, 35).map(({ path, additions, deletions }) => `${path.slice(0, 200)} (+${additions}/−${deletions})`),
           candidates: findIntentSources(context),
           cached: await ports.cache(workspaceId, prId).catch(() => undefined),
+          cacheOnly,
+          onModelCall,
           hash: ports.hash,
         });
       } catch {
@@ -76,14 +79,19 @@ export function createIntentLaunch(ports: IntentLaunchPorts): IntentLaunch {
           cache: undefined, usage: undefined,
         };
       }
-      try {
-        await ports.finish(workspaceId, prId, attempt, pull, result.snapshot, result.cache, result.usage);
-      } catch {
-        result.trace.error = 'persistence';
+      if (!cacheOnly && !result.trace.cache_hit) {
+        try {
+          await ports.finish(workspaceId, prId, attempt, pull, result.snapshot, result.cache, result.usage);
+        } catch {
+          result.trace.error = 'persistence';
+        }
       }
       result.trace.duration_ms = Date.now() - start;
       return result;
-    },
+    };
+  return {
+    prepare: (input) => run(input, false),
+    load: (input) => run(input, true),
   };
 }
 
@@ -91,18 +99,19 @@ export interface StoredIntent {
   pullFingerprint: string;
   intentFingerprint: string | null;
   snapshot: IntentSnapshot | null;
+  modelCall?: ModelCall | null;
 }
 
 export function readPullIntent(stored: StoredIntent | undefined) {
   if (!stored) return undefined;
   const { snapshot, intentFingerprint, pullFingerprint } = stored;
   if (!snapshot || (intentFingerprint !== null && intentFingerprint !== pullFingerprint)) {
-    return { ...unavailableIntent(), status: 'not_generated' as const, reason: null };
+    return { ...unavailableIntent(), summary: null, status: 'not_generated' as const, reason: null };
   }
   if (!snapshot.generated_at && !snapshot.reason) {
-    return { ...snapshot, reason: 'This saved Intent has an unknown revision. Run a review to refresh it.' };
+    return { ...snapshot, summary: snapshot.intent, reason: 'This saved Intent has an unknown revision. Update Intent to refresh it.' };
   }
-  return snapshot;
+  return { ...snapshot, summary: snapshot.intent, model_call: stored.modelCall ?? null };
 }
 
 export interface ReviewRunTarget {

@@ -75,7 +75,7 @@ export class RunLogger {
   async step<T>(
     label: string,
     fn: () => Promise<T>,
-    opts: { kind?: RunEventKind; data?: unknown } = {},
+    opts: { kind?: RunEventKind; data?: unknown; safeErrors?: boolean } = {},
   ): Promise<T> {
     const kind = opts.kind ?? 'info';
     const t0 = Date.now();
@@ -85,7 +85,7 @@ export class RunLogger {
       this.event(kind, `${label} done (${Date.now() - t0}ms)`);
       return result;
     } catch (err) {
-      this.error(`${label} failed (${Date.now() - t0}ms): ${(err as Error).message}`);
+      this.error(opts.safeErrors ? `${label} failed (${Date.now() - t0}ms)` : `${label} failed (${Date.now() - t0}ms): ${(err as Error).message}`);
       throw err;
     }
   }

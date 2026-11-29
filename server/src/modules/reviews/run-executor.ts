@@ -10,7 +10,7 @@ import { taskLine } from './helpers.js';
 import { loadDiff } from './diff-loader.js';
 import type { RunSkill, RunSkillSnapshot } from './application/run-skill.js';
 import type { IntentLaunch, PreparedIntent, RefreshPullDetail } from './application/intent-launch.js';
-import { unavailableIntent, type IntentTraceData } from './domain/intent.js';
+import { unavailableIntent, type IntentTraceData, type ModelCall } from './domain/intent.js';
 
 /** Thrown by a run when the user cancels it mid-flight (between map files). */
 export class RunCancelledError extends Error {
@@ -57,7 +57,7 @@ export class ReviewRunExecutor {
     private container: Container,
     private repo: ReviewRepository,
     private agents: Container['agentsRepo'],
-    private intent: IntentLaunch,
+    private intent: Pick<IntentLaunch, 'load'>,
     private refreshPullDetail: RefreshPullDetail,
   ) {}
 
@@ -118,7 +118,7 @@ export class ReviewRunExecutor {
       const captured = await runLog.step('Loading PR diff', async () => {
         const local = await capture();
         try {
-          return { ...local, ...await loadDiff(this.container, pull, repo, local.files, local.matchingDiff) };
+          return { ...local, ...await loadDiff(this.container.git, pull, repo, local.files, local.matchingDiff) };
         } catch (error) {
           try {
             await this.refreshPullDetail({ workspaceId, prId: pull.id, number: pull.number, repo });
@@ -126,23 +126,23 @@ export class ReviewRunExecutor {
             throw error;
           }
           const latest = await capture();
-          return { ...latest, ...await loadDiff(this.container, pull, repo, latest.files, latest.matchingDiff) };
+          return { ...latest, ...await loadDiff(this.container.git, pull, repo, latest.files, latest.matchingDiff) };
         }
-      }, { kind: 'tool' });
+      }, { kind: 'tool', safeErrors: true });
       diff = captured.diff;
       diffBaseSha = captured.baseSha;
       commits = captured.commits;
     } catch (err) {
-      runLog.error(`Failed to load PR diff: ${(err as Error).message}`);
-      await failAll(`Failed to load PR diff: ${(err as Error).message}`);
+      runLog.error('Failed to load PR diff');
+      await failAll('Failed to load PR diff');
       return;
     }
     runLog.info(`Diff ready — ${diff.files.length} changed file(s)`);
     let prepared: PreparedIntent;
     const start = Date.now();
-    runLog.info('Preparing PR Intent…');
+    runLog.info('Checking saved PR Intent…');
     try {
-      prepared = await this.intent.prepare({ workspaceId, prId: pull.id, attempt, repo, number: pull.number, pull, diff, diffBaseSha, commits });
+      prepared = await this.intent.load({ workspaceId, prId: pull.id, attempt, repo, number: pull.number, pull, diff, diffBaseSha, commits });
     } catch {
       prepared = {
         snapshot: unavailableIntent(),
@@ -189,7 +189,7 @@ export class ReviewRunExecutor {
         // trace) and completed the bus; here we only log at the run level.
         const cancelled = err instanceof RunCancelledError;
         logger?.[cancelled ? 'info' : 'error'](
-          { runId, agent: agent.name, err: (err as Error).message, durationMs: Date.now() - agentStart },
+          { runId, agent: agent.name, durationMs: Date.now() - agentStart },
           `review: agent "${agent.name}" ${cancelled ? 'cancelled' : 'failed'}`,
         );
       }
@@ -213,9 +213,10 @@ export class ReviewRunExecutor {
     // (built from the buffer) includes them too.
     const runLog = parentLog.forRun(runId, { agent: agent.name });
 
-    runLog.info(`Starting review with agent "${agent.name}" (${agent.provider}/${agent.model})`);
+    runLog.info(`Starting review (${agent.provider}/${agent.model})`);
     let usage: RunUsage | undefined;
     let sentPrompt: PromptAssembly | undefined;
+    const modelCalls: ModelCall[] = [];
 
     try {
       // Resolve the agent's LLM provider. (container.llm throws if the provider
@@ -223,7 +224,7 @@ export class ReviewRunExecutor {
       const llm = await runLog.step(
         `Resolving ${agent.provider} provider`,
         () => this.container.llm(agent.provider as Provider),
-        { kind: 'tool' },
+        { kind: 'tool', safeErrors: true },
       );
 
       // Per-agent repo-intel toggle (Agent editor). When an agent opts out we
@@ -279,7 +280,12 @@ export class ReviewRunExecutor {
         } : {}),
         task,
         sessionId: `${repo.owner}/${repo.name}#${pull.number}:${agent.name}`,
-        onEvent: (e) => runLog.event(e.kind, e.msg, e.data),
+        onEvent: (e) => runLog.event(e.kind, /^Citation grounding: \d+\/\d+ passed$/.test(e.msg) ? e.msg : 'Review progress'),
+        sourceIds: prepared.snapshot.sources.map(({ id }) => id),
+        onModelCall: (call) => {
+          modelCalls.push(call);
+          runLog.event('tool', `Model call: ${call.model} · estimated ${call.estimated_tokens} tokens · blocks: ${call.blocks.join(', ')} · sources: ${call.source_ids.join(', ')}`, call);
+        },
         onPrompt: (assembly) => {
           // Every map chunk shares the same Skills block. Estimate it once and
           // retain the submitted assembly if the provider throws.
@@ -328,17 +334,18 @@ export class ReviewRunExecutor {
           grounding,
         },
         intent: prepared.trace,
+        model_calls: modelCalls,
         prompt_assembly: {
-          ...outcome.assembly,
+          system: '', skills: outcome.assembly.skills ? '[included]' : null, memory: null, specs: null, callers: null, repo_map: null, pr_description: null, user: '',
           skills_tokens: sentPrompt?.skills_tokens,
         },
-        tool_calls: outcome.chunks.map((c) => ({
+        tool_calls: outcome.chunks.map(() => ({
           tool: 'review_file',
-          args: c.label,
+          args: '',
           meta: outcome.mode,
           ms: Math.round(durationMs / Math.max(outcome.chunks.length, 1)),
         })),
-        raw_output: outcome.raw,
+        raw_output: '',
         memory_pulled: [],
         specs_read: [],
         // Persisted log = the run's FULL event buffer (incl. shared pre-work:
@@ -381,7 +388,7 @@ export class ReviewRunExecutor {
       // run (and WHY it failed) is visible on the UI after a reload.
       const cancelled = err instanceof RunCancelledError || this.container.runBus.isCancelled(runId);
       const status = cancelled ? 'cancelled' : 'failed';
-      const msg = cancelled ? 'Cancelled by user' : (err as Error).message;
+      const msg = cancelled ? 'Cancelled by user' : 'Review failed';
       runLog.error(cancelled ? 'Run cancelled by user' : `Run failed: ${msg}`);
       await this.repo
         .finishUnsuccessfulRun(runId, {
@@ -400,6 +407,7 @@ export class ReviewRunExecutor {
           sentPrompt,
           skillsUsed,
           intent: prepared.trace,
+          modelCalls,
         }))
         .catch(() => undefined);
       this.container.runBus.complete(runId);
@@ -430,7 +438,7 @@ export class ReviewRunExecutor {
       rows = await this.container.repoIntel.getCallerSignatures(repoId, changedFiles, 10);
     } catch (err) {
       // Never let an enrichment break the run — surface only as a Live Log info.
-      runLog.info(`callers digest: repoIntel failed — ${(err as Error).message}`);
+      runLog.info('callers digest: repoIntel failed');
       return undefined;
     }
     if (rows.length === 0) return undefined;
@@ -465,7 +473,7 @@ export class ReviewRunExecutor {
       runLog.info(`repo map: ${map.tokens} token(s) attached (cached=${map.cached})`);
       return map.text;
     } catch (err) {
-      runLog.info(`repo map: repoIntel failed — ${(err as Error).message}`);
+      runLog.info('repo map: repoIntel failed');
       return undefined;
     }
   }
@@ -504,7 +512,7 @@ export class ReviewRunExecutor {
     pull: PullRow,
     agent: AgentRow,
     grounding: string,
-    details?: { durationMs: number; usage?: RunUsage; sentPrompt?: PromptAssembly; skillsUsed: RunSkill[]; intent: IntentTraceData },
+    details?: { durationMs: number; usage?: RunUsage; sentPrompt?: PromptAssembly; skillsUsed: RunSkill[]; intent: IntentTraceData; modelCalls?: ModelCall[] },
   ): RunTrace {
     return {
       config: {
@@ -524,9 +532,8 @@ export class ReviewRunExecutor {
         grounding,
       },
       intent: details?.intent,
-      prompt_assembly: details?.sentPrompt ?? {
-        system: agent.systemPrompt, skills: null, memory: null, specs: null, user: '',
-      },
+      model_calls: details?.modelCalls ?? [],
+      prompt_assembly: { system: '', skills: details?.sentPrompt?.skills ? '[included]' : null, memory: null, specs: null, user: '' },
       tool_calls: [],
       raw_output: '',
       memory_pulled: [],

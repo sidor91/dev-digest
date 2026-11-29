@@ -84,6 +84,7 @@ export const prIntentUsage = pgTable('pr_intent_usage', {
   attempt: integer('attempt').notNull(),
   costUsd: doublePrecision('cost_usd'),
   costSource: text('cost_source', { enum: ['reported', 'estimated'] }),
+  modelCall: jsonb('model_call').$type<import('../../modules/reviews/domain/intent.js').ModelCall>(),
 }, (t) => [
   primaryKey({ columns: [t.prId, t.attempt] }),
   index('pr_intent_usage_workspace_pr_idx').on(t.workspaceId, t.prId),

@@ -22,6 +22,11 @@ export class RunBus {
   private seq = new Map<string, number>();
   private completed = new Set<string>();
   private cancelled = new Set<string>();
+  private active = new Set<string>();
+
+  begin(runId: string): void {
+    this.active.add(runId);
+  }
 
   /** Request cancellation of an in-flight run. The runner checks `isCancelled`
    *  at its next checkpoint (between map-reduce files) and stops. */
@@ -77,6 +82,7 @@ export class RunBus {
     const e = this.emitters.get(runId);
     this.completed.add(runId);
     this.cancelled.delete(runId);
+    this.active.delete(runId);
     e?.emit('done');
     // Keep the buffer briefly available for late subscribers; clear emitter.
     this.emitters.delete(runId);
@@ -85,6 +91,22 @@ export class RunBus {
   /** Whether a run has already completed (for replay-then-end late subscribers). */
   isComplete(runId: string): boolean {
     return this.completed.has(runId);
+  }
+
+  dispose(runId: string): void {
+    this.emitters.delete(runId);
+    this.buffers.delete(runId);
+    this.seq.delete(runId);
+    this.completed.delete(runId);
+    this.cancelled.delete(runId);
+    this.active.delete(runId);
+  }
+
+  disposeIfIdle(runId: string): void {
+    const emitter = this.emitters.get(runId);
+    if (this.active.has(runId) || (emitter?.listenerCount('event') ?? 0) > 0 ||
+        (emitter?.listenerCount('done') ?? 0) > 0) return;
+    this.dispose(runId);
   }
 
   onDone(runId: string, listener: () => void): () => void {

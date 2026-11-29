@@ -12,9 +12,13 @@ Record verified lessons from review engine work. Describe the symptom, cause, an
 - 2026-11-27 — Grounding recomputes score while retaining the model verdict. With all findings dropped, an audit probe returned Studio `request_changes`, score 100, and GitHub `APPROVE`. Decide verdict and export event from one grounded policy when their configured thresholds agree. Evidence in `reviewer-core/src/review/run.ts` (`reviewPullRequest`) and `reviewer-core/src/output/to-review.ts` (`toReviewPayload`).
 - 2026-11-27 — Substring matching in map-reduce can pull in a second file whose name extends the requested path. An audit probe for `notes.md` included `notes.md.bak`. Build slices from file boundaries with exact paths. Evidence in `reviewer-core/src/review/reduce.ts` (`sliceDiff`).
 
+- 2026-11-29 — Separate map requests can return the same issue ID for unrelated problems. Read-only audits grounded both findings and exposed collisions across files and on a single line. Require matching rationale and compatible file, category, and citation evidence before treating matching IDs as duplicates. `reviewer-core/test/run.test.ts` verifies both collision cases and exact serious deduplication without saved Intent.
+
 ## Codebase Patterns
 
 - 2026-11-26 — The OpenRouter retry accounting gap recorded above is resolved by pricing each structured-output attempt before aggregating it. A retry with no reported cost and no usable estimate makes the run cost unknown. A run with a mix of reported and estimated amounts is estimated. Evidence: `reviewer-core/test/openrouter.test.ts` and `reviewer-core/test/run.test.ts` (map-reduce cost cases).
+
+- 2026-11-29 — Follow-up to the map-reduce path matching finding above. Split actual Git diffs at `diff --git` file boundaries so a path prefix cannot pull a sibling file into a request. `reviewer-core/test/run.test.ts` checks that `src/config.ts` and `src/config.ts.bak` each reach their own request and that grounded serious duplicates across the requests count once.
 
 ## Tool & Library Notes
 

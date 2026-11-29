@@ -1,7 +1,8 @@
-import { unavailableIntent, type IntentConfidence, type IntentSnapshot, type IntentSource, type IntentTraceData, type IntentUsage, type SourceFailure } from '../domain/intent.js';
+import { unavailableIntent, type IntentConfidence, type IntentSnapshot, type IntentSource, type IntentTraceData, type IntentUsage, type ModelCall, type SourceFailure } from '../domain/intent.js';
 
-export const INTENT_PROMPT_VERSION = '2';
+export const INTENT_PROMPT_VERSION = '3';
 export const SOURCE_LIMIT = 4;
+export const SOURCE_CANDIDATE_LIMIT = 16;
 export const SOURCE_TEXT_LIMIT = 8_000;
 
 export interface SourceCandidate {
@@ -19,7 +20,7 @@ export type SourceRead =
 
 export interface Classification {
   assessment: 'sufficient' | 'insufficient' | 'delegated';
-  intent: string | null;
+  summary: string | null;
   in_scope: string[];
   out_of_scope: string[];
   confidence: IntentConfidence;
@@ -35,6 +36,7 @@ export interface ClassificationInput {
   commits: string[];
   files: string[];
   sources: { id: string; text: string }[];
+  onModelCall?: (call: ModelCall) => void;
 }
 
 export interface IntentCache {
@@ -44,6 +46,7 @@ export interface IntentCache {
   versions: Record<string, string>;
   discoveredLinks: string | null;
   snapshot: IntentSnapshot;
+  modelCall?: ModelCall | null;
 }
 
 type Classifier = (input: ClassificationInput) => Promise<{ result: Classification } & Omit<IntentUsage, 'costSource'> & { costSource?: NonNullable<IntentUsage['costSource']> }>;
@@ -56,18 +59,12 @@ export interface IntentPreparation extends Omit<ClassificationInput, 'sources'> 
   provider: string;
   model: string;
   cached?: IntentCache;
+  cacheOnly?: boolean;
+  onModelCall?: (call: ModelCall) => void;
   hash: (value: string) => string;
   getClassifier: () => Promise<Classifier>;
   discover?: () => Promise<SourceCandidate[]>;
   read: (candidate: SourceCandidate) => Promise<SourceRead>;
-}
-
-function selectCandidates(candidates: SourceCandidate[], classification: Classification, discovered: SourceCandidate[]) {
-  const requested = candidates.filter((candidate) => classification.source_ids.includes(candidate.id));
-  // Keep explicitly referenced requirements even if the model misses their ID.
-  const required = candidates.filter((candidate) => candidate.required);
-  const selected = [...new Set([...required, ...discovered, ...requested])];
-  return selected.length ? selected : candidates;
 }
 
 export async function prepareIntent(input: IntentPreparation) {
@@ -79,12 +76,11 @@ export async function prepareIntent(input: IntentPreparation) {
     candidates.map(({ kind, url, required, fallbackBase }) => [kind, url, required, fallbackBase]),
   ]));
   let discoveredLinks: string | null = null;
-  let discovered: SourceCandidate[] = [];
   const discover = async () => {
     if (!input.discover) return candidates;
     const linked = await input.discover().catch(() => []);
     const alreadyListed = new Set(candidates.map(({ url }) => url));
-    discovered = linked.filter(({ url }) => !alreadyListed.has(url));
+    const discovered = linked.filter(({ url }) => !alreadyListed.has(url));
     discoveredLinks = hash(JSON.stringify(linked.map(({ url }) => url)));
     return [...candidates, ...discovered];
   };
@@ -96,7 +92,7 @@ export async function prepareIntent(input: IntentPreparation) {
   const read = (candidate: SourceCandidate) => {
     const existing = readCache.get(candidate.id);
     if (existing) return existing;
-    const task: Promise<SourceRead> = readCache.size >= SOURCE_LIMIT
+    const task: Promise<SourceRead> = readCache.size >= SOURCE_LIMIT || available.indexOf(candidate) >= SOURCE_CANDIDATE_LIMIT
       ? Promise.resolve({ status: 'limit', reason: 'Source budget reached' })
       : input.read(candidate).catch(() => ({ status: 'unavailable', reason: 'Source could not be read' }));
     readCache.set(candidate.id, task);
@@ -124,6 +120,7 @@ export async function prepareIntent(input: IntentPreparation) {
       status: snapshot.status, cache_hit: cacheHit, provider, model,
       duration_ms: Date.now() - start, tokens_in: usage.tokensIn, tokens_out: usage.tokensOut,
       cost_usd: usage.costUsd, cost_source: usage.costSource, source_counts: sourceCounts, source_failures: sourceFailures, error,
+      model_call: cacheHit ? cached?.modelCall ?? null : usage.modelCall ?? null,
     };
     return { snapshot, cache, trace, usage: calls ? usage : undefined };
   };
@@ -136,12 +133,19 @@ export async function prepareIntent(input: IntentPreparation) {
     if (fingerprint(selection, reads) === cached.fingerprint) return result(cached.snapshot, cached, true);
   }
 
+  if (input.cacheOnly) {
+    return result({ ...unavailableIntent('Intent needs to be generated or updated.'), revision }, undefined);
+  }
+
   let classifier: Classifier | undefined;
   const classify = async (sources: ClassificationInput['sources']) => {
     try {
       classifier ??= await input.getClassifier();
       calls++;
-      const response = await classifier({ title, body, candidates: available, commits, files, sources });
+      const response = await classifier({ title, body, candidates: available, commits, files, sources, onModelCall: (modelCall) => {
+        usage = { ...usage, modelCall };
+        input.onModelCall?.(modelCall);
+      } });
       const price = response.costUsd;
       const costUsd = usage.costUsd === null || price === null || !Number.isFinite(price) || price < 0
         ? null : usage.costUsd + price;
@@ -150,6 +154,7 @@ export async function prepareIntent(input: IntentPreparation) {
         tokensOut: usage.tokensOut + response.tokensOut,
         costUsd,
         costSource: costUsd === null ? null : usage.costSource === 'reported' && response.costSource === 'reported' ? 'reported' : 'estimated',
+        modelCall: usage.modelCall,
       };
       return response.result;
     } catch {
@@ -161,13 +166,8 @@ export async function prepareIntent(input: IntentPreparation) {
   const timestamp = new Date().toISOString();
   let sources: IntentSource[] = [];
   try {
-    const first = await classify([]);
-    const sufficient = !candidates.some(({ required }) => required) && first.assessment === 'sufficient' && Boolean(first.intent?.trim()) && Boolean(body.trim());
-    const hasDirectReference = candidates.some(({ required, kind }) => required || kind === 'github_issue');
-    if (!sufficient && discoveredLinks === null && (!candidates.length || (first.assessment === 'insufficient' && !hasDirectReference))) {
-      available = await discover();
-    }
-    const selected = sufficient ? [] : selectCandidates(available, first, discovered);
+    if (discoveredLinks === null) available = await discover();
+    const selected = available.filter(({ required, kind }) => required || kind === 'github_issue');
     const reads = await Promise.all(selected.map(read));
     const documents = selected.flatMap(({ id }, index) => {
       const source = reads[index];
@@ -184,10 +184,10 @@ export async function prepareIntent(input: IntentPreparation) {
       };
     });
     sources = sourceRecords(new Set());
-    const refined = documents.length ? await classify(documents) : first;
+    const refined = await classify(documents);
     const used = new Set(documents.filter(({ id }) => refined.source_ids.includes(id)).map(({ id }) => id));
     sources = [{ id: 'pr', kind: 'pull_request', label: body.trim() ? 'PR title and description' : 'PR title', url: null, status: 'used', reason: null }, ...sourceRecords(used)];
-    const requiredSources = selected.filter((candidate) => candidate.required || first.assessment === 'delegated');
+    const requiredSources = selected.filter((candidate) => candidate.required || refined.assessment === 'delegated');
     for (const source of sources) {
       if (!requiredSources.some(({ id }) => source.id === id)) continue;
       if (source.status === 'read' || (source.status === 'used' && refined.assessment !== 'sufficient' && !refined.conflict)) {
@@ -197,8 +197,8 @@ export async function prepareIntent(input: IntentPreparation) {
     const missing = sources.filter((source) =>
       source.reason !== null && requiredSources.some(({ id }) => source.id === id),
     );
-    const incomplete = missing.length > 0 || (first.assessment === 'delegated' && selected.length === 0);
-    const indirect = !sufficient && (refined.assessment !== 'sufficient' || used.size === 0);
+    const incomplete = missing.length > 0 || (refined.assessment === 'delegated' && selected.length === 0);
+    const indirect = refined.assessment !== 'sufficient' || (!body.trim() && used.size === 0);
     if (indirect) {
       if (commits.length) sources.push({ id: 'commits', kind: 'commits', label: 'Commit messages', url: null, status: refined.source_ids.includes('commits') ? 'used' : 'read', reason: null });
       if (files.length) sources.push({ id: 'diff', kind: 'diff', label: 'Changed file summary', url: null, status: refined.source_ids.includes('diff') ? 'used' : 'read', reason: null });
@@ -211,7 +211,7 @@ export async function prepareIntent(input: IntentPreparation) {
       (indirect ? 'The available sources provide limited evidence of the intended change.' : null);
     const snapshot: IntentSnapshot = {
       status: incomplete ? 'incomplete' : 'ready',
-      intent: refined.intent?.trim() || null,
+      intent: refined.summary?.trim() || null,
       in_scope: refined.in_scope, out_of_scope: refined.out_of_scope,
       confidence: incomplete || indirect || refined.conflict ? 'low' : refined.confidence,
       reason, sources, revision, generated_at: timestamp, provider, model,

@@ -2,7 +2,7 @@ import type { Container } from '../../platform/container.js';
 import type { FindingActionKind, RunEventKind, RunTrace } from '@devdigest/shared';
 import { AppError, NotFoundError } from '../../platform/errors.js';
 import type { AgentRow } from '../../db/rows.js';
-import { ReviewRepository } from './repository.js';
+import type { ReviewRepository } from './repository.js';
 import { type ReviewDto, type ReviewDtoFinding } from './helpers.js';
 import { ReviewRunExecutor, type Logger, type ReviewJob } from './run-executor.js';
 import { actOnFinding as actOnFindingImpl } from './findings.js';
@@ -31,8 +31,8 @@ export class ReviewService {
   private agents: Container['agentsRepo'];
   private executor: ReviewRunExecutor;
 
-  constructor(private container: Container, private enqueue: EnqueueReview, intent: IntentLaunch, refreshPullDetail: RefreshPullDetail) {
-    this.repo = new ReviewRepository(container.db);
+  constructor(private container: Container, repo: ReviewRepository, private enqueue: EnqueueReview, intent: Pick<IntentLaunch, 'load'>, refreshPullDetail: RefreshPullDetail) {
+    this.repo = repo;
     this.agents = container.agentsRepo;
     this.executor = new ReviewRunExecutor(container, this.repo, this.agents, intent, refreshPullDetail);
   }
@@ -118,8 +118,8 @@ export class ReviewService {
 
     // Fire-and-forget: the HTTP response returns now with the runIds; reviews
     // are persisted as each agent finishes and the client refetches on SSE done.
-    void this.executor.executeRuns(workspaceId, pull, repo, launch.attempt, jobs, logger).catch((err) => {
-      logger?.error({ prId, err: (err as Error).message }, 'review: background execution crashed');
+    void this.executor.executeRuns(workspaceId, pull, repo, launch.attempt, jobs, logger).catch(() => {
+      logger?.error({ prId }, 'review: background execution crashed');
     });
 
     return { runs, reviews: [] };

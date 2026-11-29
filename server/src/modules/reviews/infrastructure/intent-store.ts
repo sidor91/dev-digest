@@ -1,4 +1,4 @@
-import { and, eq, lt } from 'drizzle-orm';
+import { and, eq, lt, sql } from 'drizzle-orm';
 import type { Db } from '../../../db/client.js';
 import { prIntent, prIntentUsage, pullRequests } from '../../../db/schema.js';
 import type { IntentRevision, StoredIntent } from '../application/intent-launch.js';
@@ -25,14 +25,23 @@ function toSnapshot(row: IntentRow): IntentSnapshot {
 export class IntentStore {
   constructor(private db: Db) {}
 
+  async begin(workspaceId: string, prId: string): Promise<number | undefined> {
+    const [row] = await this.db.update(pullRequests)
+      .set({ intentAttempt: sql`${pullRequests.intentAttempt} + 1` })
+      .where(this.scope(workspaceId, prId))
+      .returning({ attempt: pullRequests.intentAttempt });
+    return row?.attempt;
+  }
+
   private scope(workspaceId: string, prId: string) {
     return and(eq(pullRequests.workspaceId, workspaceId), eq(pullRequests.id, prId));
   }
 
   private async read(workspaceId: string, prId: string) {
-    const [row] = await this.db.select({ pull: pullRequests, intent: prIntent })
+    const [row] = await this.db.select({ pull: pullRequests, intent: prIntent, modelCall: prIntentUsage.modelCall })
       .from(pullRequests)
       .leftJoin(prIntent, eq(pullRequests.id, prIntent.prId))
+      .leftJoin(prIntentUsage, and(eq(prIntentUsage.prId, pullRequests.id), eq(prIntentUsage.attempt, prIntent.attempt)))
       .where(this.scope(workspaceId, prId));
     return row;
   }
@@ -44,15 +53,18 @@ export class IntentStore {
       pullFingerprint: fingerprint(row.pull),
       intentFingerprint: row.intent?.metadataFingerprint ?? null,
       snapshot: row.intent ? toSnapshot(row.intent) : null,
+      modelCall: row.modelCall,
     };
   }
 
   async cache(workspaceId: string, prId: string): Promise<IntentCache | undefined> {
-    const row = (await this.read(workspaceId, prId))?.intent;
+    const stored = await this.read(workspaceId, prId);
+    const row = stored?.intent;
     if (!row?.baseFingerprint || !row.inputFingerprint || !row.selectedSources) return;
     return {
       baseFingerprint: row.baseFingerprint, fingerprint: row.inputFingerprint, selected: row.selectedSources,
       snapshot: toSnapshot(row), versions: row.sourceVersions ?? {}, discoveredLinks: row.discoveredLinks,
+      modelCall: stored?.modelCall,
     };
   }
 
@@ -60,14 +72,14 @@ export class IntentStore {
     workspaceId: string, prId: string, attempt: number, revision: IntentRevision,
     snapshot: IntentSnapshot, cache?: IntentCache, usage?: IntentUsage,
   ) {
+    if (usage) {
+      await this.db.insert(prIntentUsage).values({
+        prId, workspaceId, attempt, costUsd: usage.costUsd, costSource: usage.costSource, modelCall: usage.modelCall,
+      }).onConflictDoNothing();
+    }
     await this.db.transaction(async (tx) => {
       const [pull] = await tx.select().from(pullRequests).where(this.scope(workspaceId, prId)).for('update');
       if (!pull) return;
-      if (usage) {
-        await tx.insert(prIntentUsage).values({
-          prId, workspaceId, attempt, costUsd: usage.costUsd, costSource: usage.costSource,
-        }).onConflictDoNothing();
-      }
       if (pull.intentAttempt !== attempt || fingerprint(pull) !== fingerprint(revision)) return;
       const values = {
         intent: snapshot.intent, inScope: snapshot.in_scope, outOfScope: snapshot.out_of_scope,

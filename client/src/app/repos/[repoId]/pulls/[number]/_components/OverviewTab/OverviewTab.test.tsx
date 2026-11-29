@@ -1,15 +1,15 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { PullIntent } from '@devdigest/shared';
 import { OverviewTab } from './OverviewTab';
 
 afterEach(cleanup);
 const intent: PullIntent = {
-  status: 'ready', intent: 'Prevent account abuse', in_scope: ['Limit login attempts'],
+  status: 'ready', intent: 'Prevent account abuse', summary: 'Prevent account abuse', in_scope: ['Limit login attempts'],
   out_of_scope: ['Password reset'], confidence: 'high', reason: null,
   sources: [{ id: 'pr', kind: 'pull_request', label: 'PR description', url: null, status: 'used', reason: null }],
   risk_areas: [], revision: { head_sha: 'abc', base_sha: null }, generated_at: null,
-  provider: 'openrouter', model: 'openai/gpt-4.1-mini',
+  provider: 'openrouter', model: 'google/gemini-2.5-flash-lite',
 };
 describe('PR overview intent', () => {
   it('shows motivation, scope, confidence and sources', () => {
@@ -22,22 +22,43 @@ describe('PR overview intent', () => {
     expect(screen.queryByText('Risk areas')).not.toBeInTheDocument();
   });
   it('explains incomplete sources and displays confirmed risk areas', () => {
-    render(<OverviewTab prBody={null} intent={{ ...intent, status: 'incomplete', reason: 'Specification unavailable', risk_areas: ['Migration'] }} />);
+    render(<OverviewTab prBody={null} intent={{
+      ...intent, status: 'incomplete', reason: 'Specification unavailable', risk_areas: ['Migration'],
+      sources: [...intent.sources, { id: 'ref-1', kind: 'repo_file', label: 'Specification', url: null, status: 'unavailable', reason: 'Could not read document' }],
+    }} />);
     expect(screen.getByText('Incomplete sources')).toBeInTheDocument();
     expect(screen.getByText('Specification unavailable')).toBeInTheDocument();
+    expect(screen.getByText(/could not read document/i)).toBeInTheDocument();
     expect(screen.getByText('Migration')).toBeInTheDocument();
   });
-  it('shows preparation when a review runs and explains unavailable intent', () => {
-    const { rerender } = render(<OverviewTab prBody={null} running intent={{ ...intent, status: 'not_generated', intent: null }} />);
+  it('offers a separate action to generate intent, shows progress, and displays its result', () => {
+    const onGenerate = vi.fn();
+    const missing: PullIntent = { ...intent, status: 'not_generated', intent: null, summary: null };
+    const { rerender } = render(<OverviewTab prBody={null} intent={missing} onGenerate={onGenerate} />);
+    fireEvent.click(screen.getByRole('button', { name: /generate.*intent/i }));
+    expect(onGenerate).toHaveBeenCalledTimes(1);
+
+    const log = 'Intent model call: google/gemini-2.5-flash-lite · estimated 250 tokens';
+    rerender(<OverviewTab prBody={null} generating intent={missing} onGenerate={onGenerate} intentEvents={[
+      { runId: 'intent-request', seq: 1, t: '00.10', kind: 'tool', msg: log },
+    ]} />);
     expect(screen.getByText(/preparing intent/i)).toBeInTheDocument();
-    rerender(<OverviewTab prBody={null} intent={{ ...intent, status: 'unavailable', intent: null, reason: 'Classifier failed' }} />);
-    expect(screen.getByText('Intent unavailable')).toBeInTheDocument();
-    expect(screen.getByText('Classifier failed')).toBeInTheDocument();
+    expect(screen.getByText(log)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /intent/i })).toBeDisabled();
+
+    rerender(<OverviewTab prBody={null} intent={intent} onGenerate={onGenerate} />);
+    expect(screen.getByText('Prevent account abuse')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /(?:update|refresh) intent/i }));
+    expect(onGenerate).toHaveBeenCalledTimes(2);
   });
 
-  it('keeps saved intent visible and explains refresh during a subsequent review', () => {
-    render(<OverviewTab prBody={null} running intent={intent} />);
-    expect(screen.getByText('Prevent account abuse')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Intent updates here when ready');
+  it('shows the blocked source when the classifier fails', () => {
+    render(<OverviewTab prBody={null} intent={{
+      ...intent, status: 'unavailable', intent: null, summary: null, reason: 'Classifier failed',
+      sources: [{ id: 'ref-1', kind: 'public_page', label: 'API specification', url: null, status: 'blocked', reason: 'Network policy blocked the document' }],
+    }} />);
+    expect(screen.getByText('Intent unavailable')).toBeInTheDocument();
+    expect(screen.getByText('Classifier failed')).toBeInTheDocument();
+    expect(screen.getByRole('listitem')).toHaveTextContent('API specification · blocked · Network policy blocked the document');
   });
 });

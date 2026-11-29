@@ -1,0 +1,1 @@
+ALTER TABLE "pr_intent_usage" ADD COLUMN "model_call" jsonb;

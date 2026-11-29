@@ -68,6 +68,10 @@ export class OpenRouterProvider implements LLMProvider {
     let lastRaw = '';
 
     for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
+      if (attempt > 1) req.onSchemaRetry?.({
+        attempt,
+        message_characters: messages.reduce((total, message) => total + message.content.length, 0),
+      });
       const res = await this.client.chat.completions.create({
         model: req.model,
         messages,
@@ -82,7 +86,7 @@ export class OpenRouterProvider implements LLMProvider {
         ...(this.id === 'openrouter' && req.sessionId ? { session_id: req.sessionId } : {}),
         // OpenRouter usage accounting — ask it to return the REAL generation
         // cost (USD) in `usage.cost`, instead of estimating from a price book.
-        ...(this.id === 'openrouter' ? { usage: { include: true } } : {}),
+        ...(this.id === 'openrouter' ? { usage: { include: true }, provider: { require_parameters: true } } : {}),
       }, req.timeoutMs === undefined ? undefined : { timeout: req.timeoutMs, maxRetries: 0 });
 
       // OpenRouter can return HTTP 200 with no `choices` (an upstream provider

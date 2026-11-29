@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+export const ModelCall = z.object({ model: z.string(), estimated_tokens: z.number().int().nonnegative(), blocks: z.array(z.string()), source_ids: z.array(z.string()) });
+
 const IntentStatus = z.enum(['ready', 'incomplete', 'unavailable']);
 
 const IntentSource = z.object({
@@ -14,6 +16,8 @@ const IntentSource = z.object({
 export const PullIntent = z.object({
   status: z.union([z.literal('not_generated'), IntentStatus]),
   intent: z.string().nullable(),
+  summary: z.string().nullable(),
+  model_call: ModelCall.nullish(),
   in_scope: z.array(z.string()),
   out_of_scope: z.array(z.string()),
   confidence: z.enum(['high', 'medium', 'low']).nullable(),
@@ -40,5 +44,6 @@ export const IntentTrace = z.object({
   source_counts: z.record(z.number().int().nonnegative()),
   source_failures: z.record(z.enum(['unavailable', 'blocked', 'empty', 'limit', 'inadequate']), z.number().int().nonnegative()).optional(),
   error: z.enum(['classifier', 'persistence']).nullable(),
+  model_call: ModelCall.nullish(),
 });
 export type IntentTrace = z.infer<typeof IntentTrace>;

@@ -72,14 +72,14 @@ export function findIntentSources(pull: PullSourceContext): SourceCandidate[] {
         ? 'repo_file' : 'public_page';
     const prior = candidates.get(url.href);
     candidates.set(url.href, {
-      url: url.href, kind, required: required || prior?.required === true,
+      url: url.href, kind, required: required || kind === 'github_issue' || kind === 'repo_file' || SPEC_LABEL.test(label) || prior?.required === true,
       fallbackBase: relative || prior?.fallbackBase === true,
       label: prior?.label ?? (label.trim().slice(0, 120) || (kind === 'github_issue' ? `Issue #${target?.parts[0]}` : url.hostname)),
     });
   };
 
   for (const line of `${pull.title}\n${pull.body.slice(0, 24_000)}`.split(/\n|(?<=[.!?;]) +(?=\p{Lu})/u)) {
-    const delegated = DELEGATION.test(line);
+    const delegated = DELEGATION.test(line) || SPEC_LABEL.test(line);
     const rest = line.replace(/\[([^\]]{1,240})\]\(([^\s)]{1,2048})(?:\s+"[^"]*")?\)/g, (_match, label: string, address: string) => {
       add(address.replace(/^<|>$/g, ''), label, delegated);
       return ' ';
@@ -101,6 +101,5 @@ export function findIntentSources(pull: PullSourceContext): SourceCandidate[] {
   return [...candidates.values()]
     .sort((a, b) => Number(b.required) - Number(a.required) ||
       Number(b.kind !== 'public_page' || SPEC_LABEL.test(b.label)) - Number(a.kind !== 'public_page' || SPEC_LABEL.test(a.label)))
-    .slice(0, 16)
     .map((candidate, index) => ({ ...candidate, id: `ref-${index + 1}` }));
 }

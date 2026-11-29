@@ -108,7 +108,7 @@ export function createIntentSourceReader(
       }
     },
     discover: async (): Promise<SourceCandidate[]> => {
-      const reader = await github(pull.repo);
+      const reader = await authenticatedGitHub();
       const issues = await reader.listLinkedIssues?.(pull.repo, pull.number, AbortSignal.timeout(5_000));
       return (issues ?? []).slice(0, 4).flatMap(({ repo, number }, index) => {
         if (!SLUG.test(repo.owner) || !SLUG.test(repo.name) || !Number.isSafeInteger(number) || number < 1) return [];

@@ -60,7 +60,10 @@ export const Finding = z.object({
   trifecta_components: z.array(TrifectaComponent).nullish(),
   evidence: z.array(TrifectaEvidence).nullish(),
 });
-export type Finding = z.infer<typeof Finding>;
+export type Finding = z.infer<typeof Finding> & {
+  scope?: 'in_scope' | 'out_of_scope' | 'unknown';
+  issue_id?: string;
+};
 
 /** Review — the consolidated structured output of a single agent run. */
 export const Review = z.object({
@@ -76,7 +79,7 @@ export const Review = z.object({
     ),
   findings: z.array(Finding),
 });
-export type Review = z.infer<typeof Review>;
+export type Review = Omit<z.infer<typeof Review>, 'findings'> & { findings: Finding[] };
 
 /** Action taken on a finding (accept/dismiss/learn/reply). */
 export const FindingActionKind = z.enum(['accept', 'dismiss', 'learn', 'reply']);

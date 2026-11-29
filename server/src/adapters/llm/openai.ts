@@ -95,6 +95,10 @@ export class OpenAIProvider implements LLMProvider {
     let lastRaw = '';
 
     for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
+      if (attempt > 1) req.onSchemaRetry?.({
+        attempt,
+        message_characters: messages.reduce((total, message) => total + message.content.length, 0),
+      });
       const res = await withRetry(() =>
         withTimeout(
           this.client.chat.completions.create({

@@ -198,10 +198,9 @@ async function createAgentRun(
 
 export function createReviewQueue(db: Db): EnqueueReview {
   return (workspaceId, prId, targets) => db.transaction(async (tx) => {
-    const [pull] = await tx.update(t.pullRequests)
-      .set({ intentAttempt: sql`${t.pullRequests.intentAttempt} + 1` })
+    const [pull] = await tx.select({ attempt: t.pullRequests.intentAttempt }).from(t.pullRequests)
       .where(and(eq(t.pullRequests.workspaceId, workspaceId), eq(t.pullRequests.id, prId)))
-      .returning({ attempt: t.pullRequests.intentAttempt });
+      .for('update');
     if (!pull) return undefined;
 
     const skillSnapshots = await snapshotRunSkills(tx, workspaceId, targets.map(({ id }) => id));

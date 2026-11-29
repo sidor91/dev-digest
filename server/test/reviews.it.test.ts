@@ -391,7 +391,7 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
     await app.close();
   });
 
-  it('snapshots all agents’ ordered enabled skills before diff preparation and keeps the exact sent text', async () => {
+  it('snapshots ordered enabled skills before diff preparation and logs their metadata', async () => {
     const git = new MockGitClient({ diff: DIFF });
     const llm = new MockLLMProvider('openai', { structured: REVIEW_FIXTURE });
     const count = vi.fn((_text: string) => 17);
@@ -440,10 +440,6 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
         expect(events.payload).not.toMatch(/Loaded \d+ skills?\b/);
       }
       return trace;
-    }
-
-    function withoutPrIdentity(prompt: string | undefined) {
-      return prompt?.replace(/## PR identity\n<untrusted source="pr-identity">[\s\S]*?<\/untrusted>\n\n/, '');
     }
 
     function userPrompts(agentName: string): string[] {
@@ -532,13 +528,16 @@ ${orderedEarlier.body}
 ${orderedLater.body}`;
       const secondBlock = `## Skills / rules
 ${orderedLater.body}`;
-      expect(firstTrace.prompt_assembly).toMatchObject({ skills: firstBlock, skills_tokens: 17 });
-      expect(secondTrace.prompt_assembly).toMatchObject({ skills: secondBlock, skills_tokens: 17 });
-      expect(withoutPrIdentity(userPrompts(first!.name)[0])).toBe(firstTrace.prompt_assembly.user);
-      expect(withoutPrIdentity(userPrompts(second!.name)[0])).toBe(secondTrace.prompt_assembly.user);
+      expect(firstTrace.prompt_assembly.skills_tokens).toBe(17);
+      expect(secondTrace.prompt_assembly.skills_tokens).toBe(17);
+      expect(firstTrace.model_calls?.[0]?.blocks).toContain('skills');
+      expect(secondTrace.model_calls?.[0]?.blocks).toContain('skills');
+      expect(JSON.stringify(firstTrace)).not.toContain('Check exact boundary values.');
+      expect(JSON.stringify(secondTrace)).not.toContain('Check missing branches.');
       expect(userPrompts(first!.name)[0]).toContain(`${firstBlock}
 
 ## Diff to review`);
+      expect(userPrompts(second!.name)[0]).toContain(secondBlock);
       expect(userPrompts(first!.name)[0]).not.toContain(linkPause.body);
       expect(userPrompts(first!.name)[0]).not.toContain(globalPause.body);
       for (const [agent, skill, run, trace] of [
@@ -549,7 +548,7 @@ ${orderedLater.body}`;
         expect(trace.prompt_assembly.skills_tokens).toBeUndefined();
         expect(trace.config.skills).toBeUndefined();
         expect(trace.stats.findings).toBe(1);
-        expect(withoutPrIdentity(userPrompts(agent.name)[0])).toBe(trace.prompt_assembly.user);
+        expect(trace.model_calls?.[0]?.blocks).not.toContain('skills');
         expect(userPrompts(agent.name)[0]).not.toContain('## Skills / rules');
         const [row] = await db.select().from(t.agentRuns).where(eq(t.agentRuns.id, run.run_id));
         expect(row).toMatchObject({ status: 'done', skillsUsed: [], findingsCount: 1 });
@@ -580,12 +579,14 @@ ${orderedLater.body}`;
 Check missing error branches.
 
 ${orderedEarlier.body}`;
-      expect(nextTrace.prompt_assembly.skills).toBe(newBlock);
+      expect(nextTrace.prompt_assembly.skills_tokens).toBe(17);
+      expect(nextTrace.model_calls?.[0]?.blocks).toContain('skills');
+      expect(JSON.stringify(nextTrace)).not.toContain('Check missing error branches.');
       expect(nextTrace.config.skills).toEqual([
         { id: orderedLater.id, name: 'New title', version: 2 },
         originalSnapshots[0],
       ]);
-      expect(withoutPrIdentity(userPrompts(first!.name)[1])).toBe(nextTrace.prompt_assembly.user);
+      expect(userPrompts(first!.name)[1]).toContain(newBlock);
       expect(await traceFor(firstRun, firstSkillLog)).toEqual(firstTrace);
       for (const block of [firstBlock, secondBlock, newBlock]) {
         expect(count.mock.calls.filter(([text]) => text === block)).toHaveLength(1);
@@ -647,8 +648,8 @@ ${orderedEarlier.body}`;
         expect(response.statusCode).toBe(200);
         return response.json<RunTrace>();
       });
-      expect(trace.prompt_assembly.skills).toBe(`## Skills / rules
-${skill!.body}`);
+      expect(trace.model_calls?.[0]?.blocks).toContain('skills');
+      expect(JSON.stringify(trace)).not.toContain(skill!.body);
       expect(trace.stats.findings).toBe(0);
       const [run] = await db.select().from(t.agentRuns).where(eq(t.agentRuns.id, runId));
       expect(run?.status).toBe('cancelled');

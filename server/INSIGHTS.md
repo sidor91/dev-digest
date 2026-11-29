@@ -41,6 +41,10 @@ Record verified lessons from server work. Describe the symptom, cause, and reusa
 
 - 2026-11-29 — An unsynced clone can have the base document while GitHub has a different document at the PR head. Try both readers at the head before falling back to the base. For a fork with the same branch names, an explicit link on the base repository names the base branch, while a relative path starts at the head. Evidence in `server/test/intent-sources.test.ts` covers both cases.
 
+- 2026-11-29 — `RunLogger.logFor()` preserves the timestamp, kind, and message but drops event data. Persist structured model-call metadata in a dedicated trace field or in the append-only classification usage row. The gated provider test in `server/test/intent.it.test.ts` checks the live event before the classifier returns and reads the saved fields directly from PostgreSQL.
+
+- 2026-11-29 — A passing dependency baseline can hide a new use case that reuses existing disallowed imports. Trace the new entry point to its I/O even when the checker reports no added edges. The standalone Intent route now calls `server/src/modules/reviews/application/generate-intent.ts` through ports wired in `composition.ts`. Passing the two Git operations directly to `diff-loader.ts` also removed one baseline violation.
+
 ## Tool & Library Notes
 
 - 2026-11-26 — The Codex local test environment can supply multiple `GIT_CONFIG_KEY_n` and `GIT_CONFIG_VALUE_n` pairs. `gitAt` allows the count and slot 0 through simple-git, so a subprocess with a larger inherited count fails before reading `origin` with `missing config key GIT_CONFIG_KEY_1`. `scrubRemote` catches the read error and leaves the fixture URL in place. A temporary Git repo confirmed that the same local read and rewrite work with an explicit subprocess environment. Evidence: `server/src/adapters/git/simple-git.ts` (`gitAt`, `scrubRemote`) and `npm test -- test/git-adapter-safety.test.ts -t 'scrubs a PAT'` from `server/`.
@@ -56,6 +60,8 @@ Record verified lessons from server work. Describe the symptom, cause, and reusa
 - 2026-11-28 — After the Skills checkout advances to migration `0013_demo_agent_seed_key.sql`, `/health` can still return 200 against a local database at `0012` while `GET /agents` returns 500 selecting `agents.seed_key`. Check the affected endpoint as well as health. Running `pnpm db:migrate` from the active worktree restored `/agents` to 200 without an API restart.
 
 - 2026-11-29 — Unsetting provider keys in the shell still let the initial integration run reach OpenRouter because `dotenv/config` loaded `server/.env` and the local secrets provider can also read its persisted store. Inject `MockSecretsProvider` in review integration tests that intentionally omit a provider. The spend regression in `server/test/reviews.it.test.ts` received extra classifier cost on the initial run and returned its expected exact subtotal with the mock.
+
+- 2026-11-29 — Gathering linked issues before classification exposed a live unauthenticated GitHub GraphQL request in an Intent fixture that omitted its GitHub adapter. GraphQL linked-issue discovery now uses the authenticated adapter. Inject `MockGitHubClient` in `server/test/intent.it.test.ts` even when the test exercises a self-contained PR description. The targeted Docker/PostgreSQL run passed after the fixture supplied the mock.
 
 ## Session Notes
 

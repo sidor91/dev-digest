@@ -1,4 +1,4 @@
-import type { Container } from '../../platform/container.js';
+import type { GitClient } from '@devdigest/shared/adapters';
 import type { UnifiedDiff } from '@devdigest/shared';
 import { parseUnifiedDiff } from '../../adapters/git/diff-parser.js';
 import * as schema from '../../db/schema.js';
@@ -10,15 +10,14 @@ import type { PullRow } from './repository.js';
  * patches (so the reviewer works even before a clone completes / in tests).
  */
 export async function loadDiff(
-  container: Container,
+  git: Pick<GitClient, 'diff' | 'resolveCommit'>,
   pull: PullRow,
-  repoRow: typeof schema.repos.$inferSelect,
+  repoRow: { owner: string; name: string },
   files: (typeof schema.prFiles.$inferSelect)[],
   matchingDiff: boolean,
 ): Promise<{ diff: UnifiedDiff; baseSha: string | null }> {
   try {
     const repo = { owner: repoRow.owner, name: repoRow.name };
-    const git = container.git;
     const baseSha = pull.baseSha ?? await git.resolveCommit(repo, pull.base);
     const diff = await git.diff(repo, baseSha, pull.headSha);
     if (diff.files.length > 0 || (matchingDiff && pull.detailHeadSha && pull.filesCount === 0)) return { diff, baseSha };

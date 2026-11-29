@@ -32,6 +32,14 @@ export interface IntentUsage {
   tokensOut: number;
   costUsd: number | null;
   costSource: 'reported' | 'estimated' | null;
+  modelCall?: ModelCall;
+}
+
+export interface ModelCall {
+  model: string;
+  estimated_tokens: number;
+  blocks: string[];
+  source_ids: string[];
 }
 
 export interface IntentTraceData {
@@ -47,6 +55,7 @@ export interface IntentTraceData {
   source_counts: Record<string, number>;
   source_failures?: Partial<Record<SourceFailure | 'inadequate', number>>;
   error: 'classifier' | 'persistence' | null;
+  model_call?: ModelCall | null;
 }
 
 export function unavailableIntent(reason = 'The Intent classifier did not return a result.'): IntentSnapshot {

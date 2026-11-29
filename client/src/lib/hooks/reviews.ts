@@ -39,6 +39,33 @@ export function usePullIntent(prId: string | null | undefined, running: boolean,
   });
 }
 
+export function useGeneratePullIntent(prId: string | null | undefined) {
+  const queryClient = useQueryClient();
+  const [events, setEvents] = React.useState<RunEvent[]>([]);
+  const source = React.useRef<EventSource | null>(null);
+  React.useEffect(() => () => source.current?.close(), []);
+  const mutation = useMutation({
+    mutationFn: () => {
+      const operationId = crypto.randomUUID();
+      source.current?.close();
+      setEvents([]);
+      const stream = new EventSource(`${API_BASE}/pulls/${prId}/intent/events/${operationId}`);
+      source.current = stream;
+      stream.addEventListener('tool', (event) => {
+        try { setEvents((current) => [...current, JSON.parse((event as MessageEvent).data) as RunEvent]); } catch { /* ignore malformed events */ }
+      });
+      stream.onerror = () => { stream.close(); if (source.current === stream) source.current = null; };
+      return api.post<PullIntent>(`/pulls/${prId}/intent`, { operation_id: operationId });
+    },
+    onSuccess: (intent) => {
+      queryClient.setQueryData(["pull-intent", prId], intent);
+      void queryClient.invalidateQueries({ queryKey: ["pulls"] });
+      void queryClient.invalidateQueries({ queryKey: ["pull", prId] });
+    },
+  });
+  return { ...mutation, events };
+}
+
 /** In-flight runs for a PR, from the server (agent_runs where status='running').
    Survives reloads/devices; polls while anything is running so it self-clears. */
 export function usePrActiveRuns(prId: string | null | undefined) {
