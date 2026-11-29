@@ -24,6 +24,7 @@ export const PullIntent = z.object({
   reason: z.string().nullable(),
   sources: z.array(IntentSource),
   risk_areas: z.array(z.string()),
+  risk_area_details: z.array(z.object({ label: z.string(), level: z.enum(['high', 'medium', 'low']).nullable() })).optional(),
   revision: z.object({ head_sha: z.string(), base_sha: z.string().nullable() }).nullable(),
   generated_at: z.string().nullable(),
   provider: z.string().nullable(),

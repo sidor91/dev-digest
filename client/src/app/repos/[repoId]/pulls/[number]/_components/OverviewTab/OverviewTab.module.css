@@ -1,4 +1,5 @@
 .card {
+  --intent-in-scope-text: var(--ok);
   --text-muted: var(--text-secondary);
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -7,6 +8,7 @@
   color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
+:global([data-theme="light"]) .card { --intent-in-scope-text: #047857; }
 .motivation { color: var(--text-primary); font-size: 14px; line-height: 1.5; font-style: italic; margin: 0 0 12px; }
 .message { font-size: 13px; line-height: 1.5; color: var(--text-muted); margin: 0 0 10px; }
 .status { font-size: 13px; font-weight: 600; color: var(--text-primary); margin: 0 0 8px; }
@@ -14,5 +16,32 @@
 .scopeGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 18px; }
 .card h3 { font-size: 11px; letter-spacing: .04em; text-transform: uppercase; margin: 0 0 7px; }
 .card ul { padding-left: 18px; margin: 0; list-style: disc; font-size: 12.5px; line-height: 1.6; }
+.scopeHeading { display: flex; align-items: center; gap: 6px; }
+.inScope h3, .inScope li::marker { color: var(--intent-in-scope-text); }
+.outOfScope .scopeHeading { color: var(--crit); }
 .sources, .risks { border-top: 1px solid var(--border); margin-top: 16px; padding-top: 16px; }
 .sources a { color: var(--accent-text); }
+.risks .riskList { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; list-style: none; }
+.riskChip {
+  --risk-icon: var(--info);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  line-height: 1.4;
+}
+.riskChip[data-risk-level="high"] { --risk-icon: var(--crit); }
+.riskChip[data-risk-level="medium"] { --risk-icon: var(--warn); }
+.riskChip[data-risk-level="low"] { --risk-icon: var(--sugg); }
+.riskIcon { flex: none; color: var(--risk-icon); }
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

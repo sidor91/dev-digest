@@ -285,7 +285,11 @@ suite('PR Intent launch and local read', () => {
       expect(snapshot.status).toBe(status);
       const trace = (await api.inject(`/runs/${runs[0]!.id}/trace`)).json<RunTrace>();
       if (status === 'incomplete') {
-        expect(snapshot).toMatchObject({ confidence: 'low', risk_areas: ['Database migration files changed'] });
+        expect(snapshot).toMatchObject({
+          confidence: 'low',
+          risk_areas: ['Database migration files changed'],
+          risk_area_details: [{ label: 'Database migration files changed', level: 'medium' }],
+        });
         expect(trace.intent).toMatchObject({ source_failures: { unavailable: 1 } });
         expect(trace.log.some(({ msg }) => msg.includes('source failures: 1 unavailable'))).toBe(true);
       } else {
@@ -473,7 +477,7 @@ suite('PR Intent launch and local read', () => {
     ]).returning();
     await db.insert(t.prIntent).values([
       { prId: external!.id, intent: 'Private result' },
-      { prId: legacy!.id, intent: 'Existing motivation', inScope: ['Keep scope'] },
+      { prId: legacy!.id, intent: 'Existing motivation', inScope: ['Keep scope'], riskAreas: ['Previously recorded concern'] },
     ]);
     const { app } = createApp(new MockLLMProvider());
     const api = await app;
@@ -484,6 +488,8 @@ suite('PR Intent launch and local read', () => {
       expect((await api.inject(`/pulls/${legacy!.id}/intent`)).json<PullIntent>()).toMatchObject({
         status: 'ready', confidence: null, revision: null, generated_at: null,
         summary: 'Existing motivation', in_scope: ['Keep scope'],
+        risk_areas: ['Previously recorded concern'],
+        risk_area_details: [{ label: 'Previously recorded concern', level: null }],
         reason: expect.stringContaining('unknown revision'),
       });
     } finally {

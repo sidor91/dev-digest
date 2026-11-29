@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Button, LiveLogStream, SectionLabel, type LogLine } from "@devdigest/ui";
+import { Button, Icon, LiveLogStream, SectionLabel, type LogLine } from "@devdigest/ui";
 import type { PullIntent, RunEvent } from "@devdigest/shared";
 import { s } from "./styles";
 import styles from "./OverviewTab.module.css";
@@ -60,16 +60,11 @@ export function OverviewTab({ prBody, intent, generating = false, generationErro
             {(intent.summary ?? intent.intent) && <p className={styles.motivation}>{intent.summary ?? intent.intent}</p>}
             {intent.confidence && <p className={styles.confidence}>{intent.confidence} confidence</p>}
             <div className={styles.scopeGrid}>
-              <Scope title="In scope" items={intent.in_scope} />
-              <Scope title="Out of scope" items={intent.out_of_scope} />
+              <Scope kind="in" items={intent.in_scope} />
+              <Scope kind="out" items={intent.out_of_scope} />
             </div>
+            <RiskAreas risks={intent.risk_area_details ?? intent.risk_areas.map((label) => ({ label, level: null }))} />
             <Sources sources={intent.sources} />
-            {intent.risk_areas.length > 0 && (
-              <div className={styles.risks}>
-                <SectionLabel icon="AlertTriangle">Risk areas</SectionLabel>
-                <ul>{intent.risk_areas.map((risk, index) => <li key={index}>{risk}</li>)}</ul>
-              </div>
-            )}
           </>
         )}
       </section>
@@ -98,6 +93,45 @@ function Sources({ sources }: { sources: PullIntent['sources'] }) {
   </div>;
 }
 
-function Scope({ title, items }: { title: string; items: string[] }) {
-  return <div><h3>{title}</h3>{items.length ? <ul>{items.map((item, index) => <li key={index}>{item}</li>)}</ul> : <p className={styles.message}>Not specified</p>}</div>;
+function Scope({ kind, items }: { kind: "in" | "out"; items: string[] }) {
+  const included = kind === "in";
+  const ScopeIcon = included ? Icon.Check : Icon.X;
+  return (
+    <div className={included ? styles.inScope : styles.outOfScope}>
+      <h3 className={styles.scopeHeading}>
+        <ScopeIcon size={13} aria-hidden="true" />
+        {included ? "In scope" : "Out of scope"}
+      </h3>
+      {items.length ? <ul>{items.map((item, index) => <li key={index}>{item}</li>)}</ul> : <p className={styles.message}>Not specified</p>}
+    </div>
+  );
+}
+
+const RISK_STYLE = {
+  high: { RiskIcon: Icon.Shield, description: "High risk" },
+  medium: { RiskIcon: Icon.Workflow, description: "Medium risk" },
+  low: { RiskIcon: Icon.Zap, description: "Low risk" },
+  unknown: { RiskIcon: Icon.Info, description: "Risk level unavailable" },
+};
+
+function RiskAreas({ risks }: { risks: NonNullable<PullIntent['risk_area_details']> }) {
+  if (!risks.length) return null;
+  return (
+    <div className={styles.risks}>
+      <SectionLabel icon="AlertTriangle">Risk areas</SectionLabel>
+      <ul className={styles.riskList} role="list" aria-label="Risk areas">
+        {risks.map(({ label, level }, index) => {
+          const variant = level ?? "unknown";
+          const { RiskIcon, description } = RISK_STYLE[variant];
+          return (
+            <li className={styles.riskChip} data-risk-level={variant} key={`${label}-${index}`} title={description}>
+              <RiskIcon className={styles.riskIcon} size={14} aria-hidden="true" />
+              <span className={styles.visuallyHidden}>{description} </span>
+              <span>{label}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
 }

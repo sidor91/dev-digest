@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { PullIntent } from '@devdigest/shared';
 import { OverviewTab } from './OverviewTab';
 
@@ -30,6 +30,25 @@ describe('PR overview intent', () => {
     expect(screen.getByText('Specification unavailable')).toBeInTheDocument();
     expect(screen.getByText(/could not read document/i)).toBeInTheDocument();
     expect(screen.getByText('Migration')).toBeInTheDocument();
+    expect(screen.getByText('Risk level unavailable')).toBeInTheDocument();
+  });
+
+  it('shows a labeled chip for each supplied risk level', () => {
+    render(<OverviewTab prBody={null} intent={{
+      ...intent,
+      risk_areas: ['Auth surface touched', 'Database migration files changed', 'Adds a Redis round-trip'],
+      risk_area_details: [
+        { label: 'Auth surface touched', level: 'high' },
+        { label: 'Database migration files changed', level: 'medium' },
+        { label: 'Adds a Redis round-trip', level: 'low' },
+      ],
+    }} />);
+
+    const risks = within(screen.getByRole('list', { name: 'Risk areas' })).getAllByRole('listitem');
+    expect(risks).toHaveLength(3);
+    expect(risks[0]).toHaveTextContent(/high risk.*auth surface touched/i);
+    expect(risks[1]).toHaveTextContent(/medium risk.*database migration files changed/i);
+    expect(risks[2]).toHaveTextContent(/low risk.*adds a redis round-trip/i);
   });
   it('offers a separate action to generate intent, shows progress, and displays its result', () => {
     const onGenerate = vi.fn();

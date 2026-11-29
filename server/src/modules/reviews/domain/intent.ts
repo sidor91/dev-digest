@@ -3,6 +3,8 @@ export type IntentConfidence = 'high' | 'medium' | 'low';
 export type SourceKind = 'pull_request' | 'github_issue' | 'repo_file' | 'public_page' | 'commits' | 'diff';
 export type SourceFailure = 'unavailable' | 'blocked' | 'empty' | 'limit';
 
+export const DATABASE_MIGRATION_RISK = { label: 'Database migration files changed', level: 'medium' } as const;
+
 export interface IntentSource {
   id: string;
   kind: SourceKind;

@@ -1,4 +1,4 @@
-import { unavailableIntent, type IntentSnapshot, type IntentTraceData, type IntentUsage, type ModelCall } from '../domain/intent.js';
+import { DATABASE_MIGRATION_RISK, unavailableIntent, type IntentSnapshot, type IntentTraceData, type IntentUsage, type ModelCall } from '../domain/intent.js';
 import { findIntentSources, type PullSourceContext } from './intent-references.js';
 import { prepareIntent, type IntentCache, type IntentPreparation } from './prepare-intent.js';
 import type { RunSkill, RunSkillSnapshot } from './run-skill.js';
@@ -59,7 +59,7 @@ export function createIntentLaunch(ports: IntentLaunchPorts): IntentLaunch {
           title: pull.title, body: context.body,
           headSha: pull.headSha, baseSha: diffBaseSha, diffHash: ports.hash(diff.raw),
           riskAreas: diff.files.some(({ path }) => /(?:^|\/)migrations\/.*\.sql$/i.test(path))
-            ? ['Database migration files changed'] : [],
+            ? [DATABASE_MIGRATION_RISK.label] : [],
           commits, files: diff.files.slice(0, 35).map(({ path, additions, deletions }) => `${path.slice(0, 200)} (+${additions}/−${deletions})`),
           candidates: findIntentSources(context),
           cached: await ports.cache(workspaceId, prId).catch(() => undefined),
@@ -106,12 +106,19 @@ export function readPullIntent(stored: StoredIntent | undefined) {
   if (!stored) return undefined;
   const { snapshot, intentFingerprint, pullFingerprint } = stored;
   if (!snapshot || (intentFingerprint !== null && intentFingerprint !== pullFingerprint)) {
-    return { ...unavailableIntent(), summary: null, status: 'not_generated' as const, reason: null };
+    return { ...unavailableIntent(), summary: null, risk_area_details: [], status: 'not_generated' as const, reason: null };
   }
+  const intent = {
+    ...snapshot,
+    summary: snapshot.intent,
+    risk_area_details: snapshot.risk_areas.map((label) =>
+      label === DATABASE_MIGRATION_RISK.label ? DATABASE_MIGRATION_RISK : { label, level: null },
+    ),
+  };
   if (!snapshot.generated_at && !snapshot.reason) {
-    return { ...snapshot, summary: snapshot.intent, reason: 'This saved Intent has an unknown revision. Update Intent to refresh it.' };
+    return { ...intent, reason: 'This saved Intent has an unknown revision. Update Intent to refresh it.' };
   }
-  return { ...snapshot, summary: snapshot.intent, model_call: stored.modelCall ?? null };
+  return { ...intent, model_call: stored.modelCall ?? null };
 }
 
 export interface ReviewRunTarget {
