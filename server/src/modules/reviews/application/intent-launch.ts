@@ -2,6 +2,7 @@ import { DATABASE_MIGRATION_RISK, unavailableIntent, type IntentSnapshot, type I
 import { findIntentSources, type PullSourceContext } from './intent-references.js';
 import { prepareIntent, type IntentCache, type IntentPreparation } from './prepare-intent.js';
 import type { RunSkill, RunSkillSnapshot } from './run-skill.js';
+import type { ObserveModelCall } from './prompt-logging.js';
 
 export interface IntentRevision {
   title: string;
@@ -23,7 +24,7 @@ export interface IntentLaunchInput {
   diff: { raw: string; files: { path: string; additions: number; deletions: number }[] };
   diffBaseSha: string | null;
   commits: string[];
-  onModelCall?: (call: ModelCall) => void;
+  onModelCall?: ObserveModelCall;
 }
 
 export interface PreparedIntent {
@@ -54,13 +55,15 @@ export function createIntentLaunch(ports: IntentLaunchPorts): IntentLaunch {
           repo, number, ...pull, baseSha: diffBaseSha, body: pull.body ?? '', linkedIssue: pull.linkedIssueNumber,
         };
         const classifier = await ports.resolveClassifier(workspaceId);
+        const reportedFiles = diff.files.slice(0, 35);
         result = await prepareIntent({
           ...classifier, ...ports.sourceReader(context),
           title: pull.title, body: context.body,
           headSha: pull.headSha, baseSha: diffBaseSha, diffHash: ports.hash(diff.raw),
           riskAreas: diff.files.some(({ path }) => /(?:^|\/)migrations\/.*\.sql$/i.test(path))
             ? [DATABASE_MIGRATION_RISK.label] : [],
-          commits, files: diff.files.slice(0, 35).map(({ path, additions, deletions }) => `${path.slice(0, 200)} (+${additions}/−${deletions})`),
+          commits, files: reportedFiles.map(({ path, additions, deletions }) => `${path.slice(0, 200)} (+${additions}/−${deletions})`),
+          filesTruncated: reportedFiles.length < diff.files.length || reportedFiles.some(({ path }) => path.length > 200),
           candidates: findIntentSources(context),
           cached: await ports.cache(workspaceId, prId).catch(() => undefined),
           cacheOnly,

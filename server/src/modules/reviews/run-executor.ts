@@ -11,6 +11,7 @@ import { loadDiff } from './diff-loader.js';
 import type { RunSkill, RunSkillSnapshot } from './application/run-skill.js';
 import type { IntentLaunch, PreparedIntent, RefreshPullDetail } from './application/intent-launch.js';
 import { unavailableIntent, type IntentTraceData, type ModelCall } from './domain/intent.js';
+import { createPromptAssemblyReporter, promptLogModel, type WriteVerbosePromptLog } from './application/prompt-logging.js';
 
 /** Thrown by a run when the user cancels it mid-flight (between map files). */
 export class RunCancelledError extends Error {
@@ -59,6 +60,7 @@ export class ReviewRunExecutor {
     private agents: Container['agentsRepo'],
     private intent: Pick<IntentLaunch, 'load'>,
     private refreshPullDetail: RefreshPullDetail,
+    private writeVerbosePromptLog?: WriteVerbosePromptLog,
   ) {}
 
   /**
@@ -153,24 +155,27 @@ export class ReviewRunExecutor {
       };
     }
     const trace = prepared.trace;
+    const loggedIntentModel = trace.model === null ? null : promptLogModel(trace.model);
+    const loggedIntentCall = trace.model_call && { ...trace.model_call, model: promptLogModel(trace.model_call.model) };
     const cost = trace.cost_usd === null ? 'cost unavailable' : `$${trace.cost_usd.toFixed(6)}`;
     const status = trace.status === 'incomplete' ? 'incomplete sources' : trace.status;
     const sources = Object.entries(trace.source_counts).map(([kind, count]) => `${count} ${kind.replaceAll('_', ' ')}`).join(', ');
     const sourceFailures = Object.entries(trace.source_failures ?? {}).map(([kind, count]) => `${count} ${kind}`).join(', ');
     runLog.result([
       `Intent ${status}${trace.cache_hit ? ' (cached)' : ''}`,
-      trace.model ? `${trace.provider}/${trace.model}` : 'model unavailable',
+      loggedIntentModel ? `${trace.provider}/${loggedIntentModel}` : 'model unavailable',
       `${trace.duration_ms} ms`, `${trace.tokens_in} in / ${trace.tokens_out} out`,
       cost, sources || 'no sources', ...(sourceFailures ? [`source failures: ${sourceFailures}`] : []),
       ...(trace.error ? [`${trace.error} error`] : []),
-    ].join(' · '), trace);
+    ].join(' · '), { ...trace, model: loggedIntentModel, model_call: loggedIntentCall });
 
     for (const job of jobs) {
       const { agent, runId } = job;
       const agentStart = Date.now();
+      const loggedModel = promptLogModel(agent.model);
       logger?.info(
-        { runId, agent: agent.name, provider: agent.provider, model: agent.model, prId: pull.id },
-        `review: agent "${agent.name}" started (${agent.provider}/${agent.model})`,
+        { runId, agent: agent.name, provider: agent.provider, model: loggedModel, prId: pull.id },
+        `review: agent "${agent.name}" started (${agent.provider}/${loggedModel})`,
       );
       try {
         const outcome = await this.runOneAgent(workspaceId, pull, repo, diff, prepared, job, runLog);
@@ -213,7 +218,9 @@ export class ReviewRunExecutor {
     // (built from the buffer) includes them too.
     const runLog = parentLog.forRun(runId, { agent: agent.name });
 
-    runLog.info(`Starting review (${agent.provider}/${agent.model})`);
+    runLog.info(`Starting review (${agent.provider}/${promptLogModel(agent.model)})`);
+    const reportPrompt = createPromptAssemblyReporter('review', runId,
+      (entry, message) => runLog.recordTool(entry, message), this.writeVerbosePromptLog);
     let usage: RunUsage | undefined;
     let sentPrompt: PromptAssembly | undefined;
     const modelCalls: ModelCall[] = [];
@@ -282,9 +289,14 @@ export class ReviewRunExecutor {
         sessionId: `${repo.owner}/${repo.name}#${pull.number}:${agent.name}`,
         onEvent: (e) => runLog.event(e.kind, /^Citation grounding: \d+\/\d+ passed$/.test(e.msg) ? e.msg : 'Review progress'),
         sourceIds: prepared.snapshot.sources.map(({ id }) => id),
-        onModelCall: (call) => {
-          modelCalls.push(call);
-          runLog.event('tool', `Model call: ${call.model} · estimated ${call.estimated_tokens} tokens · blocks: ${call.blocks.join(', ')} · sources: ${call.source_ids.join(', ')}`, call);
+        onModelCall: (call, sections) => {
+          const safeCall = { ...call, model: promptLogModel(call.model) };
+          modelCalls.push(safeCall);
+          if (sections) {
+            reportPrompt(safeCall, sections);
+          } else {
+            runLog.tool(`Model retry: ${safeCall.model} · estimated ${safeCall.estimated_tokens} tokens`, safeCall);
+          }
         },
         onPrompt: (assembly) => {
           // Every map chunk shares the same Skills block. Estimate it once and

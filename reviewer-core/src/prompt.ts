@@ -1,4 +1,5 @@
 import type { ChatMessage, PromptAssembly } from '@devdigest/shared';
+import { describePromptSection, type PromptSection, type PromptSectionName } from './domain/prompt-metadata.js';
 
 /**
  * Prompt assembly + prompt-injection hardening.
@@ -85,6 +86,7 @@ export interface PromptParts {
 export interface AssembledPrompt {
   messages: ChatMessage[];
   assembly: PromptAssembly;
+  sections?: PromptSection[];
 }
 
 /**
@@ -92,7 +94,7 @@ export interface AssembledPrompt {
  * Untrusted blocks (specs, diff) are delimiter-wrapped; the injection guard is
  * appended to the system message.
  */
-export function assemblePrompt(parts: PromptParts): AssembledPrompt {
+export function assemblePrompt(parts: PromptParts, includeSectionMetadata = false): AssembledPrompt {
   const system = `${parts.system}\n\n${INJECTION_GUARD}${parts.prIntent ? `\n\n${INTENT_REVIEW_RULE}` : ''}`;
 
   const skillBodies = parts.skills?.filter((body) => body.trim()).join('\n\n');
@@ -111,39 +113,29 @@ export function assemblePrompt(parts: PromptParts): AssembledPrompt {
       ? parts.prDescription.slice(0, MAX_PR_DESCRIPTION_CHARS)
       : undefined;
 
-  const userSections: string[] = [];
-  if (parts.task) userSections.push(parts.task);
-  const privateSections: string[] = [];
-  if (parts.prIdentity) {
-    privateSections.push(`## PR identity\n${wrapUntrusted('pr-identity', JSON.stringify(parts.prIdentity))}`);
+  const userSections: [PromptSectionName, string | undefined][] = [
+    ['task', parts.task || undefined],
+    ['pr-identity', parts.prIdentity ? `## PR identity\n${wrapUntrusted('pr-identity', JSON.stringify(parts.prIdentity))}` : undefined],
+    ['pr-intent', parts.prIntent ? `## PR Intent\n${wrapUntrusted('pr-intent', JSON.stringify(parts.prIntent))}` : undefined],
+    ['pr-description', prDescription && `## PR description\n${wrapUntrusted('pr-description', prDescription)}`],
+    ['skills', skillsBlock],
+    ['memory', memoryBlock && `## Relevant memory\n${memoryBlock}`],
+    ['repo-map', parts.repoMap?.trim() ? `## Repo skeleton\n${wrapUntrusted('repo-map', parts.repoMap)}` : undefined],
+    ['specs', specsBlock && `## Project context\n${specsBlock}`],
+    ['callers', parts.callers?.trim() ? `## Callers of changed symbols\n${wrapUntrusted('callers', parts.callers)}` : undefined],
+    ['diff', `## Diff to review\n${wrapUntrusted('diff', parts.diff)}`],
+  ];
+  const traceSections: string[] = [];
+  const submittedSections: string[] = [];
+  for (const [name, text] of userSections) {
+    if (text === undefined) continue;
+    submittedSections.push(text);
+    if (name !== 'pr-identity' && name !== 'pr-intent') traceSections.push(text);
   }
-  if (parts.prIntent) {
-    privateSections.push(`## PR Intent\n${wrapUntrusted('pr-intent', JSON.stringify(parts.prIntent))}`);
-  }
-  if (prDescription) {
-    userSections.push(`## PR description\n${wrapUntrusted('pr-description', prDescription)}`);
-  }
-  if (skillsBlock) userSections.push(skillsBlock);
-  if (memoryBlock) userSections.push(`## Relevant memory\n${memoryBlock}`);
-  if (parts.repoMap && parts.repoMap.trim().length > 0) {
-    userSections.push(`## Repo skeleton\n${wrapUntrusted('repo-map', parts.repoMap)}`);
-  }
-  if (specsBlock) userSections.push(`## Project context\n${specsBlock}`);
-  if (parts.callers && parts.callers.trim().length > 0) {
-    userSections.push(
-      `## Callers of changed symbols\n${wrapUntrusted('callers', parts.callers)}`,
-    );
-  }
-  userSections.push(`## Diff to review\n${wrapUntrusted('diff', parts.diff)}`);
-
-  const traceUser = userSections.join('\n\n');
-  const user = parts.task
-    ? [userSections[0], ...privateSections, ...userSections.slice(1)].join('\n\n')
-    : [...privateSections, ...userSections].join('\n\n');
 
   const messages: ChatMessage[] = [
     { role: 'system', content: system },
-    { role: 'user', content: user },
+    { role: 'user', content: submittedSections.join('\n\n') },
   ];
 
   const assembly: PromptAssembly = {
@@ -155,8 +147,14 @@ export function assemblePrompt(parts: PromptParts): AssembledPrompt {
     repo_map: parts.repoMap ?? null,
     pr_description: prDescription ?? null,
     // Intent and identity are supplied to the model but excluded from telemetry.
-    user: traceUser,
+    user: traceSections.join('\n\n'),
   };
 
-  return { messages, assembly };
+  const sections = includeSectionMetadata ? [
+    describePromptSection('system', system),
+    ...userSections.map(([name, text]) => describePromptSection(
+      name, text, name === 'pr-description' && (parts.prDescription?.length ?? 0) > MAX_PR_DESCRIPTION_CHARS,
+    )),
+  ] : undefined;
+  return { messages, assembly, ...(sections && { sections }) };
 }

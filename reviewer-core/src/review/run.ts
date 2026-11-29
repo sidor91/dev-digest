@@ -9,6 +9,7 @@ import type {
 } from '@devdigest/shared';
 import { IntentReview as IntentReviewSchema, Review as ReviewSchema } from '@devdigest/shared';
 import { assemblePrompt, type PromptParts } from '../prompt.js';
+import type { PromptSection } from '../domain/prompt-metadata.js';
 import { groundFindings, groundingSummary } from '../grounding.js';
 import { reduceReviews, scoreFromFindings, sliceDiff } from './reduce.js';
 
@@ -90,7 +91,7 @@ export interface ReviewInput {
   onEvent?: (e: ReviewEvent) => void;
   /** Observe the assembly immediately before the adapter receives the request. */
   onPrompt?: (assembly: PromptAssembly) => void;
-  onModelCall?: (call: { model: string; estimated_tokens: number; blocks: string[]; source_ids: string[] }) => void;
+  onModelCall?: (call: { model: string; estimated_tokens: number; blocks: string[]; source_ids: string[] }, sections?: readonly PromptSection[]) => void;
   sourceIds?: string[];
   /**
    * Cancellation checkpoint, called before each (expensive) chunk LLM call.
@@ -183,20 +184,17 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
       mode === 'map-reduce' ? `map: reviewing ${chunk.label}` : `Reviewing ${chunk.label} in one pass`,
       { file: chunk.label },
     );
-    const a = assemblePrompt({ ...promptParts, diff: chunk.diffText });
+    const a = assemblePrompt({ ...promptParts, diff: chunk.diffText }, Boolean(input.onModelCall));
     if (mode === 'single-pass') assembly = a.assembly;
     input.onPrompt?.(a.assembly);
     const modelCall = {
       model: input.model,
       estimated_tokens: Math.ceil(a.messages.reduce((count, message) => count + message.content.length, 0) / 4),
-      blocks: ['system', ...(input.prIdentity ? ['pr-identity'] : []), ...(input.prIntent ? ['pr-intent'] : []),
-        ...(input.prDescription ? ['pr-description'] : []), ...(input.skills?.length ? ['skills'] : []),
-        ...(input.memory?.length ? ['memory'] : []), ...(input.repoMap ? ['repo-map'] : []),
-        ...(input.specs?.length ? ['specs'] : []), ...(input.callers ? ['callers'] : []), 'diff'],
+      blocks: a.sections?.filter(({ status }) => status !== 'omitted').map(({ name }) => name) ?? [],
       source_ids: [...new Set(['diff', ...(input.prIdentity || input.prDescription ? ['pr'] : []),
         ...(input.sourceIds ?? []).filter((id) => /^(?:pr|commits|diff|(?:ref|linked)-\d+)$/.test(id))])],
     };
-    input.onModelCall?.(modelCall);
+    input.onModelCall?.(modelCall, a.sections);
     const res = await input.llm.completeStructured<Review>({
       model: input.model,
       schema: input.prIntent ? IntentReviewSchema : ReviewSchema,

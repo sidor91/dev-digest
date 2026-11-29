@@ -52,6 +52,12 @@ export class RunLogger {
     this.base?.[LEVEL[kind]]({ ...this.ctx, runIds: this.runIds, kind, ...(data !== undefined ? { data } : {}) }, msg);
   }
 
+  /** Show a tool event in Studio and record its structured data at the normal API log level. */
+  recordTool(data: object, msg: string): void {
+    for (const runId of this.runIds) this.bus.publish(runId, 'tool', msg, data);
+    this.base?.info(data, msg);
+  }
+
   info(msg: string, data?: unknown): void {
     this.event('info', msg, data);
   }

@@ -1,10 +1,12 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { OctokitGitHubClient } from '../../adapters/github/octokit.js';
+import { shouldWriteVerbosePromptLog } from '../../platform/config.js';
 import { createPullImport } from '../pulls/infrastructure/import-pull.js';
 import { resolveFeatureModel } from '../settings/feature-models.js';
 import { createIntentLaunch, readPullIntent } from './application/intent-launch.js';
 import type { RefreshPullDetail } from './application/intent-launch.js';
 import { createGenerateIntent } from './application/generate-intent.js';
+import type { WriteVerbosePromptLog } from './application/prompt-logging.js';
 import { classifyIntent } from './infrastructure/intent-classifier.js';
 import { digest } from './infrastructure/intent-fingerprint.js';
 import { createIntentSourceReader } from './infrastructure/intent-sources.js';
@@ -21,6 +23,11 @@ export const reviews: FastifyPluginAsync = async (app) => {
   const importer = createPullImport(container.db);
   const publicGitHub = new OctokitGitHubClient();
   const repository = new ReviewRepository(container.db);
+  const writeVerbosePromptLog: WriteVerbosePromptLog | undefined = container.config.promptAssemblyVerbose ? (entry) => {
+    const address = app.server.address();
+    if (!address || typeof address === 'string' || !shouldWriteVerbosePromptLog(container.config, address.address, process.stderr.isTTY)) return;
+    process.stderr.write(`${JSON.stringify(entry)}\n`);
+  } : undefined;
   const launch = createIntentLaunch({
     resolveClassifier: async (workspaceId) => {
       const { provider, model } = await resolveFeatureModel(container, workspaceId, 'review_intent');
@@ -66,8 +73,9 @@ export const reviews: FastifyPluginAsync = async (app) => {
     prepare: launch.prepare,
   });
   await app.register(reviewsRoutes, {
-    service: new ReviewService(container, repository, createReviewQueue(container.db), launch, refreshPullDetail),
+    service: new ReviewService(container, repository, createReviewQueue(container.db), launch, refreshPullDetail, writeVerbosePromptLog),
     readIntent: async (workspaceId: string, prId: string) => readPullIntent(await store.find(workspaceId, prId)),
     generateIntent,
+    writeVerbosePromptLog,
   });
 };

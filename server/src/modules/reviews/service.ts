@@ -8,6 +8,7 @@ import { ReviewRunExecutor, type Logger, type ReviewJob } from './run-executor.j
 import { actOnFinding as actOnFindingImpl } from './findings.js';
 import { reviewToDto } from './helpers.js';
 import type { EnqueueReview, IntentLaunch, RefreshPullDetail } from './application/intent-launch.js';
+import type { WriteVerbosePromptLog } from './application/prompt-logging.js';
 
 // Re-export DTO types + converters for backward-compatible imports from
 // './service.js' (these previously lived here; logic now in ./helpers.ts).
@@ -31,10 +32,10 @@ export class ReviewService {
   private agents: Container['agentsRepo'];
   private executor: ReviewRunExecutor;
 
-  constructor(private container: Container, repo: ReviewRepository, private enqueue: EnqueueReview, intent: Pick<IntentLaunch, 'load'>, refreshPullDetail: RefreshPullDetail) {
+  constructor(private container: Container, repo: ReviewRepository, private enqueue: EnqueueReview, intent: Pick<IntentLaunch, 'load'>, refreshPullDetail: RefreshPullDetail, writeVerbosePromptLog?: WriteVerbosePromptLog) {
     this.repo = repo;
     this.agents = container.agentsRepo;
-    this.executor = new ReviewRunExecutor(container, this.repo, this.agents, intent, refreshPullDetail);
+    this.executor = new ReviewRunExecutor(container, this.repo, this.agents, intent, refreshPullDetail, writeVerbosePromptLog);
   }
 
   // ===========================================================================

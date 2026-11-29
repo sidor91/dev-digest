@@ -1,5 +1,5 @@
 import type { IntentLaunch, IntentLaunchInput, RefreshPullDetail } from './intent-launch.js';
-import type { ModelCall } from '../domain/intent.js';
+import type { ObserveModelCall } from './prompt-logging.js';
 
 type PullIdentity = { number: number; repo: IntentLaunchInput['repo'] };
 type CapturedPull = Pick<IntentLaunchInput, 'number' | 'pull' | 'diff' | 'diffBaseSha' | 'commits'>;
@@ -18,7 +18,7 @@ interface GenerateIntentPorts {
 export type GenerateIntent = (
   workspaceId: string,
   prId: string,
-  onModelCall?: (call: ModelCall) => void,
+  onModelCall?: ObserveModelCall,
 ) => Promise<{ status: 'completed' } | { status: 'not_found'; entity: 'pull' | 'repo' }>;
 
 class PullNotFound extends Error {}

@@ -1,4 +1,5 @@
 import { unavailableIntent, type IntentConfidence, type IntentSnapshot, type IntentSource, type IntentTraceData, type IntentUsage, type ModelCall, type SourceFailure } from '../domain/intent.js';
+import { promptLogModel, type ObserveModelCall } from './prompt-logging.js';
 
 export const INTENT_PROMPT_VERSION = '3';
 export const SOURCE_LIMIT = 4;
@@ -15,7 +16,7 @@ export interface SourceCandidate {
 }
 
 export type SourceRead =
-  | { status: 'read'; text: string; version: string; url?: string }
+  | { status: 'read'; text: string; version: string; url?: string; truncated?: boolean }
   | { status: SourceFailure; reason: string };
 
 export interface Classification {
@@ -35,8 +36,9 @@ export interface ClassificationInput {
   candidates: SourceCandidate[];
   commits: string[];
   files: string[];
-  sources: { id: string; text: string }[];
-  onModelCall?: (call: ModelCall) => void;
+  sources: { id: string; text: string; truncated?: boolean }[];
+  filesTruncated?: boolean;
+  onModelCall?: ObserveModelCall;
 }
 
 export interface IntentCache {
@@ -60,7 +62,6 @@ export interface IntentPreparation extends Omit<ClassificationInput, 'sources'> 
   model: string;
   cached?: IntentCache;
   cacheOnly?: boolean;
-  onModelCall?: (call: ModelCall) => void;
   hash: (value: string) => string;
   getClassifier: () => Promise<Classifier>;
   discover?: () => Promise<SourceCandidate[]>;
@@ -142,10 +143,15 @@ export async function prepareIntent(input: IntentPreparation) {
     try {
       classifier ??= await input.getClassifier();
       calls++;
-      const response = await classifier({ title, body, candidates: available, commits, files, sources, onModelCall: (modelCall) => {
-        usage = { ...usage, modelCall };
-        input.onModelCall?.(modelCall);
-      } });
+      const response = await classifier({
+        title, body, candidates: available, commits, files, sources,
+        ...(input.filesTruncated ? { filesTruncated: true } : {}),
+        onModelCall: (modelCall, sections) => {
+          const safeCall = { ...modelCall, model: promptLogModel(modelCall.model) };
+          usage = { ...usage, modelCall: safeCall };
+          input.onModelCall?.(safeCall, sections);
+        },
+      });
       const price = response.costUsd;
       const costUsd = usage.costUsd === null || price === null || !Number.isFinite(price) || price < 0
         ? null : usage.costUsd + price;
@@ -171,7 +177,9 @@ export async function prepareIntent(input: IntentPreparation) {
     const reads = await Promise.all(selected.map(read));
     const documents = selected.flatMap(({ id }, index) => {
       const source = reads[index];
-      return source?.status === 'read' ? [{ id, text: source.text.slice(0, SOURCE_TEXT_LIMIT) }] : [];
+      if (source?.status !== 'read') return [];
+      const truncated = source.truncated || source.text.length > SOURCE_TEXT_LIMIT;
+      return [{ id, text: source.text.slice(0, SOURCE_TEXT_LIMIT), ...(truncated ? { truncated: true } : {}) }];
     });
     const sourceRecords = (used: Set<string>) => selected.map((candidate, index): IntentSource => {
       const source = reads[index]!;

@@ -11,7 +11,11 @@ const sizeLimited = { status: 'limit', reason: 'Source exceeded the size limit' 
 function boundedText(value: string, revision = '', url?: string): SourceRead {
   if (!value.trim() || value.includes('\0')) return { status: 'empty', reason: 'Source contained no readable text' };
   if (Buffer.byteLength(value) > MAX_BYTES) return sizeLimited;
-  return { status: 'read', text: value.slice(0, SOURCE_TEXT_LIMIT), version: digest(`${revision}\n${value}`), ...(url ? { url } : {}) };
+  return {
+    status: 'read', text: value.slice(0, SOURCE_TEXT_LIMIT), version: digest(`${revision}\n${value}`),
+    ...(value.length > SOURCE_TEXT_LIMIT ? { truncated: true } : {}),
+    ...(url ? { url } : {}),
+  };
 }
 
 function splitGitHubRef(target: NonNullable<ReturnType<typeof parseGitHub>>, pull: PullSourceContext) {

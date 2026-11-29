@@ -45,6 +45,8 @@ Record verified lessons from server work. Describe the symptom, cause, and reusa
 
 - 2026-11-29 — A passing dependency baseline can hide a new use case that reuses existing disallowed imports. Trace the new entry point to its I/O even when the checker reports no added edges. The standalone Intent route now calls `server/src/modules/reviews/application/generate-intent.ts` through ports wired in `composition.ts`. Passing the two Git operations directly to `diff-loader.ts` also removed one baseline violation.
 
+- 2026-11-29 — `RunLogger.event()` publishes to SSE before the Pino level filter applies. Send local-only diagnostics directly to interactive stderr and gate on the actual loopback listener. `server/test/prompt-logging.test.ts` checks the gate and the two payloads. A Chrome smoke test with stubbed review and Intent providers showed the same base records in the API and Studio and the numbered diagnostics only in the terminal.
+
 ## Tool & Library Notes
 
 - 2026-11-26 — The Codex local test environment can supply multiple `GIT_CONFIG_KEY_n` and `GIT_CONFIG_VALUE_n` pairs. `gitAt` allows the count and slot 0 through simple-git, so a subprocess with a larger inherited count fails before reading `origin` with `missing config key GIT_CONFIG_KEY_1`. `scrubRemote` catches the read error and leaves the fixture URL in place. A temporary Git repo confirmed that the same local read and rewrite work with an explicit subprocess environment. Evidence: `server/src/adapters/git/simple-git.ts` (`gitAt`, `scrubRemote`) and `npm test -- test/git-adapter-safety.test.ts -t 'scrubs a PAT'` from `server/`.

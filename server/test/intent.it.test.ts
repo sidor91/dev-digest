@@ -347,6 +347,14 @@ suite('PR Intent launch and local read', () => {
       const live = await waitForLiveModelCall(stream);
       streamReader = live.reader;
       expect(live.call.data).toMatchObject(classifierMetadata);
+      expect(live.call.data).toMatchObject({
+        event: 'prompt_assembly', operation: 'intent', correlation_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+        sections: expect.arrayContaining([
+          { name: 'source-excerpt', source: 'document_excerpt', characters: expect.any(Number) },
+        ]),
+      });
+      expect(live.call.msg).toContain('source-excerpt (document_excerpt,');
+      expect(live.call.msg).not.toContain(operationId);
       for (const marker of [DIFF_MARKER, SECRET_MARKER, SOURCE_MARKER]) {
         expect(live.payload).not.toContain(marker);
       }
@@ -407,6 +415,10 @@ suite('PR Intent launch and local read', () => {
         });
         expect(trace.model_calls).toEqual([reviewMetadata]);
         expect(parseRunEvents(events.payload)).toContainEqual(expect.objectContaining({ kind: 'tool', data: reviewMetadata }));
+        expect(parseRunEvents(events.payload)).toContainEqual(expect.objectContaining({ kind: 'tool', data: expect.objectContaining({
+          event: 'prompt_assembly', operation: 'review', correlation_id: run.run_id,
+          sections: expect.arrayContaining([{ name: 'diff', source: 'git_diff', characters: expect.any(Number) }]),
+        }) }));
         expect(trace.log.map(({ msg }) => msg).join('\n')).toContain('Intent ready');
       }
       const [pull] = (await api.inject(`/repos/${repoId}/pulls`)).json();

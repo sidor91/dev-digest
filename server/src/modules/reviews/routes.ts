@@ -7,6 +7,7 @@ import { IdParams } from '../_shared/schemas.js';
 import { NotFoundError } from '../../platform/errors.js';
 import type { ReviewService } from './service.js';
 import type { GenerateIntent } from './application/generate-intent.js';
+import { createPromptAssemblyReporter, type WriteVerbosePromptLog } from './application/prompt-logging.js';
 import { z } from 'zod';
 
 /**
@@ -18,10 +19,11 @@ import { z } from 'zod';
  *   POST   /findings/:id/(accept|dismiss)              → finding actions
  */
 const FINDING_ACTIONS = ['accept', 'dismiss'] as const;
-export default async function reviewsRoutes(appBase: FastifyInstance, { service, readIntent, generateIntent }: {
+export default async function reviewsRoutes(appBase: FastifyInstance, { service, readIntent, generateIntent, writeVerbosePromptLog }: {
   service: ReviewService;
   readIntent: (workspaceId: string, prId: string) => Promise<PullIntent | undefined>;
   generateIntent: GenerateIntent;
+  writeVerbosePromptLog?: WriteVerbosePromptLog;
 }) {
   const app = appBase.withTypeProvider<ZodTypeProvider>();
   const { container } = app;
@@ -60,10 +62,12 @@ export default async function reviewsRoutes(appBase: FastifyInstance, { service,
     const { operation_id } = z.object({ operation_id: z.string().uuid().optional() }).parse(req.body ?? {});
     const channel = operation_id ? `intent:${workspaceId}:${req.params.id}:${operation_id}` : null;
     if (channel) container.runBus.begin(channel);
+    const reportPrompt = createPromptAssemblyReporter('intent', crypto.randomUUID(), (entry, message) => {
+      req.log.info(entry, message);
+      if (channel) container.runBus.publish(channel, 'tool', message, entry);
+    }, writeVerbosePromptLog);
     try {
-      const result = await generateIntent(workspaceId, req.params.id, channel ? (call) => {
-        container.runBus.publish(channel, 'tool', `Intent model call: ${call.model} · estimated ${call.estimated_tokens} tokens · blocks: ${call.blocks.join(', ')} · sources: ${call.source_ids.join(', ')}`, call);
-      } : undefined);
+      const result = await generateIntent(workspaceId, req.params.id, reportPrompt);
       if (result.status === 'not_found') throw new NotFoundError(result.entity === 'repo' ? 'Repo not found' : 'Pull request not found');
     } finally {
       if (channel) {

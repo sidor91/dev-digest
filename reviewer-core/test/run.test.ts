@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { LLMProvider, PromptAssembly, StructuredResult } from '@devdigest/shared';
 import { MockLLMProvider, MockGitClient } from '../../server/src/adapters/mocks.js';
-import { reviewPullRequest } from '../src/index.js';
+import { reviewPullRequest, wrapUntrusted } from '../src/index.js';
 
 /**
  * Engine-level test for reviewPullRequest (the core lifted out of the server's
@@ -171,6 +171,44 @@ describe('reviewPullRequest (engine)', () => {
 
     expect(result.review.findings).toHaveLength(2);
     expect(result.review.findings.map(({ rationale }) => rationale)).toEqual([critical.rationale, distinct.rationale]);
+  });
+
+  it('reports rendered section lengths for each submitted map prompt', async () => {
+    const { raw } = await new MockGitClient().diff();
+    const second = raw.replaceAll('src/config.ts', 'src/another.ts');
+    const diff = await new MockGitClient({ diff: `${raw}\n${second}` }).diff();
+    const description = '🙂'.repeat(1_000) + 'x'.repeat(2_100);
+    const task = 'Review a change 🙂';
+    const descriptions: unknown[] = [];
+    const submitted: string[] = [];
+    const provider = new MockLLMProvider('openai', { structured: fixture });
+    const llm: LLMProvider = {
+      id: 'openai',
+      completeStructured(request) {
+        expect(descriptions).toHaveLength(submitted.length + 1);
+        submitted.push(request.messages[1]!.content);
+        return provider.completeStructured(request);
+      },
+    };
+
+    await reviewPullRequest({
+      systemPrompt: 'reviewer', model: 'gpt-4.1', task, diff, llm, strategy: 'map-reduce',
+      skills: ['   '], prDescription: description, specs: ['PRIVATE_SPECIFICATION'],
+      onModelCall: (_call, sections) => descriptions.push(sections),
+    });
+
+    expect(descriptions).toHaveLength(2);
+    for (const [index, prompt] of submitted.entries()) {
+      const diffSection = prompt.slice(prompt.indexOf('## Diff to review'));
+      expect(descriptions[index]).toEqual(expect.arrayContaining([
+        { name: 'task', source: 'review_task', characters: [...task].length, status: 'included' },
+        { name: 'skills', source: 'agent_skills', characters: 0, status: 'omitted' },
+        { name: 'pr-description', source: 'pull_request', characters: [...`## PR description\n${wrapUntrusted('pr-description', description.slice(0, 4_000))}`].length, status: 'truncated' },
+        { name: 'diff', source: 'git_diff', characters: [...diffSection].length, status: 'included' },
+      ]));
+    }
+    expect(JSON.stringify(descriptions)).not.toContain('PRIVATE_SPECIFICATION');
+    expect(JSON.stringify(descriptions)).not.toContain('stripeKey');
   });
 
   it('exposes the submitted Skills block to the trace even when the provider fails', async () => {

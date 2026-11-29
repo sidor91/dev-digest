@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { LLMProvider } from '@devdigest/shared/adapters';
+import { describePromptSection } from '@devdigest/reviewer-core/domain/prompt-metadata.js';
 import { wrapUntrusted } from '../../../platform/prompt.js';
 import { SOURCE_CANDIDATE_LIMIT, type Classification, type ClassificationInput } from '../application/prepare-intent.js';
 
@@ -35,17 +36,23 @@ const SYSTEM_PROMPT = [
 export async function classifyIntent(llm: LLMProvider, model: string, input: ClassificationInput) {
   const candidates = input.candidates.slice(0, SOURCE_CANDIDATE_LIMIT).map(({ id, label, kind, required }) => ({ id, label, kind, required }));
   const pull = { title: input.title.slice(0, 500), description: input.body.slice(0, 12_000) };
-  const user = [
-    wrapUntrusted('pull-request', JSON.stringify(pull)),
-    wrapUntrusted('candidate-references', JSON.stringify(candidates)),
-    wrapUntrusted('indirect-evidence', JSON.stringify({ commits: input.commits, changed_files: input.files })),
-    ...input.sources.map(({ id, text }) => wrapUntrusted(id, text)),
-  ].join('\n\n');
+  const pullSection = wrapUntrusted('pull-request', JSON.stringify(pull));
+  const references = wrapUntrusted('candidate-references', JSON.stringify(candidates));
+  const gitEvidence = wrapUntrusted('indirect-evidence', JSON.stringify({ commits: input.commits, changed_files: input.files }));
+  const renderedExcerpts = input.sources.map(({ id, text, truncated }) => ({ rendered: wrapUntrusted(id, text), truncated }));
+  const user = [pullSection, references, gitEvidence, ...renderedExcerpts.map(({ rendered }) => rendered)].join('\n\n');
   input.onModelCall?.({
     model, estimated_tokens: Math.ceil((SYSTEM_PROMPT.length + user.length) / 4),
     blocks: ['system', 'pull-request', 'candidate-references', 'indirect-evidence', ...(input.sources.length ? ['sources'] : [])],
     source_ids: ['pr', ...input.sources.map(({ id }) => id).filter((id) => /^(?:ref|linked)-\d+$/.test(id)), ...(input.commits.length ? ['commits'] : []), ...(input.files.length ? ['diff'] : [])],
-  });
+  }, [
+    describePromptSection('intent-system', SYSTEM_PROMPT),
+    describePromptSection('pull-request', pullSection, input.title.length > pull.title.length || input.body.length > pull.description.length),
+    describePromptSection('candidate-references', references, input.candidates.length > candidates.length),
+    describePromptSection('indirect-evidence', gitEvidence, input.filesTruncated),
+    ...(renderedExcerpts.length ? renderedExcerpts.map(({ rendered, truncated }) => describePromptSection('source-excerpt', rendered, truncated))
+      : [describePromptSection('source-excerpt', undefined)]),
+  ]);
   const response = await llm.completeStructured({
     model, schema: ClassificationResult, schemaName: 'PullIntentClassification',
     messages: [{ role: 'system', content: SYSTEM_PROMPT }, { role: 'user', content: user }],

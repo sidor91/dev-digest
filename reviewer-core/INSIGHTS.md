@@ -20,6 +20,8 @@ Record verified lessons from review engine work. Describe the symptom, cause, an
 
 - 2026-11-29 — Follow-up to the map-reduce path matching finding above. Split actual Git diffs at `diff --git` file boundaries so a path prefix cannot pull a sibling file into a request. `reviewer-core/test/run.test.ts` checks that `src/config.ts` and `src/config.ts.bak` each reach their own request and that grounded serious duplicates across the requests count once.
 
+- 2026-11-29 — Truthy prompt inputs can overstate submitted sections, including whitespace-only skills. Measure each rendered block after filtering, truncation, and wrapping. In map-reduce, observe the submitted chunks at the provider boundary. `reviewer-core/test/run.test.ts` verifies the omitted skill, Unicode character count, and one metadata report per chunk.
+
 ## Tool & Library Notes
 
 ## Recurring Errors & Fixes

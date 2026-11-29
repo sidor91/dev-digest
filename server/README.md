@@ -98,7 +98,19 @@ flowchart TB
 | `REPO_INTEL_ENABLED` | `true` | repo skeleton + callers in the prompt; `false` → ripgrep-only |
 | `DEVDIGEST_CLONE_DIR` | `./clones` | imported-repo checkouts (git-ignored) |
 | `LOG_LEVEL` | `info` (`silent` in test) | pino level |
+| `PROMPT_ASSEMBLY_VERBOSE` | off | Set to `1` for local terminal diagnostics during interactive development |
 | `NODE_ENV` | `development` | `test` → silent logs + global rate-limit disabled |
+
+Review and Intent generation report `prompt_assembly` events in the API log and
+Studio Live Log. Each event includes the model label, correlation ID, and the
+name, source category, and Unicode character count of each submitted section.
+An unconfirmed model ID appears as `custom`.
+
+Run `PROMPT_ASSEMBLY_VERBOSE=1 ./scripts/dev.sh` from the repository root to see
+`prompt_assembly_verbose` events in the same terminal. They add the call number
+and section statuses, including `omitted` and `truncated`. This mode requires
+`NODE_ENV=development`, an API bound to loopback, interactive stderr, and an unset
+or empty `CI` variable. Both modes record metadata only.
 
 Secrets (API keys, `GITHUB_TOKEN`) are **not** part of `AppConfig` — they go
 through `SecretsProvider` (`~/.devdigest/secrets.json`, mode `0600`, with

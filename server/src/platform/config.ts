@@ -37,6 +37,8 @@ const EnvSchema = z.object({
   WEB_PORT: z.coerce.number().int().default(3000),
   DEVDIGEST_CLONE_DIR: z.string().optional(),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PROMPT_ASSEMBLY_VERBOSE: z.string().optional(),
+  CI: z.string().optional(),
   // `.env` (and .env.example) ship `LOG_LEVEL=` empty; an empty string is not a
   // valid enum member, so coerce '' → undefined to fall through to the default.
   LOG_LEVEL: z.preprocess(
@@ -63,6 +65,7 @@ export type AppConfig = {
   /** Absolute path to the writable secrets store (BYO keys from the UI). */
   secretsPath: string;
   nodeEnv: 'development' | 'test' | 'production';
+  promptAssemblyVerbose: boolean;
   logLevel: string;
   /** Allowed CORS origin for the Next.js dev server. */
   webOrigin: string;
@@ -100,9 +103,19 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     cloneDir,
     secretsPath: join(homedir(), '.devdigest', 'secrets.json'),
     nodeEnv: parsed.NODE_ENV,
+    promptAssemblyVerbose: parsed.PROMPT_ASSEMBLY_VERBOSE === '1' && parsed.NODE_ENV === 'development' && !parsed.CI,
     logLevel: parsed.LOG_LEVEL ?? (parsed.NODE_ENV === 'test' ? 'silent' : 'info'),
     webOrigin: `http://localhost:${parsed.WEB_PORT}`,
     embeddingsEnabled: parsed.EMBEDDINGS_ENABLED === 'true',
     repoIntelEnabled: parsed.REPO_INTEL_ENABLED !== 'false',
   };
+}
+
+function isLoopbackAddress(value: string | undefined): boolean {
+  return value === '127.0.0.1' || value === '::1';
+}
+
+export function shouldWriteVerbosePromptLog(config: AppConfig, boundAddress: string | undefined, stderrIsTTY: boolean): boolean {
+  return config.promptAssemblyVerbose && config.nodeEnv === 'development' && stderrIsTTY
+    && (config.apiHost === 'localhost' || isLoopbackAddress(config.apiHost)) && isLoopbackAddress(boundAddress);
 }
