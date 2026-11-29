@@ -4,21 +4,25 @@ Reusable AI skills that provide specialized knowledge and workflows. Canonical l
 
 ## Catalog
 
-| Skill | Scope | Description |
-|-------|-------|-------------|
-| [pr-self-review](pr-self-review/SKILL.md) | Repository | Local review by module before opening or merging a GitHub PR, or on demand |
-| [Onion Architecture](onion-architecture/SKILL.md) | Backend | Dependency direction, use-case ports, adapters, and architecture checks |
-| [fastify-best-practices](fastify-best-practices/SKILL.md) | Backend | Fastify routes, plugins, JSON-schema validation, error handling |
-| [drizzle-orm-patterns](drizzle-orm-patterns/SKILL.md) | Backend | Drizzle schema, queries, relations, transactions, migrations |
-| [postgresql-table-design](postgresql-table-design/SKILL.md) | Backend | Postgres schema design, data types, indexing, constraints |
-| [next-best-practices](next-best-practices/SKILL.md) | Frontend | Next.js App Router, RSC boundaries, data fetching, optimization |
-| [react-best-practices](react-best-practices/SKILL.md) | Frontend | React anti-patterns, state management, hooks rules |
-| [frontend-ui-architecture](frontend-ui-architecture/SKILL.md) | Frontend | DevDigest UI code placement, component decomposition, state ownership, and module boundaries |
-| [react-testing-library](react-testing-library/SKILL.md) | Frontend | General-purpose React Testing Library guide with Vitest |
-| [zod](zod/SKILL.md) | Full-stack | Zod schema validation, parsing, error handling, type inference |
-| [typescript-expert](typescript-expert/SKILL.md) | Full-stack | Type-level programming, performance, tooling, migrations |
-| [security](security/SKILL.md) | Full-stack | OWASP Top 10:2025, auth, injection, uploads, secrets |
-| [mermaid-diagram](mermaid-diagram/SKILL.md) | Shared | Mermaid diagrams in markdown (flowcharts, sequence, ERD, …) |
+`planner` and `implementer` follow [Engineering Insights](engineering-insights/SKILL.md) at the start of every task.
+
+For each planning or implementation step, open only the implementation skills whose rows match the affected behavior or files. Multiple rows can apply. `planner` reads the matching skills to capture implementation constraints and lists their paths in the plan. `implementer` checks the selection against the current code and reads the relevant skills before the corresponding changes.
+
+| Change or task | Skill |
+|----------------|-------|
+| Backend behavior or dependencies in `server/` or `reviewer-core/`, including domain rules, use cases, ports, adapters, and dependency wiring | [onion-architecture](onion-architecture/SKILL.md) |
+| Fastify routes, plugins, request validation, serialization, or lifecycle hooks | [fastify-best-practices](fastify-best-practices/SKILL.md) |
+| Drizzle queries, ORM schemas, relations, transactions, or migrations | [drizzle-orm-patterns](drizzle-orm-patterns/SKILL.md) |
+| PostgreSQL tables, column types, constraints, or indexes | [postgresql-table-design](postgresql-table-design/SKILL.md) |
+| Changes specific to Next.js only, such as App Router routes or layouts, server/client component boundaries, framework-level data loading or caching, or metadata | [next-best-practices](next-best-practices/SKILL.md) |
+| DevDigest UI code placement, component composition, state ownership, or frontend module boundaries | [frontend-ui-architecture](frontend-ui-architecture/SKILL.md) |
+| React components, hooks, effects, or state management | [react-best-practices](react-best-practices/SKILL.md) |
+| React component or hook behavior that needs coverage, or changes to its tests | [react-testing-library](react-testing-library/SKILL.md) |
+| Zod schemas, parsing, validation, or inferred contract types | [zod](zod/SKILL.md) |
+| Complex TypeScript types, TypeScript tooling, or TypeScript migrations | [typescript-expert](typescript-expert/SKILL.md) |
+| API endpoints, authentication, authorization, untrusted input, uploads, or secrets | [security](security/SKILL.md) for implementation guidance. Independent security review follows the implementation handoff. |
+| Mermaid diagrams requested for the deliverable | [mermaid-diagram](mermaid-diagram/SKILL.md) |
+| Completion review after implementation and verification, requested review, or review before opening or merging a PR | [pr-self-review](pr-self-review/SKILL.md). The caller owns the completion review after the `implementer` handoff. |
 
 ## What Are Skills?
 
