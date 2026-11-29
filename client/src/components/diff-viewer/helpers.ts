@@ -2,7 +2,7 @@
 import { HUNK_HEADER_RE } from "./constants";
 
 export interface Line {
-  kind: "add" | "del" | "ctx" | "hunk";
+  kind: "add" | "del" | "ctx" | "hunk" | "meta";
   text: string;
   oldNo?: number;
   newNo?: number;
@@ -28,10 +28,13 @@ export function parsePatch(patch: string | null | undefined): Line[] {
     } else if (raw.startsWith("-")) {
       out.push({ kind: "del", text: raw.slice(1), oldNo });
       oldNo++;
-    } else {
-      out.push({ kind: "ctx", text: raw.slice(raw.startsWith(" ") ? 1 : 0), oldNo, newNo });
+    } else if (raw.startsWith(" ")) {
+      out.push({ kind: "ctx", text: raw.slice(1), oldNo, newNo });
       oldNo++;
       newNo++;
+    } else if (raw.startsWith("\\ ")) {
+      // Git's missing-newline marker carries no old or new line number.
+      out.push({ kind: "meta", text: raw });
     }
   }
   return out;

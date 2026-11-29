@@ -1,18 +1,20 @@
 "use client";
 
 import React from "react";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { SectionLabel, Button } from "@devdigest/ui";
 import { DiffViewer, type DiffCommentApi } from "@/components/diff-viewer";
 import { usePrComments, useCreatePrComment, usePullSmartDiff, usePrReviews, useFindingAction } from "@/lib/hooks/reviews";
 import { notify } from "@/lib/toast";
 import type { PrFile, SmartDiffRole } from "@devdigest/shared";
 import { FindingCard } from "../FindingCard";
+import styles from "./DiffTab.module.css";
 
 interface DiffTabProps { prId: string | null; filesCount: number; files: PrFile[]; canComment?: boolean; visibility?: boolean | null; onVisibilityChange?: (value: boolean | null) => void }
 const roles: SmartDiffRole[] = ["core", "tests", "wiring", "docs", "boilerplate"];
 export function DiffTab({ prId, filesCount, files, canComment, visibility, onVisibilityChange }: DiffTabProps) {
   const t = useTranslations("prReview.smartDiff");
+  const format = useFormatter();
   const { data: comments } = usePrComments(prId);
   const create = useCreatePrComment(prId);
   const smart = usePullSmartDiff(prId);
@@ -24,6 +26,7 @@ export function DiffTab({ prId, filesCount, files, canComment, visibility, onVis
   const setVisible = onVisibilityChange ?? setLocalVisible;
   const [expanded, setExpanded] = React.useState<Record<SmartDiffRole, boolean>>({ core: true, tests: true, wiring: true, docs: false, boilerplate: false });
   const findings = reviews.data?.find(r => r.kind === "review")?.findings ?? [];
+  const findingPaths = new Set(findings.map(finding => finding.file));
   const showComments = visible ?? findings.length > 0;
   const paths = smart.data?.groups.flatMap(g => g.files.map(f => f.path)) ?? [];
   const valid = paths.length === files.length && new Set(paths).size === paths.length && new Set(files.map(f => f.path)).size === files.length && files.every(f => paths.includes(f.path)) && roles.every(role => smart.data?.groups.filter(g => g.role === role).length === 1);
@@ -38,10 +41,37 @@ export function DiffTab({ prId, filesCount, files, canComment, visibility, onVis
     {!reviews.isError && reviews.data && !reviews.data.some(r => r.kind === "review") && <p>{t("hint")}</p>}
     {mode === "smart" && smart.isLoading && <p role="status">{t("loading")}</p>}
     {mode === "smart" && (smart.isError || (smart.data && !valid)) && <div role="alert">{t("error")} <button onClick={() => smart.refetch()}>{t("retry")}</button></div>}
-    {mode === "original" || smart.isError || (smart.data && !valid) ? viewer(files) : smart.data && valid ? files.length === 0 ? viewer(files) : grouped.map(g => <div key={g.role}>
-      <button type="button" disabled={!g.files.length} aria-expanded={g.files.length ? expanded[g.role] : undefined} onClick={() => setExpanded(v => ({ ...v, [g.role]: !v[g.role] }))} style={{ position: "sticky", top: 0, zIndex: 1, width: "100%", padding: "10px 12px", textAlign: "left", background: "var(--bg-surface)", color: "var(--text-primary)", border: "1px solid var(--border)", cursor: g.files.length ? "pointer" : "default" }}>
-        {g.files.length ? expanded[g.role] ? "▾ " : "▸ " : "　"}{t(g.role)} <span style={{ float: "right" }}>{g.files.filter(f => findings.some(x => x.file === f.path)).length > 0 && `${g.files.filter(f => findings.some(x => x.file === f.path)).length} · `}{g.files.length}</span>
-      </button>{expanded[g.role] && g.files.length > 0 && viewer(g.files)}
-    </div>) : null}
+    {mode === "original" || smart.isError || (smart.data && !valid) ? viewer(files) : smart.data && valid ? files.length === 0 ? viewer(files) : grouped.map(group => {
+      const fileCount = group.files.length;
+      const filesWithFindings = group.files.filter(file => findingPaths.has(file.path)).length;
+      const open = expanded[group.role];
+
+      return (
+        <div key={group.role}>
+          <button
+            type="button"
+            className={styles.groupHeader}
+            disabled={fileCount === 0}
+            aria-expanded={fileCount > 0 ? open : undefined}
+            onClick={() => setExpanded(current => ({ ...current, [group.role]: !current[group.role] }))}
+          >
+            <span><span aria-hidden="true">{fileCount === 0 ? "　" : open ? "▾ " : "▸ "}</span>{t(group.role)}</span>
+            <span className={styles.groupCounts}>
+              {filesWithFindings > 0 && (
+                <>
+                  <span aria-hidden="true" className={styles.findingCount}>
+                    <span className={styles.findingDot}>●</span>
+                    {format.number(filesWithFindings)}
+                  </span>
+                  <span className="sr-only">{t("filesWithFindings", { count: filesWithFindings })}</span>
+                </>
+              )}
+              <span>{t("filesCount", { count: fileCount })}</span>
+            </span>
+          </button>
+          {open && fileCount > 0 && viewer(group.files)}
+        </div>
+      );
+    }) : null}
   </section>;
 }

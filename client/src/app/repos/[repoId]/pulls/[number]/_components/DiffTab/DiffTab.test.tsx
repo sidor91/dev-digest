@@ -34,8 +34,14 @@ afterEach(() => { cleanup(); state.findings = []; state.smartError = false; stat
 describe('Smart Diff', () => {
   it('groups files in role order, starts Docs and Boilerplate closed, and restores original array order', () => {
     show();
-    const groupButtons = screen.getAllByRole('button').filter(b => /^(Core|Tests|Wiring|Docs|Boilerplate)\s/.test((b.textContent ?? '').trim().replace(/^[▾▸]\s*/, '')));
-    expect(groupButtons.map(b => b.textContent?.trim().replace(/^[▾▸]\s*/, '').split(/\s/)[0])).toEqual(['Core', 'Tests', 'Wiring', 'Docs', 'Boilerplate']);
+    const groupButtons = screen.getAllByRole('button', { name: /^(Core|Tests|Wiring|Docs|Boilerplate)\b/ });
+    expect(groupButtons).toEqual([
+      screen.getByRole('button', { name: 'Core 2 files' }),
+      screen.getByRole('button', { name: 'Tests 1 file' }),
+      screen.getByRole('button', { name: 'Wiring 1 file' }),
+      screen.getByRole('button', { name: 'Docs 1 file' }),
+      screen.getByRole('button', { name: 'Boilerplate 1 file' }),
+    ]);
     expect(screen.getByRole('button', { name: /Docs/ })).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByRole('button', { name: /Boilerplate/ })).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByText('pnpm-lock.yaml')).not.toBeInTheDocument();
@@ -51,7 +57,11 @@ describe('Smart Diff', () => {
   it('counts files with findings once and anchors each card under its RIGHT line', () => {
     state.findings = [finding, { ...finding, id: 'f2', title: 'Another issue' }, { ...finding, id: 'f3', file: 'src/a.ts', title: 'Other file' }];
     show();
-    expect(screen.getByRole('button', { name: /Core/ })).toHaveTextContent(/2\s*·\s*2/);
+    const core = screen.getByRole('button', { name: 'Core 2 files with findings 2 files' });
+    expect(within(core).getByText('●')).toBeVisible();
+    expect(within(core).getByText('2', { exact: true })).toBeVisible();
+    expect(within(core).getByText('2 files')).toBeVisible();
+    expect(within(screen.getByRole('button', { name: 'Tests 1 file' })).queryByText('●')).not.toBeInTheDocument();
     expect(screen.getAllByLabelText('File has findings')).toHaveLength(2);
     const line = screen.getAllByText('new code')[0]!;
     const row = line.parentElement!.parentElement!;
@@ -61,6 +71,19 @@ describe('Smart Diff', () => {
     fireEvent.click(screen.getByRole('button', { name: /Hide comments and findings/ }));
     expect(screen.queryByText('Missing boundary')).not.toBeInTheDocument();
     expect(screen.getAllByLabelText('File has findings')).toHaveLength(2);
+  });
+
+  it('anchors a finding to the replacement line when both file versions lack a final newline', () => {
+    state.findings = [{ ...finding, start_line: 10, end_line: 10 }];
+    const marker = String.raw`\ No newline at end of file`;
+    const patch = ['@@ -10 +10 @@', '-old code', marker, '+replacement code', marker, ''].join('\n');
+    show(files.map(file => file.path === finding.file ? { ...file, patch } : file));
+
+    expect(screen.getAllByText(marker)).toHaveLength(2);
+    const row = screen.getByText('replacement code').parentElement!.parentElement!;
+    expect(within(row).getByText('10')).toBeInTheDocument();
+    expect(within(row).getByText('Missing boundary')).toBeInTheDocument();
+    expect(within(row).getByText('Boundary is skipped.')).toBeInTheDocument();
   });
 
   it('keeps findings outside a patch and LEFT-only lines at the end of their files', () => {
@@ -106,7 +129,7 @@ describe('Smart Diff', () => {
     view.rerender(view.ui());
     expect(screen.getByText('README.md')).toBeInTheDocument();
     expect(screen.getByText('Missing boundary')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Core/ })).toHaveTextContent(/1\s*·\s*2/);
+    expect(screen.getByRole('button', { name: 'Core 1 file with findings 2 files' })).toBeInTheDocument();
   });
 
 });

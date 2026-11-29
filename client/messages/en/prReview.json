@@ -67,6 +67,8 @@
     "wiring": "Wiring",
     "docs": "Docs",
     "boilerplate": "Boilerplate",
+    "filesCount": "{count, plural, one {# file} other {# files}}",
+    "filesWithFindings": "{count, plural, one {# file with findings} other {# files with findings}}",
     "show": "Show comments and findings",
     "hide": "Hide comments and findings",
     "hint": "Run a review to see findings alongside your changes.",
