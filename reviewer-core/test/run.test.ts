@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { LLMProvider, StructuredResult } from '@devdigest/shared';
+import type { LLMProvider, PromptAssembly, StructuredResult } from '@devdigest/shared';
 import { MockLLMProvider, MockGitClient } from '../../server/src/adapters/mocks.js';
 import { reviewPullRequest } from '../src/index.js';
 
@@ -67,6 +67,31 @@ describe('reviewPullRequest (engine)', () => {
     expect(outcome.review.score).toBe(65);
     // progress is surfaced (server bridges this onto SSE; runner logs it)
     expect(events.some((m) => m.includes('Citation grounding'))).toBe(true);
+  });
+
+  it('exposes the submitted Skills block to the trace even when the provider fails', async () => {
+    const llm = new MockLLMProvider();
+    const diff = await new MockGitClient().diff();
+    const observed: PromptAssembly[] = [];
+    let sentUser: string | undefined;
+    llm.completeStructured = async ({ messages }) => {
+      sentUser = messages.find(({ role }) => role === 'user')?.content;
+      throw new Error('Provider failed');
+    };
+
+    await expect(reviewPullRequest({
+      systemPrompt: 'reviewer',
+      model: 'mock',
+      diff,
+      llm,
+      skills: ['Check boundaries.', 'Check missing branches.'],
+      onPrompt: (assembly) => observed.push(assembly),
+    })).rejects.toThrow('Provider failed');
+
+    const skills = '## Skills / rules\nCheck boundaries.\n\nCheck missing branches.';
+    expect(observed).toHaveLength(1);
+    expect(observed[0]).toMatchObject({ skills, user: sentUser });
+    expect(sentUser).toContain(skills);
   });
 
   it('score is deterministic from findings: a clean approve scores 100', async () => {

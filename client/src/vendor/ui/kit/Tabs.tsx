@@ -24,6 +24,8 @@ export function Tabs({
         return (
           <button
             key={k}
+            type="button"
+            aria-pressed={on}
             onClick={() => onChange(k)}
             style={{
               display: "flex",

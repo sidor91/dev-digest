@@ -1,0 +1,24 @@
+@media (max-width: 640px) {
+  .compact > aside {
+    display: none !important;
+  }
+
+  .compact > div > header {
+    padding-inline: 12px !important;
+    gap: 8px !important;
+  }
+
+  .compact > div > header > div:first-child {
+    flex-shrink: 0;
+  }
+
+  .compact > div > header > button:first-of-type {
+    min-width: 0;
+  }
+
+  .compact > div > header > button:first-of-type > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}

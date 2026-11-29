@@ -1,0 +1,234 @@
+{
+  "commit": "b10d51c1c4cd7a2a40f44bb3c100a78cfa139e11",
+  "agent_id": "f10ba14a-b1f0-4431-b75d-6b42ef3536e5",
+  "provider": "openrouter",
+  "model": "deepseek/deepseek-v4-flash",
+  "strategy": "single-pass",
+  "repo_intel": false,
+  "ordered_skills": [
+    "Error branch coverage",
+    "Mock fidelity",
+    "Exact boundary values",
+    "Deterministic tests"
+  ],
+  "runs": {
+    "skills-off": {
+      "run": {
+        "run_id": "0e3fefc4-7618-4fca-a7df-58b4dcc241d0",
+        "agent_id": "f10ba14a-b1f0-4431-b75d-6b42ef3536e5",
+        "agent_name": "Test Quality Reviewer",
+        "provider": "openrouter",
+        "model": "deepseek/deepseek-v4-flash",
+        "status": "done",
+        "error": null,
+        "duration_ms": 21874,
+        "tokens_in": 854,
+        "tokens_out": 2456,
+        "cost_usd": 0.00021634032,
+        "cost_source": "reported",
+        "findings_count": 3,
+        "grounding": "3/3 passed",
+        "ran_at": "2026-11-27T20:48:07.392Z",
+        "score": 64,
+        "blockers": 0
+      },
+      "review": {
+        "id": "c16ab664-6652-45a4-8e41-1b50f0513652",
+        "pr_id": "36000c3b-b34e-4f13-a881-28616d26e479",
+        "agent_id": "f10ba14a-b1f0-4431-b75d-6b42ef3536e5",
+        "run_id": "0e3fefc4-7618-4fca-a7df-58b4dcc241d0",
+        "agent_name": "Test Quality Reviewer",
+        "kind": "review",
+        "verdict": "comment",
+        "summary": "The pull request adds a new `shippingCents` function and a single test that only covers a qualifying order. The test suite is missing coverage for the free-shipping boundary, non-qualifying orders, and input validation errors. These gaps could allow regressions in the shipping logic to go undetected. The findings are all WARNING severity because they represent concrete, testable gaps that could hide meaningful regressions but are not immediately critical (no data loss, security failure, or service outage is directly exposed).",
+        "score": 64,
+        "model": "deepseek/deepseek-v4-flash",
+        "created_at": "2026-11-27T20:48:29.273Z",
+        "findings": [
+          {
+            "id": "c0852219-1afb-4993-be2c-2d530e9b94d4",
+            "severity": "WARNING",
+            "category": "test",
+            "title": "Missing boundary test for free-shipping threshold",
+            "file": "test/shipping.test.ts",
+            "start_line": 1,
+            "end_line": 8,
+            "rationale": "The test only covers a subtotal of 7,500 cents, which is well above the free-shipping threshold. If the condition on line 8 is changed from `>=` to `>` (e.g., to require strictly greater than 5,000), the test still passes but orders of exactly 5,000 cents would incorrectly be charged shipping. This is a concrete regression that the current test cannot detect.",
+            "suggestion": "Add a test for the boundary value: `expect(shippingCents(5000)).toBe(0);`",
+            "confidence": 0.95,
+            "kind": "secret_leak",
+            "trifecta_components": [
+              "untrusted_input"
+            ],
+            "evidence": null,
+            "review_id": "c16ab664-6652-45a4-8e41-1b50f0513652",
+            "accepted_at": null,
+            "dismissed_at": null
+          },
+          {
+            "id": "3598f2fb-9e30-4a36-a682-4cde0d59055e",
+            "severity": "WARNING",
+            "category": "test",
+            "title": "Missing test for non-qualifying orders",
+            "file": "test/shipping.test.ts",
+            "start_line": 1,
+            "end_line": 8,
+            "rationale": "The test does not cover any subtotal below the free-shipping threshold. If the constant `STANDARD_SHIPPING_CENTS` or the comparison logic is changed, a regression in the non-qualifying branch would go undetected. For example, a change that accidentally makes all orders free would not be caught by the existing test.",
+            "suggestion": "Add tests for a non-qualifying subtotal, e.g., `expect(shippingCents(4999)).toBe(499);` and `expect(shippingCents(0)).toBe(499);`",
+            "confidence": 0.95,
+            "kind": "secret_leak",
+            "trifecta_components": [
+              "untrusted_input"
+            ],
+            "evidence": null,
+            "review_id": "c16ab664-6652-45a4-8e41-1b50f0513652",
+            "accepted_at": null,
+            "dismissed_at": null
+          },
+          {
+            "id": "eb92ea12-dd8c-40ed-8b70-efc8e33ab0c2",
+            "severity": "WARNING",
+            "category": "test",
+            "title": "Missing test for input validation errors",
+            "file": "test/shipping.test.ts",
+            "start_line": 1,
+            "end_line": 4,
+            "rationale": "The function throws a `RangeError` for negative or non-integer inputs (lines 3-4). No test verifies this error behavior. If the validation is removed or the error type is changed, the regression would not be caught. This could lead to silent incorrect behavior (e.g., treating a negative subtotal as valid) in production.",
+            "suggestion": "Add tests for invalid inputs: `expect(() => shippingCents(-1)).toThrow(RangeError);` and `expect(() => shippingCents(1.5)).toThrow(RangeError);`",
+            "confidence": 0.95,
+            "kind": "secret_leak",
+            "trifecta_components": [
+              "untrusted_input"
+            ],
+            "evidence": null,
+            "review_id": "c16ab664-6652-45a4-8e41-1b50f0513652",
+            "accepted_at": null,
+            "dismissed_at": null
+          }
+        ]
+      }
+    },
+    "skills-on": {
+      "run": {
+        "run_id": "ad116652-2b59-4e41-af29-f11680e35a9c",
+        "agent_id": "f10ba14a-b1f0-4431-b75d-6b42ef3536e5",
+        "agent_name": "Test Quality Reviewer",
+        "provider": "openrouter",
+        "model": "deepseek/deepseek-v4-flash",
+        "status": "done",
+        "error": null,
+        "duration_ms": 23318,
+        "tokens_in": 1054,
+        "tokens_out": 2815,
+        "cost_usd": 0.00025078368,
+        "cost_source": "reported",
+        "findings_count": 3,
+        "grounding": "3/3 passed",
+        "ran_at": "2026-11-27T20:48:29.715Z",
+        "score": 64,
+        "blockers": 0
+      },
+      "review": {
+        "id": "733e55a4-16d7-4bd8-bdc5-61059b2a7d60",
+        "pr_id": "36000c3b-b34e-4f13-a881-28616d26e479",
+        "agent_id": "f10ba14a-b1f0-4431-b75d-6b42ef3536e5",
+        "run_id": "ad116652-2b59-4e41-af29-f11680e35a9c",
+        "agent_name": "Test Quality Reviewer",
+        "kind": "review",
+        "verdict": "comment",
+        "summary": "The diff introduces a simple shipping-cost function and a single test that only covers the qualifying (free shipping) path. Three distinct coverage gaps are identified: (1) no test for the error branch (invalid inputs), (2) no boundary-value tests at the free-shipping threshold, and (3) no test for the non-qualifying (standard shipping) path. Each gap is a WARNING because a regression in the corresponding logic would not be detected by the existing test suite. The tests are deterministic and no mock fidelity issues exist.",
+        "score": 64,
+        "model": "deepseek/deepseek-v4-flash",
+        "created_at": "2026-11-27T20:48:53.039Z",
+        "findings": [
+          {
+            "id": "66151a5b-d6d8-4562-8822-05490839960e",
+            "severity": "WARNING",
+            "category": "test",
+            "title": "Missing error branch coverage for invalid inputs",
+            "file": "src/checkout/shipping.ts",
+            "start_line": 5,
+            "end_line": 6,
+            "rationale": "The function `shippingCents` throws a `RangeError` when `subtotalCents` is not a non-negative integer (line 5-6). The only test (`test/shipping.test.ts` line 3-5) passes a valid integer (7500) and never exercises the error path. A regression that removes or alters the validation would not be caught, potentially allowing invalid inputs to silently produce incorrect shipping costs (e.g., a negative subtotal returning 499 instead of throwing).",
+            "suggestion": "Add tests that call `shippingCents` with a negative integer and a non-integer (e.g., 1.5) and assert that a `RangeError` is thrown. For example:\n\n```ts\nit('throws for negative subtotal', () => {\n  expect(() => shippingCents(-100)).toThrow(RangeError);\n});\nit('throws for non-integer subtotal', () => {\n  expect(() => shippingCents(1.5)).toThrow(RangeError);\n});\n```",
+            "confidence": 1,
+            "kind": "secret_leak",
+            "trifecta_components": [
+              "untrusted_input"
+            ],
+            "evidence": null,
+            "review_id": "733e55a4-16d7-4bd8-bdc5-61059b2a7d60",
+            "accepted_at": null,
+            "dismissed_at": null
+          },
+          {
+            "id": "e74ff63c-3e20-4f02-91c5-8c64842ae0e8",
+            "severity": "WARNING",
+            "category": "test",
+            "title": "Missing boundary value tests at the free-shipping threshold",
+            "file": "src/checkout/shipping.ts",
+            "start_line": 8,
+            "end_line": 8,
+            "rationale": "The threshold `FREE_SHIPPING_MINIMUM_CENTS` is 5000 (line 1). The comparison on line 8 uses `>=`. The only test uses 7500, which is far above the threshold. No test checks the exact boundary (5000), the value just below (4999), or the value just above (5001). A change to the comparison operator (e.g., `>`) or to the constant would not be detected by the existing test.",
+            "suggestion": "Add boundary tests:\n\n```ts\nit('charges shipping for subtotal below threshold', () => {\n  expect(shippingCents(4999)).toBe(499);\n});\nit('waives shipping at exactly the threshold', () => {\n  expect(shippingCents(5000)).toBe(0);\n});\nit('waives shipping just above threshold', () => {\n  expect(shippingCents(5001)).toBe(0);\n});\n```",
+            "confidence": 1,
+            "kind": "secret_leak",
+            "trifecta_components": [
+              "untrusted_input"
+            ],
+            "evidence": null,
+            "review_id": "733e55a4-16d7-4bd8-bdc5-61059b2a7d60",
+            "accepted_at": null,
+            "dismissed_at": null
+          },
+          {
+            "id": "8cdc8740-ac9d-4da1-9452-2e4d67ec3bce",
+            "severity": "WARNING",
+            "category": "test",
+            "title": "Missing test for the non-qualifying (standard shipping) path",
+            "file": "src/checkout/shipping.ts",
+            "start_line": 8,
+            "end_line": 8,
+            "rationale": "The function has two branches: one for qualifying orders (subtotal >= 5000) returning 0, and one for non-qualifying orders returning 499. The only test exercises the qualifying branch. The non-qualifying branch is completely untested. A regression that changes the standard shipping cost or the condition would not be caught.",
+            "suggestion": "Add a test for a non-qualifying order:\n\n```ts\nit('charges standard shipping for a non-qualifying order', () => {\n  expect(shippingCents(2500)).toBe(499);\n});\n```",
+            "confidence": 1,
+            "kind": "secret_leak",
+            "trifecta_components": [
+              "untrusted_input"
+            ],
+            "evidence": null,
+            "review_id": "733e55a4-16d7-4bd8-bdc5-61059b2a7d60",
+            "accepted_at": null,
+            "dismissed_at": null
+          }
+        ]
+      }
+    }
+  },
+  "historical_trace_unchanged_after_catalog_edit": true,
+  "boundary_skill_stats_after_edit": {
+    "agents": [
+      {
+        "id": "46c7ee69-8ee1-4ad0-abd8-fc2004373f51",
+        "name": "General Reviewer",
+        "enabled": false
+      },
+      {
+        "id": "f10ba14a-b1f0-4431-b75d-6b42ef3536e5",
+        "name": "Test Quality Reviewer",
+        "enabled": true
+      }
+    ],
+    "runs_30d": 1,
+    "workspace_runs_30d": 2,
+    "findings_30d": 3,
+    "accepted_30d": 0,
+    "decided_30d": 0,
+    "categories": [
+      {
+        "category": "test",
+        "count": 3
+      }
+    ]
+  }
+}

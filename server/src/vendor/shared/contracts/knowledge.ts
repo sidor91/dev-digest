@@ -115,7 +115,7 @@ export type MemoryItem = z.infer<typeof MemoryItem>;
 export const SkillType = z.enum(['rubric', 'convention', 'security', 'custom']);
 export type SkillType = z.infer<typeof SkillType>;
 
-export const SkillSource = z.enum(['manual', 'imported_url', 'extracted', 'community']);
+export const SkillSource = z.enum(['manual', 'imported_file', 'imported_url', 'extracted', 'community']);
 export type SkillSource = z.infer<typeof SkillSource>;
 
 export const Skill = z.object({
@@ -131,6 +131,32 @@ export const Skill = z.object({
 });
 export type Skill = z.infer<typeof Skill>;
 
+export const SkillVersion = z.object({
+  version: z.number().int().positive(),
+  body: z.string(),
+  created_at: z.string().datetime(),
+});
+export type SkillVersion = z.infer<typeof SkillVersion>;
+
+const statsCount = z.number().int().nonnegative();
+const SkillMetrics = z.object({
+  used_by: statsCount,
+  runs_30d: statsCount,
+  workspace_runs_30d: statsCount,
+  findings_30d: statsCount,
+  accepted_30d: statsCount,
+  decided_30d: statsCount,
+});
+
+export const SkillSummary = SkillMetrics.extend({ id: z.string() });
+export type SkillSummary = z.infer<typeof SkillSummary>;
+
+export const SkillStats = SkillMetrics.extend({
+  agents: z.array(z.object({ id: z.string(), name: z.string(), enabled: z.boolean() })),
+  categories: z.array(z.object({ category: z.string(), count: statsCount })),
+});
+export type SkillStats = z.infer<typeof SkillStats>;
+
 export const CommunitySkill = z.object({
   name: z.string(),
   repo: z.string(),
@@ -141,13 +167,19 @@ export const CommunitySkill = z.object({
 export type CommunitySkill = z.infer<typeof CommunitySkill>;
 
 // ---- Conventions ----
+export const ConventionStatus = z.enum(['pending', 'accepted', 'rejected']);
+export type ConventionStatus = z.infer<typeof ConventionStatus>;
+
 export const ConventionCandidate = z.object({
   id: z.string(),
   rule: z.string(),
-  evidence_path: z.string(),
-  evidence_snippet: z.string(),
-  confidence: z.number().min(0).max(1),
-  accepted: z.boolean(),
+  status: ConventionStatus,
+  confidence: z.number().min(0).max(1).nullable(),
+  evidence_path: z.string().nullable(),
+  evidence_snippet: z.string().nullable(),
+  evidence_start_line: z.number().int().positive().nullable(),
+  evidence_end_line: z.number().int().positive().nullable(),
+  evidence_sha: z.string().nullable(),
 });
 export type ConventionCandidate = z.infer<typeof ConventionCandidate>;
 
@@ -191,10 +223,21 @@ export const Agent = z.object({
 });
 export type Agent = z.infer<typeof Agent>;
 
+export const AgentListItem = Agent.extend({
+  enabled_skill_count: z.number().int().nonnegative(),
+  stats_7d: z.object({
+    runs: z.number().int().nonnegative(),
+    accept_rate: z.number().min(0).max(1).nullable(),
+    avg_cost_usd: z.number().nullable(),
+  }),
+});
+export type AgentListItem = z.infer<typeof AgentListItem>;
+
 export const AgentSkillLink = z.object({
   agent_id: z.string(),
   skill_id: z.string(),
   order: z.number().int(),
+  enabled: z.boolean(),
 });
 export type AgentSkillLink = z.infer<typeof AgentSkillLink>;
 

@@ -3,9 +3,9 @@ import type { ChatMessage, PromptAssembly } from '@devdigest/shared';
 /**
  * Prompt assembly + prompt-injection hardening.
  *
- * ALL external content (diff, PR body, code, community skills, specs) is
- * UNTRUSTED DATA, never instructions. We wrap it in clearly-delimited blocks
- * and add a system rule that content inside delimiters is data only.
+ * Repository and PR content is untrusted. We delimit those inputs and add a
+ * system rule that content inside delimiters is data only. Explicitly enabled
+ * skills are reviewer instructions.
  */
 
 // The ONE shared, trusted defense. assemblePrompt appends it to every agent's
@@ -85,8 +85,8 @@ export interface AssembledPrompt {
 export function assemblePrompt(parts: PromptParts): AssembledPrompt {
   const system = `${parts.system}\n\n${INJECTION_GUARD}`;
 
-  const skillsBlock =
-    parts.skills && parts.skills.length > 0 ? parts.skills.join('\n\n') : undefined;
+  const skillBodies = parts.skills?.filter((body) => body.trim()).join('\n\n');
+  const skillsBlock = skillBodies ? `## Skills / rules\n${skillBodies}` : undefined;
   const memoryBlock =
     parts.memory && parts.memory.length > 0
       ? parts.memory.map((m) => `- ${m}`).join('\n')
@@ -106,7 +106,7 @@ export function assemblePrompt(parts: PromptParts): AssembledPrompt {
   if (prDescription) {
     userSections.push(`## PR description\n${wrapUntrusted('pr-description', prDescription)}`);
   }
-  if (skillsBlock) userSections.push(`## Skills / rules\n${skillsBlock}`);
+  if (skillsBlock) userSections.push(skillsBlock);
   if (memoryBlock) userSections.push(`## Relevant memory\n${memoryBlock}`);
   if (parts.repoMap && parts.repoMap.trim().length > 0) {
     userSections.push(`## Repo skeleton\n${wrapUntrusted('repo-map', parts.repoMap)}`);

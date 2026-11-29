@@ -85,6 +85,41 @@
       "when": 1795731137492,
       "tag": "0011_review_cost_source_checks",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1795811723488,
+      "tag": "0012_agent_skills",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1795816126475,
+      "tag": "0013_demo_agent_seed_key",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1795869186367,
+      "tag": "0014_convention_candidates",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1795891473379,
+      "tag": "0015_convention_evidence_commit",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1795894181951,
+      "tag": "0016_convention_scan_order",
+      "breakpoints": true
     }
   ]
 }

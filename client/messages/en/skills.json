@@ -1,101 +1,108 @@
 {
+  "loading": "Loading skills",
   "page": {
-    "crumbLab": "Skills Lab",
-    "crumbSkills": "Skills",
     "heading": "Skills",
+    "editor": "Skill editor",
     "addSkill": "Add Skill",
-    "searchPlaceholder": "Search skills…",
+    "create": "Create from scratch",
+    "import": "Import from file",
+    "search": "Search skills…",
     "loadError": "Could not load skills.",
-    "menu": {
-      "fromFile": "Import from file",
-      "fromUrl": "Import from URL",
-      "community": "Search community skills…"
-    },
-    "empty": {
-      "title": "No skills yet",
-      "body": "Import a skill from a file, a URL, or the community catalog.",
-      "cta": "Import from file"
-    },
-    "selectPrompt": {
-      "title": "Select a skill",
-      "body": "Pick a skill on the left to preview its body."
-    }
+    "empty": "No skills in the catalog.",
+    "noMatch": "No skills match your search.",
+    "toggle": "Enable {name} for agents",
+    "agents": "{count, plural, one {# agent} other {# agents}}",
+    "agentsUnavailable": "— agents",
+    "pullRate": "{rate} pull",
+    "acceptRate": "{rate} accept"
+  },
+  "type": {
+    "rubric": "Rubric",
+    "convention": "Convention",
+    "security": "Security",
+    "custom": "Custom"
+  },
+  "source": {
+    "manual": "Created manually",
+    "imported_file": "Imported from file",
+    "imported_url": "Imported from URL",
+    "extracted": "Extracted",
+    "community": "Community"
+  },
+  "tabs": {
+    "config": "Config",
+    "preview": "Preview",
+    "stats": "Stats",
+    "versions": "Versions"
+  },
+  "fields": {
+    "name": "Name",
+    "type": "Type",
+    "description": "Description",
+    "descriptionHint": "Describe what to check with a directive such as “Flag tests that omit error cases.”",
+    "body": "Markdown instructions",
+    "bodyHint": "Agents receive these instructions as text in their review prompt.",
+    "enabled": "Enabled",
+    "tokenEstimate": "≈ {count, plural, one {# token} other {# tokens}}"
+  },
+  "actions": {
+    "cancel": "Cancel",
+    "save": "Save skill",
+    "saved": "Skill saved",
+    "unsaved": "Unsaved"
+  },
+  "create": {
+    "title": "Create a skill",
+    "submit": "Create skill"
+  },
+  "import": {
+    "title": "Import a skill",
+    "fileLabel": "Skill file",
+    "help": "Choose a Markdown file or a ZIP containing exactly one SKILL.md. Review the file author’s instructions before importing. DevDigest adds them to review prompts for agents with the skill linked and enabled.",
+    "preview": "Import preview",
+    "confirm": "Confirm import",
+    "readError": "Could not read the skill file.",
+    "reading": "Reading skill file…"
   },
   "detail": {
-    "crumbSkill": "Skill",
-    "back": "← All skills",
-    "loadError": "Could not load this skill.",
-    "notFound": {
-      "title": "Skill not found",
-      "body": "It may have been deleted."
-    }
+    "delete": "Delete skill",
+    "deleteConfirm": "Delete “{name}” and remove it from every agent?",
+    "paused": "Paused for all agents",
+    "emptyPreview": "Add Markdown instructions in Config to see a preview.",
+    "configHeading": "Configuration"
   },
-  "drawer": {
-    "title": "Add a skill",
-    "subtitle": "Import from a file, a URL, or search vetted community skills",
-    "tabs": {
-      "file": "From file",
-      "url": "From URL",
-      "community": "Community"
-    },
-    "importFailed": "Import failed"
+  "version": {
+    "label": "v{version}",
+    "current": "Current",
+    "empty": "No saved versions.",
+    "loadError": "Could not load skill versions.",
+    "diff": "Diff",
+    "compareLabel": "Compare v{version} with current",
+    "restore": "Restore",
+    "restoreLabel": "Restore v{version}",
+    "restored": "Restored as a new version",
+    "identical": "These versions have identical Markdown.",
+    "previousHeading": "Previous v{version}",
+    "currentHeading": "Current v{version}",
+    "comparing": "Comparing Markdown…",
+    "compareError": "Could not highlight changes."
   },
-  "file": {
-    "nameLabel": "Skill name",
-    "nameHint": "Optional — derived from the first heading if blank.",
-    "namePlaceholder": "pr-quality-rubric",
-    "bodyLabel": "Skill body (Markdown)",
-    "bodyHint": "Pasted content is wrapped as untrusted data — never executed as instructions.",
-    "bodyPlaceholder": "# Rule\nDescribe the rule…",
-    "importing": "Importing…",
-    "import": "Import skill",
-    "success": "Imported \"{name}\" (stored as untrusted data)."
-  },
-  "url": {
-    "label": "Skill URL",
-    "hint": "Fetched server-side, stored as untrusted, and left disabled until vetted.",
-    "placeholder": "https://example.com/skills/security.md",
-    "fetching": "Fetching…",
-    "import": "Import from URL",
-    "success": "Imported \"{name}\". Disabled until you vet + enable it."
-  },
-  "community": {
-    "searchPlaceholder": "Search community skills (e.g. security)…",
-    "allLanguages": "All languages",
-    "loadError": "Could not load community skills",
-    "retry": "Retry",
-    "noMatch": {
-      "title": "No matching skills",
-      "body": "Try a different search term."
-    },
-    "importing": "Importing…",
-    "import": "Import"
-  },
-  "listItem": {
-    "needsVetting": "needs vetting",
-    "vettingTitle": "Untrusted source — vet before enabling",
-    "type": {
-      "rubric": "rubric",
-      "convention": "convention",
-      "security": "security",
-      "custom": "custom"
-    },
-    "source": {
-      "manual": "Manual",
-      "extracted": "Extracted",
-      "community": "Community",
-      "imported_url": "Imported"
-    }
-  },
-  "preview": {
-    "untrustedBadge": "untrusted source",
+  "stats": {
+    "loadError": "Could not load skill stats.",
+    "window": "Last 30 days",
+    "usage": "Pull frequency",
+    "usageNote": "{used} of {total} completed workspace runs",
+    "findingCount": "Findings (30d)",
+    "acceptance": "Accept rate",
+    "acceptanceNote": "{accepted} of {decided} findings with a decision",
+    "noRate": "—",
+    "noRuns": "No completed runs used this skill in the last 30 days.",
+    "categories": "Findings by category",
+    "noCategories": "No findings in this period.",
+    "agents": "Linked agents",
+    "noAgents": "No agents are linked to this skill.",
     "enabled": "Enabled",
-    "disabled": "Disabled",
-    "save": "Save",
-    "edit": "Edit",
-    "untrustedNotice": "This skill came from an untrusted source. Its body is stored as data (delimiter-wrapped) and must be vetted before it is enabled for an agent.",
-    "bodyLabel": "Skill body (Markdown)",
-    "bodyHint": "Saving a changed body creates a new immutable version.",
-    "version": "v{version}"
+    "disabled": "Disabled for agent",
+    "usedBy": "Used by"
   }
 }

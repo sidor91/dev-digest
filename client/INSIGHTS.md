@@ -6,13 +6,36 @@ Record verified lessons from client work. Describe the symptom, cause, and reusa
 
 - 2026-11-26 — Check runtime severity values against `FINDING_SEVERITIES` before using them as counter keys. The regression test in `client/src/app/repos/[repoId]/pulls/[number]/_components/FindingsPanel/helpers.test.ts` reproduced extra `NaN` keys for unknown or missing values and an inflated `CRITICAL` count when an array was coerced to a property key. Exact membership keeps the counters limited to the three supported levels.
 
+- 2026-11-27 — A synchronous line diff for two 8,001-line Markdown bodies with one shared line took about 8.8 seconds on Node 22, even though each body fits the Skills size limit. Compare large versions in a worker so the editor stays responsive. A Chrome production-build check loaded the worker and verified the exact columns and common line on a 1,301-line fixture. Evidence in `client/src/app/skills/_components/VersionDiff.tsx` (`useComparison`) and `client/src/app/skills/_components/version-diff.worker.ts`.
+
 ## What Doesn't Work
 
 - 2026-11-26 — A runtime `Severity` import from `@devdigest/shared` passed Vitest and `tsc`, but Next.js Webpack could not resolve the `.js` re-exports in `client/src/vendor/shared/index.ts` when opening a PR page. For client code that only needs the contract type, use a type-only import and type-check the local values against it. The Agent runs page rendered after `FindingsPanel` switched to this pattern.
+- 2026-11-26 — Review run accordions manage expansion independently, and each open accordion mounts a `FindingsPanel` that listens for `keydown` on `window`. With multiple panels open, one `a` or `d` keypress can dispatch an action for each panel that has a focused finding. Scope finding shortcuts to the active panel when changing this interaction. Evidence: `client/src/app/repos/[repoId]/pulls/[number]/_components/ReviewRunAccordion/ReviewRunAccordion.tsx` (`ReviewRunAccordion`) and `client/src/app/repos/[repoId]/pulls/[number]/_components/FindingsPanel/FindingsPanel.tsx` (`FindingsPanel`).
+
+- 2026-11-27 — On a direct PR URL, resolving the PR number through `usePulls` also enables list polling and focus refetch on the detail screen. That list read may sync GitHub. Give the detail route its own query identity and retry the failed read. Evidence in `client/src/app/repos/[repoId]/pulls/[number]/page.tsx` (`PRDetailPage`), `client/src/lib/hooks/core.ts` (`usePulls`), and `server/src/modules/pulls/routes.ts` (PR list handler).
+
+- 2026-11-28 — A long-running Next.js dev server can retain the old source path after a module is renamed. In the Skills worktree, both `/` and `/skills` returned 500 and SWC tried to open `skillPresentation.ts` after its rename to `skillPresentation.tsx`. Restarting the dev server after moving aside `client/.next` restored both routes. Chrome opened Config and Stats without errors.
+
+- 2026-11-28 — Refetching accepted conventions after a create-skill conflict can remove a selected ID while leaving its rule in edited Markdown. Require explicit review of the refreshed selection and draft before re-enabling submit. The conflict regression in `client/src/app/repos/[repoId]/conventions/_components/ConventionsPanel.test.tsx` verified that a second submit is blocked and the draft survives.
+
+- 2026-11-28 — Follow-up to the create-skill conflict check above. TanStack Query invalidation can resolve after a failed refetch while retaining the previous accepted rules. Require a successful post-conflict refetch before offering confirmation, and retain the draft while retrying. Evidence in `client/src/app/repos/[repoId]/conventions/_components/ConventionsPanel.test.tsx` (successful refresh required before confirming a skill conflict).
+
+- 2026-11-28 — Follow-up to the create-skill conflict entries above. Successful refresh and confirmation can update the selected IDs while the edited Markdown still carries the rejected rule. Keep the rule selection used to generate the draft and reconcile it with the current selection. Remove intact generated blocks and rebuild from the current selection when removal is ambiguous, with the previous draft available for reference. Evidence in `client/src/app/repos/[repoId]/conventions/_components/ConventionsPanel.test.tsx` (rejected-rule removal with unrelated Markdown edits and recovery of a rewritten draft).
+
+- 2026-11-28 — The agent editor adds the saved model to the picker if a provider catalog omits it, so a catalog scoped by provider cannot clear a stale selection on its own. Clear the draft model in the provider change handler and require a new choice before saving. The regression in `client/src/app/agents/[id]/_components/AgentEditor/AgentEditor.test.tsx` covers an unavailable original catalog and the saved OpenAI model after switching from OpenRouter.
+
+- 2026-11-28 — Opening the PR run drawer while a review is active can show a missing trace even though the live events have arrived. Use the selected run's active status to open the live log and keep streamed lines visible until the saved trace loads. Confirmed in the browser with a delayed test provider and after reloading the completed run. Evidence in `client/src/app/repos/[repoId]/pulls/[number]/page.tsx` and `client/src/app/repos/[repoId]/pulls/[number]/_components/RunTraceDrawer/RunTraceDrawer.test.tsx`.
+
+- 2026-11-28 — The shared searchable picker handled keys inside its search input, but its clickable div left keyboard users unable to open it. Use a native button for the trigger and restore focus to it after selection or Escape. The interaction test in `client/src/app/agents/_components/AgentsListView/_components/CreateAgentModal/CreateAgentModal.test.tsx` verifies access to the trigger, search focus, and keyboard selection.
+
+- 2026-11-28 — The seeded `acme/payments-api` record has no checkout or pending clone, so the generic checkout retry cannot start a Conventions scan. Use the fixture identity together with the missing checkout to distinguish it from ordinary repositories still cloning. The demo and retry cases in `client/src/app/repos/[repoId]/conventions/_components/ConventionsPanel.test.tsx` exercise both states.
 
 ## Codebase Patterns
 
 - 2026-11-26 — The screen width can overstate the space available for PR-list tables because AppFrame keeps the 264 px sidebar beside the content. At a 390 px viewport, the original list gutters left 60 px for the scroller. Responsive gutters gave it 124 px, enough to reveal the full 116 px Cost column. Evidence: browser smoke test at 390 px and `client/src/app/repos/[repoId]/pulls/styles.ts` (`pageGutter`, `tableScroll`).
+
+- 2026-11-28 — A fenced code block in a Skills import preview can set the minimum width of the form’s implicit grid column, pushing controls out of view even when the code block itself has overflow handling. Give the form a `minmax(0, 1fr)` track and wrap long code lines in the preview. Chrome measured 1,075 px of form overflow at a 1,440 px viewport before the fix and none afterward across 320–1,440 px. Evidence in `client/src/app/skills/_components/skills.module.css` and `e2e/specs/09-skill-import-layout.flow.json`.
 
 ## Tool & Library Notes
 

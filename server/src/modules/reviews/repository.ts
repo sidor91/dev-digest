@@ -20,6 +20,7 @@ export type ReviewRow = typeof t.reviews.$inferSelect;
 
 import * as reviewRepo from './repository/review.repo.js';
 import * as runRepo from './repository/run.repo.js';
+import type { RunSkill, RunSkillSnapshot } from './application/run-skill.js';
 import * as pullRepo from './repository/pull.repo.js';
 
 export class ReviewRepository {
@@ -40,24 +41,6 @@ export class ReviewRepository {
   }
 
   // ---- reviews + findings -------------------------------------------------
-
-  insertReview(values: {
-    workspaceId: string;
-    prId: string;
-    agentId: string | null;
-    runId: string | null;
-    kind: 'summary' | 'review';
-    verdict: string | null;
-    summary: string | null;
-    score: number | null;
-    model: string | null;
-  }): Promise<ReviewRow> {
-    return reviewRepo.insertReview(this.db, values);
-  }
-
-  insertFindings(reviewId: string, findings: Finding[]): Promise<FindingRow[]> {
-    return reviewRepo.insertFindings(this.db, reviewId, findings);
-  }
 
   /** Reviews for a PR (newest first), each with its findings. */
   reviewsForPull(prId: string): Promise<{ review: ReviewRow; findings: FindingRow[] }[]> {
@@ -137,6 +120,10 @@ export class ReviewRepository {
 
   // ---- observability: agent_runs + run_traces ----------------------------
 
+  snapshotRunSkills(workspaceId: string, agentIds: string[]): Promise<Map<string, RunSkillSnapshot[]>> {
+    return runRepo.snapshotRunSkills(this.db, workspaceId, agentIds);
+  }
+
   /** Create an agent_runs row in `running` state; returns its id (= the runId). */
   createAgentRun(values: {
     workspaceId: string;
@@ -144,25 +131,46 @@ export class ReviewRepository {
     prId: string;
     provider: string | null;
     model: string | null;
+    skillsUsed: RunSkill[];
   }): Promise<string> {
     return runRepo.createAgentRun(this.db, values);
   }
 
-  completeAgentRun(
+  async finishSuccessfulRun(
     runId: string,
-    values: Parameters<typeof runRepo.completeAgentRun>[2],
+    completion: runRepo.RunCompletion & { status: 'done' },
+    result: {
+      review: Omit<Parameters<typeof reviewRepo.insertReview>[1], 'runId'>;
+      findings: Finding[];
+      reviewedSha: string;
+      trace: RunTrace;
+    },
+  ): Promise<{ review: ReviewRow; findings: FindingRow[] } | undefined> {
+    return this.db.transaction(async (tx) => {
+      if (!(await runRepo.completeAgentRun(tx, runId, completion))) return undefined;
+      const review = await reviewRepo.insertReview(tx, { ...result.review, runId });
+      const findings = await reviewRepo.insertFindings(tx, review.id, result.findings);
+      await pullRepo.markReviewed(tx, result.review.prId, result.reviewedSha);
+      await runRepo.saveRunTrace(tx, runId, result.trace);
+      return { review, findings };
+    });
+  }
+
+  async finishUnsuccessfulRun(
+    runId: string,
+    completion: runRepo.RunCompletion & { status: 'failed' | 'cancelled' },
+    trace: RunTrace,
   ): Promise<void> {
-    return runRepo.completeAgentRun(this.db, runId, values);
-  }
-
-  /** Record the head SHA a review ran against (PR-list freshness derivation). */
-  markReviewed(prId: string, sha: string): Promise<void> {
-    return pullRepo.markReviewed(this.db, prId, sha);
-  }
-
-  /** Persist the WHOLE run log as ONE document. PK = runId → agent_runs. */
-  saveRunTrace(runId: string, trace: RunTrace): Promise<void> {
-    return runRepo.saveRunTrace(this.db, runId, trace);
+    try {
+      await this.db.transaction(async (tx) => {
+        if (await runRepo.completeAgentRun(tx, runId, completion)) {
+          await runRepo.saveRunTrace(tx, runId, trace);
+        }
+      });
+    } catch {
+      // Keep the terminal status when trace storage is unavailable.
+      await runRepo.completeAgentRun(this.db, runId, completion);
+    }
   }
 
   getRunTrace(workspaceId: string, runId: string): Promise<RunTrace | undefined> {

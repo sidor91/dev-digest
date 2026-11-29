@@ -1,12 +1,13 @@
 import 'dotenv/config';
 import { createDb, type Db } from './client.js';
 import * as t from './schema.js';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, sql } from 'drizzle-orm';
 import {
   GENERAL_REVIEWER_PROMPT,
   SECURITY_REVIEWER_PROMPT,
   PERFORMANCE_REVIEWER_PROMPT,
 } from './seed-prompts.js';
+import { seedTestQualityReviewer } from './seed-test-quality.js';
 
 /** Default provider/model for the built-in reviewer agents. */
 const DEFAULT_PROVIDER = 'openrouter' as const;
@@ -18,17 +19,22 @@ const DEFAULT_MODEL = 'deepseek/deepseek-v4-flash';
  *
  * Seeds: default workspace + system user + membership, default settings,
  * demo repo (acme/payments-api), PR #482 with files/commits, a sample review
- * with a few findings, and the three built-in agents (General + Security +
- * Performance), all on the default openrouter/deepseek-v4-flash provider+model.
- *
- * Later milestones populate the other tables (skills, conventions, memory, eval,
- * …) once their features are built — they start empty here.
+ * with a few findings, and the built-in reviewer agents. Test Quality Reviewer starts
+ * with three ordered skills in the workspace catalog.
  */
 
 export const DEFAULT_WORKSPACE_NAME = 'default';
 export const SYSTEM_USER_EMAIL = 'you@local';
 
 export async function seed(db: Db): Promise<{ workspaceId: string; userId: string }> {
+  return db.transaction(async (tx) => {
+    // Serialize seed invocations even when the default workspace does not exist yet.
+    await tx.execute(sql`select pg_advisory_xact_lock(1541206703, 1)`);
+    return seedDefaultWorkspace(tx);
+  });
+}
+
+async function seedDefaultWorkspace(db: Parameters<Parameters<Db['transaction']>[0]>[0]) {
   // ---- workspace + user (no-auth defaults) ----
   let [ws] = await db
     .select()
@@ -219,6 +225,10 @@ export async function seed(db: Db): Promise<{ workspaceId: string; userId: strin
       .where(and(eq(t.agents.workspaceId, workspaceId), eq(t.agents.name, a.name)));
     if (!existing) await db.insert(t.agents).values(a);
   }
+
+  await seedTestQualityReviewer(db, {
+    workspaceId, userId, provider: DEFAULT_PROVIDER, model: DEFAULT_MODEL,
+  });
 
   return { workspaceId, userId };
 }

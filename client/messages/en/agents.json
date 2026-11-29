@@ -1,7 +1,14 @@
 {
   "card": {
     "noDescription": "No description",
-    "skillCount": "{count} skills"
+    "skillCount": "{count, plural, one {# skill} other {# skills}}",
+    "toggle": "Enable {name}",
+    "delete": "Delete agent",
+    "deleteConfirm": "Delete agent “{name}”? This cannot be undone.",
+    "stats": "Last 7 days",
+    "runs": "{count, plural, one {# run} other {# runs}}",
+    "acceptance": "{rate} accept",
+    "avgCost": "{cost} avg"
   },
   "list": {
     "breadcrumbLab": "Skills Lab",
@@ -31,6 +38,8 @@
       "descriptionPlaceholder": "What this agent reviews",
       "provider": "Provider",
       "model": "Model",
+      "modelLoading": "Loading models…",
+      "modelLoadError": "Could not load models.",
       "systemPrompt": "System prompt"
     }
   },
@@ -89,9 +98,25 @@
   },
   "skills": {
     "title": "Skills",
-    "enabledCount": "{linked} of {total} enabled",
+    "enabledCount": "{enabled} of {total} enabled",
     "filterPlaceholder": "Filter skills…",
-    "orderHint": "Order matters — earlier skills appear earlier in the assembled prompt. Toggle to attach."
+    "orderHint": "Check a skill to enable it. Drag linked skills to set their order in the review prompt.",
+    "catalogLink": "Open skill catalog",
+    "loading": "Loading agent skills",
+    "loadError": "Could not load agent skills.",
+    "skillActions": "Actions for {name}",
+    "unlink": "Unlink {name}",
+    "enable": "Enable {name} for this agent",
+    "paused": "Paused in catalog",
+    "moveUp": "Move {name} up",
+    "moveDown": "Move {name} down",
+    "empty": "Create a skill in the catalog to link it to this agent.",
+    "noMatch": "No skills match your filter.",
+    "missingLinks": "{count, plural, one {# linked skill isn’t} other {# linked skills aren’t}} visible in this catalog view. Saved links are kept.",
+    "refresh": "Refresh links and catalog",
+    "reset": "Discard changes",
+    "save": "Save skills",
+    "saved": "Agent skills saved"
   },
   "mount": {
     "body": "Mount point for {owner}. The Agent Editor shell + tab routing are wired by A2 — {owner} renders this tab."

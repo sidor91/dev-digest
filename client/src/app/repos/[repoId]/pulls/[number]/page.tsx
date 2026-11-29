@@ -42,7 +42,7 @@ export default function PRDetailPage() {
   // Live run tracking is SERVER-SOURCED (agent_runs status='running'): survives
   // navigation AND reload, and self-clears via polling when runs finish.
   const qc = useQueryClient();
-  const { data: activeRuns } = usePrActiveRuns(prId);
+  const { data: activeRuns, isPending: activeRunsPending } = usePrActiveRuns(prId);
   const { data: prRuns } = usePrRuns(prId);
   const deleteRun = useDeleteRun(prId);
   const liveRunIds = (activeRuns ?? []).map((r) => r.run_id);
@@ -59,6 +59,7 @@ export default function PRDetailPage() {
 
   const tab = search.get("tab") ?? "overview";
   const traceRunId = search.get("trace");
+  const activeTraceRun = activeRuns?.find((run) => run.run_id === traceRunId);
   const setParam = (key: string, val: string | null) => {
     const sp = new URLSearchParams(search.toString());
     if (val == null) sp.delete(key);
@@ -172,12 +173,14 @@ export default function PRDetailPage() {
         )}
       </div>
 
-      {prId && traceRunId && (
+      {prId && traceRunId && !activeRunsPending && (
         <RunTraceDrawer
+          key={traceRunId}
           runId={traceRunId}
+          running={!!activeTraceRun}
           prNumber={pr.number}
           findings={runs.find((r) => r.run_id === traceRunId)?.findings ?? []}
-          agentName={runs.find((r) => r.run_id === traceRunId)?.agent_name ?? null}
+          agentName={activeTraceRun?.agent_name ?? runs.find((r) => r.run_id === traceRunId)?.agent_name ?? null}
           onClose={() => setParam("trace", null)}
         />
       )}

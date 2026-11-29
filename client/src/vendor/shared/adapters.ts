@@ -176,6 +176,13 @@ export interface GitCommit {
   date: string;
 }
 
+export interface GitFileReadOptions {
+  limit: number;
+  maxBytes: number;
+  /** Runs before a file counts toward the limit. */
+  accept?: (path: string, content: string) => boolean;
+}
+
 export interface GitClient {
   clone(repo: RepoRef, url: string, opts?: CloneOptions): Promise<{ path: string }>;
   fetchPullHead(repo: RepoRef, n: number): Promise<void>;
@@ -184,6 +191,13 @@ export interface GitClient {
   blame(repo: RepoRef, path: string): Promise<BlameLine[]>;
   log(repo: RepoRef, path?: string): Promise<GitCommit[]>;
   readFile(repo: RepoRef, path: string): Promise<string>;
+  /** Read bounded, nonempty UTF-8 text from regular files in a commit, in the requested path order. */
+  readFilesAt(
+    repo: RepoRef,
+    sha: string,
+    paths: string[],
+    options: GitFileReadOptions,
+  ): Promise<Map<string, string>>;
   clonePathFor(repo: RepoRef): string;
 }
 

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, sql } from 'drizzle-orm';
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
 import type { CiFailOn, Provider, ReviewStrategy } from '@devdigest/shared';
@@ -42,17 +42,66 @@ export interface UpdateAgent {
   enabled?: boolean;
 }
 
-/** A skill linked to an agent (with its order), joined from agent_skills. */
-export interface LinkedSkillRow {
-  skill: typeof t.skills.$inferSelect;
-  order: number;
-}
-
 export class AgentsRepository {
   constructor(private db: Db) {}
 
-  async list(workspaceId: string): Promise<AgentRow[]> {
-    return this.db.select().from(t.agents).where(eq(t.agents.workspaceId, workspaceId));
+  async list(workspaceId: string) {
+    const recentRuns = this.db.$with('recent_agent_runs').as(
+      this.db.select({ id: t.agentRuns.id, agentId: t.agentRuns.agentId, costUsd: t.agentRuns.costUsd })
+        .from(t.agentRuns)
+        .where(and(
+          eq(t.agentRuns.workspaceId, workspaceId),
+          eq(t.agentRuns.status, 'done'),
+          gte(t.agentRuns.ranAt, sql`now() - interval '7 days'`),
+        )),
+    );
+    // Aggregate runs and decisions separately so findings cannot multiply a run's cost.
+    const runStats = this.db.$with('agent_run_stats').as(
+      this.db.select({
+        agentId: recentRuns.agentId,
+        runs: sql<number>`count(*)::integer`.as('runs'),
+        avgCost: sql<number | null>`avg(${recentRuns.costUsd})`.as('avg_cost'),
+      }).from(recentRuns).groupBy(recentRuns.agentId),
+    );
+    const decisions = this.db.$with('agent_decisions').as(
+      this.db.select({
+        agentId: recentRuns.agentId,
+        acceptRate: sql<number | null>`
+          count(${t.findings.acceptedAt})::float8 /
+          nullif(count(*) filter (where ${t.findings.acceptedAt} is not null or ${t.findings.dismissedAt} is not null), 0)
+        `.as('accept_rate'),
+      }).from(recentRuns)
+        .innerJoin(t.reviews, and(eq(t.reviews.runId, recentRuns.id), eq(t.reviews.workspaceId, workspaceId)))
+        .innerJoin(t.findings, eq(t.findings.reviewId, t.reviews.id))
+        .groupBy(recentRuns.agentId),
+    );
+    const enabledSkills = this.db.$with('enabled_agent_skills').as(
+      this.db.select({
+        agentId: t.agentSkills.agentId,
+        count: sql<number>`count(*)::integer`.as('skill_count'),
+      }).from(t.agentSkills)
+        .innerJoin(t.skills, eq(t.skills.id, t.agentSkills.skillId))
+        .innerJoin(t.agents, eq(t.agents.id, t.agentSkills.agentId))
+        .where(and(
+          eq(t.agents.workspaceId, workspaceId),
+          eq(t.skills.workspaceId, workspaceId),
+          eq(t.agentSkills.enabled, true),
+          eq(t.skills.enabled, true),
+        ))
+        .groupBy(t.agentSkills.agentId),
+    );
+
+    return this.db.with(recentRuns, runStats, decisions, enabledSkills).select({
+      agent: t.agents,
+      enabledSkillCount: sql<number>`coalesce(${enabledSkills.count}, 0)`,
+      runs: sql<number>`coalesce(${runStats.runs}, 0)`,
+      acceptRate: decisions.acceptRate,
+      avgCost: runStats.avgCost,
+    }).from(t.agents)
+      .leftJoin(enabledSkills, eq(enabledSkills.agentId, t.agents.id))
+      .leftJoin(runStats, eq(runStats.agentId, t.agents.id))
+      .leftJoin(decisions, eq(decisions.agentId, t.agents.id))
+      .where(eq(t.agents.workspaceId, workspaceId));
   }
 
   async listEnabled(workspaceId: string): Promise<AgentRow[]> {
@@ -186,51 +235,12 @@ export class AgentsRepository {
     return row;
   }
 
-  // ---- agent_skills link table (A2 owns the agent side) -------------------
-
-  /** Skills linked to an agent, in `order` ascending. */
-  async linkedSkills(agentId: string): Promise<LinkedSkillRow[]> {
-    const rows = await this.db
-      .select({ skill: t.skills, order: t.agentSkills.order })
+  private async skillIdsForAgent(agentId: string): Promise<string[]> {
+    const links = await this.db
+      .select({ skillId: t.agentSkills.skillId })
       .from(t.agentSkills)
-      .innerJoin(t.skills, eq(t.agentSkills.skillId, t.skills.id))
       .where(eq(t.agentSkills.agentId, agentId))
-      .orderBy(asc(t.agentSkills.order));
-    return rows.map((r) => ({ skill: r.skill, order: r.order }));
-  }
-
-  async skillIdsForAgent(agentId: string): Promise<string[]> {
-    const links = await this.linkedSkills(agentId);
-    return links.map((l) => l.skill.id);
-  }
-
-  /** Link a skill to an agent at a given order (idempotent: upserts order). */
-  async linkSkill(agentId: string, skillId: string, order: number): Promise<void> {
-    await this.db
-      .insert(t.agentSkills)
-      .values({ agentId, skillId, order })
-      .onConflictDoUpdate({
-        target: [t.agentSkills.agentId, t.agentSkills.skillId],
-        set: { order },
-      });
-  }
-
-  async unlinkSkill(agentId: string, skillId: string): Promise<void> {
-    await this.db
-      .delete(t.agentSkills)
-      .where(and(eq(t.agentSkills.agentId, agentId), eq(t.agentSkills.skillId, skillId)));
-  }
-
-  /**
-   * Replace the full set of linked skills for an agent with `skillIds`, assigning
-   * order = index. Used by the "Skills" editor tab (attach/reorder). Skills not in
-   * the list are unlinked.
-   */
-  async setSkills(agentId: string, skillIds: string[]): Promise<void> {
-    await this.db.delete(t.agentSkills).where(eq(t.agentSkills.agentId, agentId));
-    if (skillIds.length === 0) return;
-    await this.db
-      .insert(t.agentSkills)
-      .values(skillIds.map((skillId, i) => ({ agentId, skillId, order: i })));
+      .orderBy(asc(t.agentSkills.order), asc(t.agentSkills.skillId));
+    return links.map((link) => link.skillId);
   }
 }

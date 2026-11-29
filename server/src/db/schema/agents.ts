@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, integer, boolean, jsonb, primaryKey } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, text, integer, boolean, jsonb, primaryKey, uniqueIndex } from 'drizzle-orm/pg-core';
 import { now } from './_shared';
 import { workspaces, users } from './core';
 import { skills } from './skills';
@@ -10,6 +10,7 @@ export const agents = pgTable('agents', {
   workspaceId: uuid('workspace_id')
     .notNull()
     .references(() => workspaces.id, { onDelete: 'cascade' }),
+  seedKey: text('seed_key'),
   name: text('name').notNull(),
   description: text('description').notNull().default(''),
   provider: text('provider', { enum: ['openai', 'anthropic', 'openrouter'] }).notNull(),
@@ -33,7 +34,7 @@ export const agents = pgTable('agents', {
   version: integer('version').notNull().default(1),
   createdBy: uuid('created_by').references(() => users.id),
   createdAt: now(),
-});
+}, (t) => [uniqueIndex('agents_workspace_seed_key_idx').on(t.workspaceId, t.seedKey)]);
 
 export const agentVersions = pgTable(
   'agent_versions',
@@ -58,6 +59,7 @@ export const agentSkills = pgTable(
       .notNull()
       .references(() => skills.id, { onDelete: 'cascade' }),
     order: integer('order').notNull().default(0),
+    enabled: boolean('enabled').notNull().default(true),
   },
   (t) => ({ pk: primaryKey({ columns: [t.agentId, t.skillId] }) }),
 );

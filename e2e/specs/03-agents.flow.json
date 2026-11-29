@@ -1,10 +1,14 @@
 {
   "name": "Agents list renders the seeded reviewer agents",
-  "description": "Loads /agents and confirms a seeded agent (Security Reviewer) is rendered by AgentCard. Exercises the agents list route and its API fetch.",
+  "description": "Verifies the seeded active-skill count in the Agents catalog and beside the agent editor.",
   "steps": [
     { "cmd": ["open", "{BASE}/agents"], "label": "load the agents page" },
     { "cmd": ["wait", "--url", "/agents"], "label": "agents route reached" },
     { "cmd": ["wait", "--load", "networkidle"], "label": "agents fetch settles" },
-    { "cmd": ["wait", "--text", "Security Reviewer"], "label": "seeded agent card is visible" }
+    { "cmd": ["wait", "--text", "Security Reviewer"], "label": "seeded agent card is visible" },
+    { "cmd": ["wait", "--text", "3 skills"], "label": "the catalog shows the active-skill count" },
+    { "cmd": ["find", "role", "button", "click", "--name", "Test Quality Reviewer"], "label": "open the seeded agent from its card" },
+    { "cmd": ["wait", "--text", "Configuration"], "label": "the editor opens" },
+    { "cmd": ["wait", "--text", "3 skills"], "label": "the card beside the editor shows the same count" }
   ]
 }

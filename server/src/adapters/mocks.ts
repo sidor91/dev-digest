@@ -18,6 +18,7 @@ import type {
   CommitFilesPayload,
   IssueMeta,
   GitClient,
+  GitFileReadOptions,
   CloneOptions,
   UnifiedDiff,
   BlameLine,
@@ -292,6 +293,21 @@ export class MockGitClient implements GitClient {
   }
   async readFile(_repo: RepoRef, path: string): Promise<string> {
     return this.opts.files?.[path] ?? '';
+  }
+
+  async readFilesAt(
+    _repo: RepoRef,
+    _sha: string,
+    paths: string[],
+    { limit, maxBytes, accept }: GitFileReadOptions,
+  ): Promise<Map<string, string>> {
+    const files = paths.flatMap((path) => {
+      const content = this.opts.files?.[path];
+      if (!content?.trim() || content.includes('\0') || Buffer.byteLength(content) > maxBytes) return [];
+      if (accept && !accept(path, content)) return [];
+      return [[path, content] as const];
+    });
+    return new Map(files.slice(0, limit));
   }
 }
 

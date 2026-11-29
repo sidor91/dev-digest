@@ -43,7 +43,7 @@ export function ConfigTab({ agent }: { agent: Agent }) {
   // exposes it (OpenRouter) so a cheap model is easy to pick; value stays the id.
   const modelOptions = toModelOptions(models);
   const hasModel = modelOptions.some((o) => (typeof o === "string" ? o : o.value) === model);
-  if (!hasModel) modelOptions.unshift(model);
+  if (model && !hasModel) modelOptions.unshift(model);
   // Empty list after load = provider key missing/invalid (listModels failed) —
   // guide the user instead of showing a silent one-item dropdown.
   const noModels = models !== undefined && models.length === 0;
@@ -93,13 +93,17 @@ export function ConfigTab({ agent }: { agent: Agent }) {
       <FormField label={t("config.provider")}>
         <SelectInput
           value={provider}
-          onChange={(v) => setProvider(v as Provider)}
+          onChange={(v) => {
+            setProvider(v as Provider);
+            setModel("");
+          }}
           options={[...PROVIDER_OPTIONS]}
         />
       </FormField>
       <FormField
         label={t("config.model")}
         hint={noModels ? t("config.modelEmptyHint", { provider }) : t("config.modelHint")}
+        required
       >
         <SearchableSelect
           value={model}
@@ -134,7 +138,7 @@ export function ConfigTab({ agent }: { agent: Agent }) {
         <SelectInput value={OUTPUT_SCHEMA_VALUE} options={[OUTPUT_SCHEMA_VALUE]} />
       </FormField>
       <div style={s.actions}>
-        <Button kind="primary" icon="Check" onClick={save} disabled={update.isPending}>
+        <Button kind="primary" icon="Check" onClick={save} disabled={update.isPending || !model}>
           {update.isPending ? t("config.saving") : t("config.save")}
         </Button>
         {update.isSuccess && (

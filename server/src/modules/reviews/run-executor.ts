@@ -1,5 +1,5 @@
 import type { Container } from '../../platform/container.js';
-import type { Provider, Review, RunTrace, UnifiedDiff } from '@devdigest/shared';
+import type { PromptAssembly, Provider, Review, RunTrace, UnifiedDiff } from '@devdigest/shared';
 import { reviewPullRequest, countBlockers, type ReviewOutcome } from '@devdigest/reviewer-core';
 import { RunLogger } from '../../platform/run-logger.js';
 import * as schema from '../../db/schema.js';
@@ -8,6 +8,7 @@ import type { ReviewRepository, FindingRow, PullRow, ReviewRow } from './reposit
 import { REVIEW_STRATEGY } from './constants.js';
 import { taskLine } from './helpers.js';
 import { loadDiff } from './diff-loader.js';
+import type { RunSkill, RunSkillSnapshot } from './application/run-skill.js';
 
 /** Thrown by a run when the user cancels it mid-flight (between map files). */
 export class RunCancelledError extends Error {
@@ -36,6 +37,13 @@ export type RunOutcome = {
 
 type RunUsage = Pick<ReviewOutcome, 'tokensIn' | 'tokensOut' | 'costUsd' | 'costSource'>;
 
+export interface ReviewJob {
+  agent: AgentRow;
+  runId: string;
+  skills: RunSkillSnapshot[];
+  skillsUsed: RunSkill[];
+}
+
 /**
  * Owns the background execution of queued agent runs (extracted from
  * ReviewService; behaviour unchanged). Loads the diff + intent once, then
@@ -58,7 +66,7 @@ export class ReviewRunExecutor {
     workspaceId: string,
     pull: PullRow,
     repo: typeof schema.repos.$inferSelect,
-    jobs: { agent: AgentRow; runId: string }[],
+    jobs: ReviewJob[],
     logger?: Logger,
   ): Promise<void> {
     // ONE logger fanned out over every queued run: shared pre-work (diff +
@@ -77,18 +85,15 @@ export class ReviewRunExecutor {
     const failAll = async (msg: string) => {
       for (const { runId, agent } of jobs) {
         await this.repo
-          .completeAgentRun(runId, {
-            status: 'failed',
+          .finishUnsuccessfulRun(runId, {
+            status: this.container.runBus.isCancelled(runId) ? 'cancelled' : 'failed',
             durationMs: 0,
             tokensIn: 0,
             tokensOut: 0,
             findingsCount: 0,
             grounding: '0/0 passed',
             error: msg,
-          })
-          .catch(() => undefined);
-        await this.repo
-          .saveRunTrace(runId, this.traceFromBuffer(runId, pull, agent, '0/0 passed'))
+          }, this.traceFromBuffer(runId, pull, agent, '0/0 passed'))
           .catch(() => undefined);
         this.container.runBus.complete(runId);
       }
@@ -106,14 +111,15 @@ export class ReviewRunExecutor {
     }
     runLog.info(`Diff ready — ${diff.files.length} changed file(s); starting ${jobs.length} agent run(s)`);
 
-    for (const { agent, runId } of jobs) {
+    for (const job of jobs) {
+      const { agent, runId } = job;
       const agentStart = Date.now();
       logger?.info(
         { runId, agent: agent.name, provider: agent.provider, model: agent.model, prId: pull.id },
         `review: agent "${agent.name}" started (${agent.provider}/${agent.model})`,
       );
       try {
-        const outcome = await this.runOneAgent(workspaceId, pull, repo, diff, agent, runId, runLog);
+        const outcome = await this.runOneAgent(workspaceId, pull, repo, diff, job, runLog);
         logger?.info(
           {
             runId,
@@ -142,10 +148,10 @@ export class ReviewRunExecutor {
     pull: PullRow,
     repo: typeof schema.repos.$inferSelect,
     diff: UnifiedDiff,
-    agent: AgentRow,
-    runId: string,
+    job: ReviewJob,
     parentLog: RunLogger,
   ): Promise<RunOutcome> {
+    const { agent, runId, skills, skillsUsed } = job;
     const start = Date.now();
     // Narrow the fanned-out pre-work logger to THIS run; the shared diff/intent
     // events are already in this run's buffer, so the persisted trace below
@@ -154,6 +160,7 @@ export class ReviewRunExecutor {
 
     runLog.info(`Starting review with agent "${agent.name}" (${agent.provider}/${agent.model})`);
     let usage: RunUsage | undefined;
+    let sentPrompt: PromptAssembly | undefined;
 
     try {
       // Resolve the agent's LLM provider. (container.llm throws if the provider
@@ -195,6 +202,7 @@ export class ReviewRunExecutor {
         model: agent.model,
         diff,
         llm,
+        skills: skills.map((skill) => skill.body),
         // Per-agent review strategy (configured in the Agent editor); falls back
         // to the studio default. single-pass = whole diff in one call.
         strategy: agent.strategy ?? REVIEW_STRATEGY,
@@ -209,34 +217,29 @@ export class ReviewRunExecutor {
         task,
         sessionId: `${repo.owner}/${repo.name}#${pull.number}:${agent.name}`,
         onEvent: (e) => runLog.event(e.kind, e.msg, e.data),
+        onPrompt: (assembly) => {
+          // Every map chunk shares the same Skills block. Estimate it once and
+          // retain the submitted assembly if the provider throws.
+          if (sentPrompt) return;
+          sentPrompt = assembly;
+          if (!assembly.skills) return;
+
+          const tokens = this.container.tokenizer.count(assembly.skills);
+          sentPrompt = { ...assembly, skills_tokens: tokens };
+          const skillCount = skillsUsed.length;
+          const skillLabel = skillCount === 1 ? 'skill' : 'skills';
+          const tokenLabel = tokens === 1 ? 'token' : 'tokens';
+          runLog.info(`Loaded ${skillCount} ${skillLabel} (${tokens.toLocaleString('en-US')} ${tokenLabel})`);
+        },
         checkCancelled: () => {
           if (this.container.runBus.isCancelled(runId)) throw new RunCancelledError();
         },
       });
       const { tokensIn, tokensOut, costUsd, costSource, grounding } = outcome;
       usage = { tokensIn, tokensOut, costUsd, costSource };
+      if (this.container.runBus.isCancelled(runId)) throw new RunCancelledError();
 
       const keptFindings = outcome.review.findings;
-
-      // ---- Persist review + findings ----------------------------------------
-      const review = await this.repo.insertReview({
-        workspaceId,
-        prId: pull.id,
-        agentId: agent.id,
-        runId,
-        kind: 'review',
-        verdict: outcome.review.verdict,
-        summary: outcome.review.summary,
-        score: outcome.review.score,
-        model: agent.model,
-      });
-      const findingRows = await this.repo.insertFindings(review.id, keptFindings);
-      runLog.result(`Persisted review ${review.id} with ${findingRows.length} finding(s)`);
-
-      // Mark the commit this review ran against so the PR list can tell
-      // reviewed / needs-review (head moved) / stale apart.
-      await this.repo.markReviewed(pull.id, pull.headSha);
-
       const durationMs = Date.now() - start;
 
       // Deterministic blocker count (severity ≥ the agent's gate) — the signal
@@ -244,17 +247,6 @@ export class ReviewRunExecutor {
       const blockers = countBlockers(keptFindings, agent.ciFailOn);
 
       // ---- Observability: agent_runs + ONE run_traces document --------------
-      await this.repo.completeAgentRun(runId, {
-        status: 'done',
-        durationMs,
-        ...usage,
-        findingsCount: findingRows.length,
-        grounding,
-        score: outcome.review.score,
-        blockers,
-        error: null,
-      });
-
       const trace: RunTrace = {
         config: {
           agent: agent.name,
@@ -263,15 +255,19 @@ export class ReviewRunExecutor {
           model: agent.model,
           pr: pull.number,
           source: 'local',
+          ...(outcome.assembly.skills ? { skills: skillsUsed } : {}),
         },
         stats: {
           duration_ms: durationMs,
           tokens_in: tokensIn,
           tokens_out: tokensOut,
-          findings: findingRows.length,
+          findings: keptFindings.length,
           grounding,
         },
-        prompt_assembly: outcome.assembly,
+        prompt_assembly: {
+          ...outcome.assembly,
+          skills_tokens: sentPrompt?.skills_tokens,
+        },
         tool_calls: outcome.chunks.map((c) => ({
           tool: 'review_file',
           args: c.label,
@@ -285,20 +281,46 @@ export class ReviewRunExecutor {
         // diff load + intent), not just events recorded inside this method.
         log: runLog.logFor(runId),
       };
+      const persisted = await this.repo.finishSuccessfulRun(runId, {
+        status: 'done',
+        durationMs,
+        ...usage,
+        findingsCount: keptFindings.length,
+        grounding,
+        score: outcome.review.score,
+        blockers,
+        error: null,
+      }, {
+        review: {
+          workspaceId,
+          prId: pull.id,
+          agentId: agent.id,
+          kind: 'review',
+          verdict: outcome.review.verdict,
+          summary: outcome.review.summary,
+          score: outcome.review.score,
+          model: agent.model,
+        },
+        findings: keptFindings,
+        reviewedSha: pull.headSha,
+        trace,
+      });
+      if (!persisted) throw new RunCancelledError();
+
+      runLog.result(`Persisted review ${persisted.review.id} with ${persisted.findings.length} finding(s)`);
       runLog.info('Run complete; trace persisted');
-      await this.repo.saveRunTrace(runId, trace);
       this.container.runBus.complete(runId);
 
-      return { review, findings: findingRows, grounding, raw: outcome.review };
+      return { ...persisted, grounding, raw: outcome.review };
     } catch (err) {
       // Failure/cancel: persist status + the error text + the log-so-far so the
       // run (and WHY it failed) is visible on the UI after a reload.
-      const cancelled = err instanceof RunCancelledError;
+      const cancelled = err instanceof RunCancelledError || this.container.runBus.isCancelled(runId);
       const status = cancelled ? 'cancelled' : 'failed';
       const msg = cancelled ? 'Cancelled by user' : (err as Error).message;
       runLog.error(cancelled ? 'Run cancelled by user' : `Run failed: ${msg}`);
       await this.repo
-        .completeAgentRun(runId, {
+        .finishUnsuccessfulRun(runId, {
           status,
           durationMs: Date.now() - start,
           tokensIn: usage?.tokensIn ?? 0,
@@ -308,10 +330,12 @@ export class ReviewRunExecutor {
           findingsCount: 0,
           grounding: '0/0 passed',
           error: msg,
-        })
-        .catch(() => undefined);
-      await this.repo
-        .saveRunTrace(runId, this.traceFromBuffer(runId, pull, agent, '0/0 passed', Date.now() - start, usage))
+        }, this.traceFromBuffer(runId, pull, agent, '0/0 passed', {
+          durationMs: Date.now() - start,
+          usage,
+          sentPrompt,
+          skillsUsed,
+        }))
         .catch(() => undefined);
       this.container.runBus.complete(runId);
       throw err;
@@ -415,8 +439,7 @@ export class ReviewRunExecutor {
     pull: PullRow,
     agent: AgentRow,
     grounding: string,
-    durationMs = 0,
-    usage?: RunUsage,
+    details?: { durationMs: number; usage?: RunUsage; sentPrompt?: PromptAssembly; skillsUsed: RunSkill[] },
   ): RunTrace {
     return {
       config: {
@@ -426,15 +449,18 @@ export class ReviewRunExecutor {
         model: agent.model,
         pr: pull.number,
         source: 'local',
+        ...(details?.sentPrompt?.skills ? { skills: details.skillsUsed } : {}),
       },
       stats: {
-        duration_ms: durationMs,
-        tokens_in: usage?.tokensIn ?? 0,
-        tokens_out: usage?.tokensOut ?? 0,
+        duration_ms: details?.durationMs ?? 0,
+        tokens_in: details?.usage?.tokensIn ?? 0,
+        tokens_out: details?.usage?.tokensOut ?? 0,
         findings: 0,
         grounding,
       },
-      prompt_assembly: { system: agent.systemPrompt, skills: null, memory: null, specs: null, user: '' },
+      prompt_assembly: details?.sentPrompt ?? {
+        system: agent.systemPrompt, skills: null, memory: null, specs: null, user: '',
+      },
       tool_calls: [],
       raw_output: '',
       memory_pulled: [],

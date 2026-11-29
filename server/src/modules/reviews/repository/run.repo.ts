@@ -1,7 +1,8 @@
-import { and, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, or } from 'drizzle-orm';
 import type { Db } from '../../../db/client.js';
 import * as t from '../../../db/schema.js';
 import type { RunCostSource, RunSummary, RunTrace } from '@devdigest/shared';
+import type { RunSkill, RunSkillSnapshot } from '../application/run-skill.js';
 
 // ---- in-flight / history --------------------------------------------------
 
@@ -133,6 +134,39 @@ export async function reapStaleRunningRuns(db: Db): Promise<number> {
 
 // ---- observability: agent_runs + run_traces -------------------------------
 
+/** Read every selected agent's effective skills in one PostgreSQL statement. */
+export async function snapshotRunSkills(
+  db: Db,
+  workspaceId: string,
+  agentIds: string[],
+): Promise<Map<string, RunSkillSnapshot[]>> {
+  const byAgent = new Map<string, RunSkillSnapshot[]>();
+  if (agentIds.length === 0) return byAgent;
+
+  const rows = await db.select({
+    agentId: t.agentSkills.agentId,
+    skill: { id: t.skills.id, name: t.skills.name, version: t.skills.version, body: t.skills.body },
+  }).from(t.agentSkills)
+    .innerJoin(t.skills, eq(t.skills.id, t.agentSkills.skillId))
+    .innerJoin(t.agents, eq(t.agents.id, t.agentSkills.agentId))
+    .where(and(
+      inArray(t.agentSkills.agentId, agentIds),
+      eq(t.agents.workspaceId, workspaceId),
+      eq(t.skills.workspaceId, workspaceId),
+      eq(t.agentSkills.enabled, true),
+      eq(t.skills.enabled, true),
+    ))
+    .orderBy(asc(t.agentSkills.agentId), asc(t.agentSkills.order), asc(t.skills.id));
+
+  for (const { agentId, skill } of rows) {
+    if (!skill.body.trim()) continue;
+    const skills = byAgent.get(agentId);
+    if (skills) skills.push(skill);
+    else byAgent.set(agentId, [skill]);
+  }
+  return byAgent;
+}
+
 /** Create an agent_runs row in `running` state; returns its id (= the runId). */
 export async function createAgentRun(
   db: Db,
@@ -142,6 +176,7 @@ export async function createAgentRun(
     prId: string;
     provider: string | null;
     model: string | null;
+    skillsUsed: RunSkill[];
   },
 ): Promise<string> {
   const [row] = await db
@@ -152,6 +187,7 @@ export async function createAgentRun(
       prId: values.prId,
       provider: values.provider,
       model: values.model,
+      skillsUsed: values.skillsUsed,
       status: 'running',
       source: 'local',
     })
@@ -159,27 +195,31 @@ export async function createAgentRun(
   return row!.id;
 }
 
+export interface RunCompletion {
+  status: 'done' | 'failed' | 'cancelled';
+  durationMs: number;
+  tokensIn: number;
+  tokensOut: number;
+  costUsd?: number | null;
+  costSource?: RunCostSource | null;
+  findingsCount: number;
+  grounding: string;
+  score?: number | null;
+  blockers?: number | null;
+  error?: string | null;
+}
+
+/** Claim finalization before writing dependent artifacts in the same transaction. */
 export async function completeAgentRun(
-  db: Db,
+  db: Pick<Db, 'update'>,
   runId: string,
-  values: {
-    status: 'done' | 'failed' | 'cancelled';
-    durationMs: number;
-    tokensIn: number;
-    tokensOut: number;
-    costUsd?: number | null;
-    costSource?: RunCostSource | null;
-    findingsCount: number;
-    grounding: string;
-    /** Review score (0-100); null on failed/cancelled runs. */
-    score?: number | null;
-    /** Findings that tripped the agent's gate; 0 on failed/cancelled runs. */
-    blockers?: number | null;
-    /** Failure reason (status='failed') / cancellation note. Null clears it. */
-    error?: string | null;
-  },
-): Promise<void> {
-  await db
+  values: RunCompletion,
+): Promise<boolean> {
+  const running = eq(t.agentRuns.status, 'running');
+  const eligible = values.status === 'cancelled'
+    ? or(running, eq(t.agentRuns.status, 'cancelled'))
+    : running;
+  const rows = await db
     .update(t.agentRuns)
     .set({
       status: values.status,
@@ -194,11 +234,13 @@ export async function completeAgentRun(
       blockers: values.blockers ?? null,
       error: values.error ?? null,
     })
-    .where(eq(t.agentRuns.id, runId));
+    .where(and(eq(t.agentRuns.id, runId), eligible))
+    .returning({ id: t.agentRuns.id });
+  return rows.length > 0;
 }
 
 /** Persist the WHOLE run log as ONE document. PK = runId → agent_runs. */
-export async function saveRunTrace(db: Db, runId: string, trace: RunTrace): Promise<void> {
+export async function saveRunTrace(db: Pick<Db, 'insert'>, runId: string, trace: RunTrace): Promise<void> {
   await db
     .insert(t.runTraces)
     .values({ runId, trace })

@@ -3,12 +3,13 @@
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
-import type { Agent, ModelInfo, Provider, ReviewStrategy } from "@devdigest/shared";
+import { skillStatsKey } from "./skills";
+import type { Agent, AgentListItem, AgentSkillLink, ModelInfo, Provider, ReviewStrategy } from "@devdigest/shared";
 
 export function useAgents() {
   return useQuery({
     queryKey: ["agents"],
-    queryFn: () => api.get<Agent[]>("/agents"),
+    queryFn: () => api.get<AgentListItem[]>("/agents"),
   });
 }
 
@@ -65,6 +66,7 @@ export function useUpdateAgent() {
     onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: ["agents"] });
       qc.setQueryData(["agent", data.id], data);
+      qc.invalidateQueries({ queryKey: skillStatsKey });
     },
   });
 }
@@ -76,6 +78,7 @@ export function useDeleteAgent() {
     onSuccess: (_d, id) => {
       qc.invalidateQueries({ queryKey: ["agents"] });
       qc.removeQueries({ queryKey: ["agent", id] });
+      qc.invalidateQueries({ queryKey: skillStatsKey });
     },
   });
 }
@@ -87,5 +90,32 @@ export function useProviderModels(provider: Provider | null | undefined) {
     queryFn: () => api.get<ModelInfo[]>(`/providers/${provider}/models`),
     enabled: !!provider,
     staleTime: 5 * 60_000,
+  });
+}
+
+const agentSkillsKey = (id: string) => ["agent-skills", id] as const;
+export type AgentSkillSetting = Pick<AgentSkillLink, "skill_id" | "enabled">;
+
+export function useAgentSkills(id: string) {
+  return useQuery({
+    queryKey: agentSkillsKey(id),
+    queryFn: () => api.get<AgentSkillLink[]>(`/agents/${id}/skills`),
+  });
+}
+
+export function useSaveAgentSkills(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (links: AgentSkillSetting[]) =>
+      api.post<AgentSkillLink[]>(`/agents/${id}/skills`, { links }),
+    onSuccess: async (links) => {
+      await qc.cancelQueries({ queryKey: agentSkillsKey(id) });
+      qc.setQueryData(agentSkillsKey(id), links);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: agentSkillsKey(id) }),
+        qc.invalidateQueries({ queryKey: ["agents"] }),
+        qc.invalidateQueries({ queryKey: skillStatsKey }),
+      ]);
+    },
   });
 }

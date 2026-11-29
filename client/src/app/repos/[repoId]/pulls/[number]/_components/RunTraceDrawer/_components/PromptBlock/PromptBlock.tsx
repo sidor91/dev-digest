@@ -20,7 +20,12 @@ const miniBtnStyle: React.CSSProperties = {
   cursor: "pointer",
 };
 
-export function PromptBlock({ label, text, color }: { label: string; text: string; color: string }) {
+export function PromptBlock({ label, text, color, detail }: {
+  label: string;
+  text: string;
+  color: string;
+  detail?: string;
+}) {
   const t = useTranslations("runs");
   const [open, setOpen] = React.useState(false);
   const [full, setFull] = React.useState(false);
@@ -32,38 +37,33 @@ export function PromptBlock({ label, text, color }: { label: string; text: strin
   };
   return (
     <div style={s.promptRow}>
-      <div onClick={() => setOpen((o) => !o)} style={s.promptHead}>
-        <span style={s.promptDot(color)} />
-        <span style={s.promptLabel}>{label}</span>
-        <span style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8 }}>
-          <button
-            type="button"
-            title={t("trace.prompt.copy")}
-            aria-label={t("trace.prompt.copy")}
-            onClick={(e) => {
-              e.stopPropagation();
-              copy();
-            }}
-            style={miniBtnStyle}
-          >
-            {copied ? <Icon.Check size={12} /> : <Icon.Copy size={12} />}
-          </button>
-          <button
-            type="button"
-            title={t("trace.prompt.fullscreen")}
-            aria-label={t("trace.prompt.fullscreen")}
-            onClick={(e) => {
-              e.stopPropagation();
-              setFull(true);
-            }}
-            style={miniBtnStyle}
-          >
-            <Icon.ExternalLink size={12} />
-          </button>
-          <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
+      <div style={s.promptHead}>
+        <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)} style={s.promptExpand}>
+          <span aria-hidden="true" style={s.promptDot(color)} />
+          <span style={s.promptLabel}>{label}</span>
+          {detail && <span style={s.promptDetail}>{detail}</span>}
+          <span aria-hidden="true" style={s.promptToggle}>
             {open ? t("trace.collapse") : t("trace.expand")}
           </span>
-        </span>
+        </button>
+        <button
+          type="button"
+          title={t("trace.prompt.copy")}
+          aria-label={t("trace.prompt.copy")}
+          onClick={copy}
+          style={miniBtnStyle}
+        >
+          {copied ? <Icon.Check size={12} /> : <Icon.Copy size={12} />}
+        </button>
+        <button
+          type="button"
+          title={t("trace.prompt.fullscreen")}
+          aria-label={t("trace.prompt.fullscreen")}
+          onClick={() => setFull(true)}
+          style={miniBtnStyle}
+        >
+          <Icon.ExternalLink size={12} />
+        </button>
       </div>
       {open && (
         <pre className="mono" style={s.promptPre}>

@@ -31,6 +31,8 @@
     "config": {
       "model": "Model",
       "provider": "Provider",
+      "skills": "Loaded skills",
+      "skillVersion": "{name} (v{version})",
       "memoryPulled": "Memory pulled",
       "specsRead": "Specs read",
       "items": "{count, plural, one {# item} other {# items}}",
@@ -44,7 +46,8 @@
     },
     "prompt": {
       "system": "System",
-      "skills": "Skills (dynamic)",
+      "skills": "Skills",
+      "skillTokens": "{count, plural, one {~# added token} other {~# added tokens}}",
       "memory": "Memory (dynamic)",
       "repoMap": "Repo skeleton — repo-intel (dynamic)",
       "specs": "Project context (dynamic)",

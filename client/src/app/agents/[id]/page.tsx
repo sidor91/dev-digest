@@ -1,6 +1,4 @@
-/* /agents/:id — Agent Editor (A2, L03). Left agent list + Config editor
-   (model + system prompt). Tab state lives in ?tab=. Ported from
-   screen_agents.jsx. */
+/* Agent editor route. Tab state lives in ?tab=. */
 "use client";
 
 import React from "react";
@@ -9,10 +7,10 @@ import { Button, Dropdown, ErrorState, Skeleton, Icon, Badge } from "@devdigest/
 import { AppShell } from "../../../components/app-shell";
 import { AgentCard } from "../_components/AgentCard";
 import { AgentEditor } from "./_components/AgentEditor";
+import { TABS } from "./_components/AgentEditor/constants";
 import { useAgents, useAgent, useUpdateAgent } from "../../../lib/hooks/agents";
 import { ApiError } from "../../../lib/api";
-
-const VALID_TABS = ["config"];
+import styles from "./_components/agentEditorLayout.module.css";
 
 export default function AgentEditorPage() {
   const params = useParams<{ id: string }>();
@@ -24,7 +22,7 @@ export default function AgentEditorPage() {
   const { data: agent, isLoading, isError, error, refetch } = useAgent(id);
   const update = useUpdateAgent();
 
-  const tab = VALID_TABS.includes(search.get("tab") ?? "") ? search.get("tab")! : "config";
+  const tab = TABS.find((item) => item.key === search.get("tab"))?.key ?? "config";
   const setTab = (t: string) => {
     const sp = new URLSearchParams(search.toString());
     sp.set("tab", t);
@@ -52,20 +50,10 @@ export default function AgentEditorPage() {
 
   return (
     <AppShell crumb={crumb}>
-      <div style={{ display: "flex", height: "calc(100vh - 52px)" }}>
-        {/* left: agent list */}
-        <div
-          style={{
-            width: 280,
-            flexShrink: 0,
-            borderRight: "1px solid var(--border)",
-            display: "flex",
-            flexDirection: "column",
-            background: "var(--bg-surface)",
-          }}
-        >
-          <div style={{ padding: "16px 16px 12px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
+      <div className={styles.layout} data-tab={tab}>
+        <div className={styles.agentList}>
+          <div className={styles.listHeader}>
+            <div className={styles.listTitle}>
               <h1 style={{ fontSize: 18, fontWeight: 700, flex: 1 }}>Agents</h1>
               <Dropdown
                 width={210}
@@ -79,7 +67,7 @@ export default function AgentEditorPage() {
               />
             </div>
           </div>
-          <div style={{ flex: 1, overflow: "auto", padding: "0 12px 12px" }}>
+          <div className={styles.agentCards}>
             {(agents ?? []).map((a) => (
               <AgentCard
                 key={a.id}
@@ -100,15 +88,25 @@ export default function AgentEditorPage() {
           </div>
         ) : (
           <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "16px 28px 0", flexShrink: 0 }}>
+            <div className={styles.editorHeader}>
               <Icon.Cpu size={18} style={{ color: "var(--accent)" }} />
               <h1 style={{ fontSize: 18, fontWeight: 700 }}>{agent.name}</h1>
-              <Badge color="var(--text-secondary)" mono>
+              <Badge
+                color="var(--text-secondary)"
+                mono
+                style={tab === "skills" ? { whiteSpace: "normal", overflowWrap: "anywhere" } : undefined}
+              >
                 {agent.provider}/{agent.model}
               </Badge>
               {!agent.enabled && <Badge color="var(--text-muted)">disabled</Badge>}
               <div style={{ marginLeft: "auto" }}>
-                <Button kind="secondary" size="sm" icon="GitPullRequest" onClick={() => router.push("/")}>
+                <Button
+                  kind="secondary"
+                  size="sm"
+                  icon="GitPullRequest"
+                  onClick={() => router.push("/")}
+                  style={tab === "skills" ? { whiteSpace: "normal" } : undefined}
+                >
                   Run on a PR…
                 </Button>
               </div>
