@@ -164,7 +164,10 @@ export interface GitHubClient {
   commitFiles(repo: RepoRef, payload: CommitFilesPayload): Promise<{ branch: string }>;
   /** The open PR whose head is `branch`, if any (so re-publish reuses it). */
   findOpenPr(repo: RepoRef, branch: string): Promise<{ url: string } | null>;
-  getIssue(repo: RepoRef, n: number): Promise<IssueMeta>;
+  getIssue(repo: RepoRef, n: number, signal?: AbortSignal): Promise<IssueMeta>;
+  listLinkedIssues?(repo: RepoRef, n: number, signal: AbortSignal): Promise<{ repo: RepoRef; number: number }[]>;
+  getFileAt?(repo: RepoRef, ref: string, path: string, maxBytes: number, signal: AbortSignal):
+    Promise<{ sha: string; text: string } | { status: 'limit' } | undefined>;
   /** GET /user — for "posting as @user". */
   currentLogin(): Promise<string>;
 }
@@ -210,6 +213,7 @@ export interface GitFileReadOptions {
   maxBytes: number;
   /** Runs before a file counts toward the limit. */
   accept?: (path: string, content: string) => boolean;
+  onFileOverLimit?: (path: string) => void;
 }
 
 export interface GitClient {
@@ -223,6 +227,7 @@ export interface GitClient {
    */
   sync(repo: RepoRef, branch: string): Promise<{ head: string }>;
   currentHead(repo: RepoRef): Promise<string>;
+  resolveCommit(repo: RepoRef, ref: string): Promise<string>;
   diff(repo: RepoRef, base: string, head: string): Promise<UnifiedDiff>;
   /**
    * Names of files changed between two commits (`git diff --name-only base..head`).

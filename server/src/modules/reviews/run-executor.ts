@@ -9,6 +9,8 @@ import { REVIEW_STRATEGY } from './constants.js';
 import { taskLine } from './helpers.js';
 import { loadDiff } from './diff-loader.js';
 import type { RunSkill, RunSkillSnapshot } from './application/run-skill.js';
+import type { IntentLaunch, PreparedIntent, RefreshPullDetail } from './application/intent-launch.js';
+import { unavailableIntent, type IntentTraceData } from './domain/intent.js';
 
 /** Thrown by a run when the user cancels it mid-flight (between map files). */
 export class RunCancelledError extends Error {
@@ -55,6 +57,8 @@ export class ReviewRunExecutor {
     private container: Container,
     private repo: ReviewRepository,
     private agents: Container['agentsRepo'],
+    private intent: IntentLaunch,
+    private refreshPullDetail: RefreshPullDetail,
   ) {}
 
   /**
@@ -64,11 +68,13 @@ export class ReviewRunExecutor {
    */
   async executeRuns(
     workspaceId: string,
-    pull: PullRow,
+    initialPull: PullRow,
     repo: typeof schema.repos.$inferSelect,
+    attempt: number,
     jobs: ReviewJob[],
     logger?: Logger,
   ): Promise<void> {
+    let pull = initialPull;
     // ONE logger fanned out over every queued run: shared pre-work (diff +
     // intent) is streamed into each target agent's Live Log and persisted into
     // each run's trace. Per-agent work below narrows it to a single run.
@@ -100,16 +106,64 @@ export class ReviewRunExecutor {
     };
 
     let diff: UnifiedDiff;
+    let diffBaseSha: string | null;
+    let commits: string[];
     try {
-      diff = await runLog.step('Loading PR diff', () => loadDiff(this.container, this.repo, workspaceId, pull, repo), {
-        kind: 'tool',
-      });
+      const capture = async () => {
+        const revision = await this.repo.loadPullRevision(workspaceId, pull.id);
+        if (!revision) throw new Error('Pull request no longer exists');
+        pull = revision.pull;
+        return revision;
+      };
+      const captured = await runLog.step('Loading PR diff', async () => {
+        const local = await capture();
+        try {
+          return { ...local, ...await loadDiff(this.container, pull, repo, local.files, local.matchingDiff) };
+        } catch (error) {
+          try {
+            await this.refreshPullDetail({ workspaceId, prId: pull.id, number: pull.number, repo });
+          } catch {
+            throw error;
+          }
+          const latest = await capture();
+          return { ...latest, ...await loadDiff(this.container, pull, repo, latest.files, latest.matchingDiff) };
+        }
+      }, { kind: 'tool' });
+      diff = captured.diff;
+      diffBaseSha = captured.baseSha;
+      commits = captured.commits;
     } catch (err) {
       runLog.error(`Failed to load PR diff: ${(err as Error).message}`);
       await failAll(`Failed to load PR diff: ${(err as Error).message}`);
       return;
     }
-    runLog.info(`Diff ready — ${diff.files.length} changed file(s); starting ${jobs.length} agent run(s)`);
+    runLog.info(`Diff ready — ${diff.files.length} changed file(s)`);
+    let prepared: PreparedIntent;
+    const start = Date.now();
+    runLog.info('Preparing PR Intent…');
+    try {
+      prepared = await this.intent.prepare({ workspaceId, prId: pull.id, attempt, repo, number: pull.number, pull, diff, diffBaseSha, commits });
+    } catch {
+      prepared = {
+        snapshot: unavailableIntent(),
+        trace: {
+          status: 'unavailable', cache_hit: false, provider: null, model: null, duration_ms: Date.now() - start,
+          tokens_in: 0, tokens_out: 0, cost_usd: null, cost_source: null, source_counts: {}, error: 'classifier',
+        },
+      };
+    }
+    const trace = prepared.trace;
+    const cost = trace.cost_usd === null ? 'cost unavailable' : `$${trace.cost_usd.toFixed(6)}`;
+    const status = trace.status === 'incomplete' ? 'incomplete sources' : trace.status;
+    const sources = Object.entries(trace.source_counts).map(([kind, count]) => `${count} ${kind.replaceAll('_', ' ')}`).join(', ');
+    const sourceFailures = Object.entries(trace.source_failures ?? {}).map(([kind, count]) => `${count} ${kind}`).join(', ');
+    runLog.result([
+      `Intent ${status}${trace.cache_hit ? ' (cached)' : ''}`,
+      trace.model ? `${trace.provider}/${trace.model}` : 'model unavailable',
+      `${trace.duration_ms} ms`, `${trace.tokens_in} in / ${trace.tokens_out} out`,
+      cost, sources || 'no sources', ...(sourceFailures ? [`source failures: ${sourceFailures}`] : []),
+      ...(trace.error ? [`${trace.error} error`] : []),
+    ].join(' · '), trace);
 
     for (const job of jobs) {
       const { agent, runId } = job;
@@ -119,7 +173,7 @@ export class ReviewRunExecutor {
         `review: agent "${agent.name}" started (${agent.provider}/${agent.model})`,
       );
       try {
-        const outcome = await this.runOneAgent(workspaceId, pull, repo, diff, job, runLog);
+        const outcome = await this.runOneAgent(workspaceId, pull, repo, diff, prepared, job, runLog);
         logger?.info(
           {
             runId,
@@ -148,6 +202,7 @@ export class ReviewRunExecutor {
     pull: PullRow,
     repo: typeof schema.repos.$inferSelect,
     diff: UnifiedDiff,
+    prepared: PreparedIntent,
     job: ReviewJob,
     parentLog: RunLogger,
   ): Promise<RunOutcome> {
@@ -214,6 +269,14 @@ export class ReviewRunExecutor {
         // PR author's description/body — untrusted; assemblePrompt wraps +
         // truncates it. Omitted when the PR has no body.
         ...(pull.body ? { prDescription: pull.body } : {}),
+        prIdentity: { title: pull.title, author: pull.author },
+        ...(prepared.snapshot.status !== 'unavailable' ? {
+          prIntent: {
+            intent: prepared.snapshot.intent, in_scope: prepared.snapshot.in_scope,
+            out_of_scope: prepared.snapshot.out_of_scope, confidence: prepared.snapshot.confidence,
+            reason: prepared.snapshot.reason,
+          },
+        } : {}),
         task,
         sessionId: `${repo.owner}/${repo.name}#${pull.number}:${agent.name}`,
         onEvent: (e) => runLog.event(e.kind, e.msg, e.data),
@@ -264,6 +327,7 @@ export class ReviewRunExecutor {
           findings: keptFindings.length,
           grounding,
         },
+        intent: prepared.trace,
         prompt_assembly: {
           ...outcome.assembly,
           skills_tokens: sentPrompt?.skills_tokens,
@@ -335,6 +399,7 @@ export class ReviewRunExecutor {
           usage,
           sentPrompt,
           skillsUsed,
+          intent: prepared.trace,
         }))
         .catch(() => undefined);
       this.container.runBus.complete(runId);
@@ -439,7 +504,7 @@ export class ReviewRunExecutor {
     pull: PullRow,
     agent: AgentRow,
     grounding: string,
-    details?: { durationMs: number; usage?: RunUsage; sentPrompt?: PromptAssembly; skillsUsed: RunSkill[] },
+    details?: { durationMs: number; usage?: RunUsage; sentPrompt?: PromptAssembly; skillsUsed: RunSkill[]; intent: IntentTraceData },
   ): RunTrace {
     return {
       config: {
@@ -458,6 +523,7 @@ export class ReviewRunExecutor {
         findings: 0,
         grounding,
       },
+      intent: details?.intent,
       prompt_assembly: details?.sentPrompt ?? {
         system: agent.systemPrompt, skills: null, memory: null, specs: null, user: '',
       },

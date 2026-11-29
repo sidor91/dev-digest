@@ -279,6 +279,9 @@ export class MockGitClient implements GitClient {
   async diffNameOnly(): Promise<string[]> {
     return this.opts.diffNameOnly ?? [];
   }
+  async resolveCommit(): Promise<string> {
+    return 'b'.repeat(40);
+  }
   async diff(): Promise<UnifiedDiff> {
     const raw =
       this.opts.diff ??
@@ -299,11 +302,15 @@ export class MockGitClient implements GitClient {
     _repo: RepoRef,
     _sha: string,
     paths: string[],
-    { limit, maxBytes, accept }: GitFileReadOptions,
+    { limit, maxBytes, accept, onFileOverLimit }: GitFileReadOptions,
   ): Promise<Map<string, string>> {
     const files = paths.flatMap((path) => {
       const content = this.opts.files?.[path];
-      if (!content?.trim() || content.includes('\0') || Buffer.byteLength(content) > maxBytes) return [];
+      if (!content?.trim() || content.includes('\0')) return [];
+      if (Buffer.byteLength(content) > maxBytes) {
+        onFileOverLimit?.(path);
+        return [];
+      }
       if (accept && !accept(path, content)) return [];
       return [[path, content] as const];
     });

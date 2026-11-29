@@ -69,6 +69,33 @@ describe('reviewPullRequest (engine)', () => {
     expect(events.some((m) => m.includes('Citation grounding'))).toBe(true);
   });
 
+  it('sends the same untrusted intent to each map request and keeps a grounded critical finding outside scope', async () => {
+    const llm = new MockLLMProvider('openai', { structured: fixture });
+    const complete = llm.completeStructured.bind(llm);
+    const sent: string[] = [];
+    llm.completeStructured = async (req) => {
+      sent.push(req.messages.map((message) => message.content).join('\n'));
+      return complete(req);
+    };
+    const diff = await new MockGitClient().diff();
+    const result = await reviewPullRequest({
+      systemPrompt: 'security reviewer', model: 'mock', llm, strategy: 'map-reduce',
+      diff: { ...diff, files: [...diff.files, { ...diff.files[0]!, path: 'other.ts' }] },
+      prIdentity: { title: 'Add login', author: 'alice' },
+      prIntent: { intent: 'Add login', in_scope: ['Login'], out_of_scope: ['Secrets'], confidence: 'high', reason: null },
+    });
+    expect(sent).toHaveLength(2);
+    for (const request of sent) {
+      expect(request).toContain('<untrusted source="pr-intent">');
+      expect(request).toContain('Secrets');
+      expect(request).toContain('<untrusted source="pr-identity">');
+      expect(request).toMatch(/never.*descope/i);
+    }
+    expect(result.review.findings.some((finding) => finding.severity === 'CRITICAL' && finding.file === 'src/config.ts')).toBe(true);
+    expect(result.assembly.user).not.toContain('Secrets');
+    expect(result.assembly.user).not.toContain('alice');
+  });
+
   it('exposes the submitted Skills block to the trace even when the provider fails', async () => {
     const llm = new MockLLMProvider();
     const diff = await new MockGitClient().diff();

@@ -1,11 +1,11 @@
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
-import { RunRequest } from '@devdigest/shared';
+import { PullIntent, RunRequest } from '@devdigest/shared';
 import type { RunEvent } from '@devdigest/shared';
 import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
 import { NotFoundError } from '../../platform/errors.js';
-import { ReviewService } from './service.js';
+import type { ReviewService } from './service.js';
 
 /**
  * reviews module.
@@ -16,10 +16,12 @@ import { ReviewService } from './service.js';
  *   POST   /findings/:id/(accept|dismiss)              → finding actions
  */
 const FINDING_ACTIONS = ['accept', 'dismiss'] as const;
-export default async function reviewsRoutes(appBase: FastifyInstance) {
+export default async function reviewsRoutes(appBase: FastifyInstance, { service, readIntent }: {
+  service: ReviewService;
+  readIntent: (workspaceId: string, prId: string) => Promise<PullIntent | undefined>;
+}) {
   const app = appBase.withTypeProvider<ZodTypeProvider>();
   const { container } = app;
-  const service = new ReviewService(container);
 
   // ---- Run a review (manual trigger) -------------------------------
   // Tight per-route limit: each call can fan out to expensive LLM runs.
@@ -41,6 +43,13 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
       req.log,
     );
     return { pr_id: req.params.id, runs, reviews };
+  });
+
+  app.get('/pulls/:id/intent', { schema: { params: IdParams, response: { 200: PullIntent } } }, async (req) => {
+    const { workspaceId } = await getContext(container, req);
+    const intent = await readIntent(workspaceId, req.params.id);
+    if (!intent) throw new NotFoundError('Pull request not found');
+    return intent;
   });
 
   // ---- SSE: live run events (replay buffer first, then live; ends on done) -

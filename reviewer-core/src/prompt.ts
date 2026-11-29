@@ -66,6 +66,14 @@ export interface PromptParts {
    * undefined → section omitted.
    */
   prDescription?: string;
+  prIdentity?: { title: string; author: string };
+  prIntent?: {
+    intent: string | null;
+    in_scope: readonly string[];
+    out_of_scope: readonly string[];
+    confidence: 'high' | 'medium' | 'low' | null;
+    reason: string | null;
+  };
   /** The unified diff / user task (untrusted content). */
   diff: string;
   /** Optional task framing line, e.g. "Review PR #482 '…'". */
@@ -103,6 +111,13 @@ export function assemblePrompt(parts: PromptParts): AssembledPrompt {
 
   const userSections: string[] = [];
   if (parts.task) userSections.push(parts.task);
+  const privateSections: string[] = [];
+  if (parts.prIdentity) {
+    privateSections.push(`## PR identity\n${wrapUntrusted('pr-identity', JSON.stringify(parts.prIdentity))}`);
+  }
+  if (parts.prIntent) {
+    privateSections.push(`## PR Intent\n${wrapUntrusted('pr-intent', JSON.stringify(parts.prIntent))}`);
+  }
   if (prDescription) {
     userSections.push(`## PR description\n${wrapUntrusted('pr-description', prDescription)}`);
   }
@@ -119,7 +134,10 @@ export function assemblePrompt(parts: PromptParts): AssembledPrompt {
   }
   userSections.push(`## Diff to review\n${wrapUntrusted('diff', parts.diff)}`);
 
-  const user = userSections.join('\n\n');
+  const traceUser = userSections.join('\n\n');
+  const user = parts.task
+    ? [userSections[0], ...privateSections, ...userSections.slice(1)].join('\n\n')
+    : [...privateSections, ...userSections].join('\n\n');
 
   const messages: ChatMessage[] = [
     { role: 'system', content: system },
@@ -134,7 +152,8 @@ export function assemblePrompt(parts: PromptParts): AssembledPrompt {
     callers: parts.callers ?? null,
     repo_map: parts.repoMap ?? null,
     pr_description: prDescription ?? null,
-    user,
+    // Intent and identity are supplied to the model but excluded from telemetry.
+    user: traceUser,
   };
 
   return { messages, assembly };

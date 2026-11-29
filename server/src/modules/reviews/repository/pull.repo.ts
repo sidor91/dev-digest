@@ -1,7 +1,6 @@
-import { and, eq } from 'drizzle-orm';
+import { and, asc, desc, eq } from 'drizzle-orm';
 import type { Db } from '../../../db/client.js';
 import * as t from '../../../db/schema.js';
-import type { Intent } from '@devdigest/shared';
 import type { PullRow } from '../../../db/rows.js';
 
 // ---- PR lookup (workspace-scoped) -----------------------------------------
@@ -26,11 +25,21 @@ export async function getRepo(
   return row;
 }
 
-export async function getPrFiles(
-  db: Db,
-  prId: string,
-): Promise<(typeof t.prFiles.$inferSelect)[]> {
-  return db.select().from(t.prFiles).where(eq(t.prFiles.prId, prId));
+export async function loadPullRevision(db: Db, workspaceId: string, prId: string) {
+  return db.transaction(async (tx) => {
+    const [pull] = await tx.select().from(t.pullRequests)
+      .where(and(eq(t.pullRequests.workspaceId, workspaceId), eq(t.pullRequests.id, prId)));
+    if (!pull) return undefined;
+    const matchingDiff = !pull.detailHeadSha || (pull.detailHeadSha === pull.headSha && pull.detailBaseSha === pull.baseSha);
+    const files = matchingDiff
+      ? await tx.select().from(t.prFiles).where(eq(t.prFiles.prId, prId)).orderBy(asc(t.prFiles.path))
+      : [];
+    const commits = matchingDiff
+      ? await tx.select({ message: t.prCommits.message }).from(t.prCommits)
+        .where(eq(t.prCommits.prId, prId)).orderBy(desc(t.prCommits.committedAt), asc(t.prCommits.sha)).limit(12)
+      : [];
+    return { pull, files, commits: commits.map(({ message }) => message.slice(0, 300)), matchingDiff };
+  }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
 }
 
 /**
@@ -41,28 +50,5 @@ export async function markReviewed(db: Pick<Db, 'update'>, prId: string, sha: st
   await db
     .update(t.pullRequests)
     .set({ lastReviewedSha: sha })
-    .where(eq(t.pullRequests.id, prId));
-}
-
-// ---- intent ---------------------------------------------------------------
-
-export async function upsertIntent(db: Db, prId: string, intent: Intent): Promise<void> {
-  await db
-    .insert(t.prIntent)
-    .values({
-      prId,
-      intent: intent.intent,
-      inScope: intent.in_scope,
-      outOfScope: intent.out_of_scope,
-    })
-    .onConflictDoUpdate({
-      target: t.prIntent.prId,
-      set: { intent: intent.intent, inScope: intent.in_scope, outOfScope: intent.out_of_scope },
-    });
-}
-
-export async function getIntent(db: Db, prId: string): Promise<Intent | undefined> {
-  const [row] = await db.select().from(t.prIntent).where(eq(t.prIntent.prId, prId));
-  if (!row) return undefined;
-  return { intent: row.intent, in_scope: row.inScope, out_of_scope: row.outOfScope };
+    .where(and(eq(t.pullRequests.id, prId), eq(t.pullRequests.headSha, sha)));
 }

@@ -2,7 +2,7 @@ import type { Container } from '../../platform/container.js';
 import type { UnifiedDiff } from '@devdigest/shared';
 import { parseUnifiedDiff } from '../../adapters/git/diff-parser.js';
 import * as schema from '../../db/schema.js';
-import type { ReviewRepository, PullRow } from './repository.js';
+import type { PullRow } from './repository.js';
 
 /**
  * Load the unified diff for a PR. Prefers a real `git diff base...head`; falls
@@ -11,27 +11,28 @@ import type { ReviewRepository, PullRow } from './repository.js';
  */
 export async function loadDiff(
   container: Container,
-  repo: ReviewRepository,
-  workspaceId: string,
   pull: PullRow,
   repoRow: typeof schema.repos.$inferSelect,
-): Promise<UnifiedDiff> {
+  files: (typeof schema.prFiles.$inferSelect)[],
+  matchingDiff: boolean,
+): Promise<{ diff: UnifiedDiff; baseSha: string | null }> {
   try {
-    const diff = await container.git.diff(
-      { owner: repoRow.owner, name: repoRow.name },
-      pull.base,
-      pull.headSha,
-    );
-    if (diff.files.length > 0) return diff;
+    const repo = { owner: repoRow.owner, name: repoRow.name };
+    const git = container.git;
+    const baseSha = pull.baseSha ?? await git.resolveCommit(repo, pull.base);
+    const diff = await git.diff(repo, baseSha, pull.headSha);
+    if (diff.files.length > 0 || (matchingDiff && pull.detailHeadSha && pull.filesCount === 0)) return { diff, baseSha };
   } catch {
     /* fall through to pr_files reconstruction */
   }
-  return diffFromPrFiles(repo, pull.id);
+  if (!matchingDiff || (!files.length && (!pull.detailHeadSha || pull.filesCount > 0))) {
+    throw new Error('No local diff is available for this PR revision. Refresh the PR and try again.');
+  }
+  return { diff: diffFromPrFiles(files), baseSha: pull.baseSha };
 }
 
 /** Reconstruct a UnifiedDiff from persisted pr_files patches. */
-export async function diffFromPrFiles(repo: ReviewRepository, prId: string): Promise<UnifiedDiff> {
-  const files = await repo.getPrFiles(prId);
+function diffFromPrFiles(files: (typeof schema.prFiles.$inferSelect)[]): UnifiedDiff {
   const parts: string[] = [];
   for (const f of files) {
     if (!f.patch) continue;

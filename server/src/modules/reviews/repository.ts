@@ -1,15 +1,15 @@
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
-import type { Finding, Intent, RunSummary, RunTrace } from '@devdigest/shared';
+import type { Finding, RunSummary, RunTrace } from '@devdigest/shared';
 
 /**
  * A2 — review data-access. The ONLY layer touching the DB for the review
- * domain. Owns `reviews`, `findings`, `pr_intent`, and persists the
+ * domain. Owns `reviews`, `findings`, and persists the
  * observability rows `agent_runs` + `run_traces` (one trace doc per run).
  * Workspace scoping is enforced via the PR (which carries workspace_id).
  *
  * The query implementations are colocated, split by aggregate, under
- * `./repository/` (review+findings, agent runs, pull/intent). This class
+ * `./repository/` (review+findings, agent runs, pull revision). This class
  * composes them so its public API stays identical.
  */
 
@@ -20,7 +20,6 @@ export type ReviewRow = typeof t.reviews.$inferSelect;
 
 import * as reviewRepo from './repository/review.repo.js';
 import * as runRepo from './repository/run.repo.js';
-import type { RunSkill, RunSkillSnapshot } from './application/run-skill.js';
 import * as pullRepo from './repository/pull.repo.js';
 
 export class ReviewRepository {
@@ -36,8 +35,8 @@ export class ReviewRepository {
     return pullRepo.getRepo(this.db, repoId);
   }
 
-  getPrFiles(prId: string): Promise<(typeof t.prFiles.$inferSelect)[]> {
-    return pullRepo.getPrFiles(this.db, prId);
+  loadPullRevision(workspaceId: string, prId: string) {
+    return pullRepo.loadPullRevision(this.db, workspaceId, prId);
   }
 
   // ---- reviews + findings -------------------------------------------------
@@ -108,33 +107,7 @@ export class ReviewRepository {
     return reviewRepo.setFindingDismissed(this.db, findingId, at);
   }
 
-  // ---- intent -------------------------------------------------------------
-
-  upsertIntent(prId: string, intent: Intent): Promise<void> {
-    return pullRepo.upsertIntent(this.db, prId, intent);
-  }
-
-  getIntent(prId: string): Promise<Intent | undefined> {
-    return pullRepo.getIntent(this.db, prId);
-  }
-
   // ---- observability: agent_runs + run_traces ----------------------------
-
-  snapshotRunSkills(workspaceId: string, agentIds: string[]): Promise<Map<string, RunSkillSnapshot[]>> {
-    return runRepo.snapshotRunSkills(this.db, workspaceId, agentIds);
-  }
-
-  /** Create an agent_runs row in `running` state; returns its id (= the runId). */
-  createAgentRun(values: {
-    workspaceId: string;
-    agentId: string | null;
-    prId: string;
-    provider: string | null;
-    model: string | null;
-    skillsUsed: RunSkill[];
-  }): Promise<string> {
-    return runRepo.createAgentRun(this.db, values);
-  }
 
   async finishSuccessfulRun(
     runId: string,

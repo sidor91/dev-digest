@@ -5,7 +5,7 @@ import { waitForPrRuns } from './helpers/runs.js';
 import { buildApp } from '../src/app.js';
 import { loadConfig } from '../src/platform/config.js';
 import { seed } from '../src/db/seed.js';
-import { MockLLMProvider, MockEmbedder, MockGitClient } from '../src/adapters/mocks.js';
+import { MockLLMProvider, MockEmbedder, MockGitClient, MockSecretsProvider } from '../src/adapters/mocks.js';
 import * as t from '../src/db/schema.js';
 import { eq } from 'drizzle-orm';
 import type { Review, RunTrace, Skill, StructuredRequest } from '@devdigest/shared';
@@ -116,6 +116,7 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
       config: config(),
       db: pg.handle.db,
       overrides: {
+        secrets: new MockSecretsProvider(),
         embedder: new MockEmbedder(),
         git: new MockGitClient({ diff: DIFF }),
         llm: {
@@ -405,6 +406,7 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
       config: config(),
       db: pg.handle.db,
       overrides: {
+        secrets: new MockSecretsProvider(),
         git,
         llm: { openai: llm, anthropic: llm, openrouter: llm },
         tokenizer: { count },
@@ -438,6 +440,10 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
         expect(events.payload).not.toMatch(/Loaded \d+ skills?\b/);
       }
       return trace;
+    }
+
+    function withoutPrIdentity(prompt: string | undefined) {
+      return prompt?.replace(/## PR identity\n<untrusted source="pr-identity">[\s\S]*?<\/untrusted>\n\n/, '');
     }
 
     function userPrompts(agentName: string): string[] {
@@ -528,8 +534,8 @@ ${orderedLater.body}`;
 ${orderedLater.body}`;
       expect(firstTrace.prompt_assembly).toMatchObject({ skills: firstBlock, skills_tokens: 17 });
       expect(secondTrace.prompt_assembly).toMatchObject({ skills: secondBlock, skills_tokens: 17 });
-      expect(userPrompts(first!.name)[0]).toBe(firstTrace.prompt_assembly.user);
-      expect(userPrompts(second!.name)[0]).toBe(secondTrace.prompt_assembly.user);
+      expect(withoutPrIdentity(userPrompts(first!.name)[0])).toBe(firstTrace.prompt_assembly.user);
+      expect(withoutPrIdentity(userPrompts(second!.name)[0])).toBe(secondTrace.prompt_assembly.user);
       expect(userPrompts(first!.name)[0]).toContain(`${firstBlock}
 
 ## Diff to review`);
@@ -543,7 +549,7 @@ ${orderedLater.body}`;
         expect(trace.prompt_assembly.skills_tokens).toBeUndefined();
         expect(trace.config.skills).toBeUndefined();
         expect(trace.stats.findings).toBe(1);
-        expect(userPrompts(agent.name)[0]).toBe(trace.prompt_assembly.user);
+        expect(withoutPrIdentity(userPrompts(agent.name)[0])).toBe(trace.prompt_assembly.user);
         expect(userPrompts(agent.name)[0]).not.toContain('## Skills / rules');
         const [row] = await db.select().from(t.agentRuns).where(eq(t.agentRuns.id, run.run_id));
         expect(row).toMatchObject({ status: 'done', skillsUsed: [], findingsCount: 1 });
@@ -579,7 +585,7 @@ ${orderedEarlier.body}`;
         { id: orderedLater.id, name: 'New title', version: 2 },
         originalSnapshots[0],
       ]);
-      expect(userPrompts(first!.name)[1]).toBe(nextTrace.prompt_assembly.user);
+      expect(withoutPrIdentity(userPrompts(first!.name)[1])).toBe(nextTrace.prompt_assembly.user);
       expect(await traceFor(firstRun, firstSkillLog)).toEqual(firstTrace);
       for (const block of [firstBlock, secondBlock, newBlock]) {
         expect(count.mock.calls.filter(([text]) => text === block)).toHaveLength(1);
@@ -619,6 +625,7 @@ ${orderedEarlier.body}`;
       config: config(),
       db,
       overrides: {
+        secrets: new MockSecretsProvider(),
         git: new MockGitClient({ diff: DIFF }),
         llm: { openai: llm },
         tokenizer: { count: () => 10 },

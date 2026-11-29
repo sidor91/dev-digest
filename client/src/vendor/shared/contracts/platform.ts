@@ -52,8 +52,8 @@ export const FEATURE_MODELS: FeatureModelDef[] = [
     id: 'review_intent',
     label: 'PR Review · Intent',
     description: 'Derives a PR’s intent and scope before review.',
-    defaultProvider: 'openai',
-    defaultModel: 'gpt-4.1',
+    defaultProvider: 'openrouter',
+    defaultModel: 'openai/gpt-4.1-mini',
   },
   {
     id: 'risk_brief',
@@ -163,6 +163,8 @@ export const PrMeta = z.object({
   author: z.string(),
   branch: z.string(),
   base: z.string(),
+  base_sha: z.string().nullish(),
+  body: z.string().nullish(),
   head_sha: z.string(),
   additions: z.number().int(),
   deletions: z.number().int(),
@@ -204,7 +206,6 @@ export const IssueMeta = z.object({
 export type IssueMeta = z.infer<typeof IssueMeta>;
 
 export const PrDetail = PrMeta.extend({
-  body: z.string().nullish(),
   files: z.array(PrFile),
   commits: z.array(PrCommit),
   linked_issue: IssueMeta.nullish(),

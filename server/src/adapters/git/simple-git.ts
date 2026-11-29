@@ -219,8 +219,17 @@ export class SimpleGitClient implements GitClient {
     return (await this.git(repo).revparse(['HEAD'])).trim();
   }
 
+  async resolveCommit(repo: RepoRef, ref: string): Promise<string> {
+    const sha = (await this.git(repo).env('GIT_NO_REPLACE_OBJECTS', '1')
+      .raw(['rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`])).trim();
+    if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(sha)) throw new Error('Could not resolve Git commit');
+    return sha;
+  }
+
   async diff(repo: RepoRef, base: string, head: string): Promise<UnifiedDiff> {
-    const raw = await this.git(repo).diff([`${base}...${head}`]);
+    const raw = await this.git(repo).env('GIT_NO_REPLACE_OBJECTS', '1').diff([
+      '--no-ext-diff', '--no-textconv', `${base}...${head}`, '--',
+    ]);
     return parseUnifiedDiff(raw);
   }
 
@@ -269,7 +278,7 @@ export class SimpleGitClient implements GitClient {
     repo: RepoRef,
     sha: string,
     paths: string[],
-    { limit, maxBytes, accept }: GitFileReadOptions,
+    { limit, maxBytes, accept, onFileOverLimit }: GitFileReadOptions,
   ): Promise<Map<string, string>> {
     if (!/^[0-9a-f]{40}$/i.test(sha)) throw new Error('Expected a full commit SHA');
     const git = this.git(repo).env('GIT_NO_REPLACE_OBJECTS', '1');
@@ -286,7 +295,9 @@ export class SimpleGitClient implements GitClient {
       for (const entry of tree.split('\0')) {
         // Check tree mode as well as object type. Symlinks also have blob objects.
         const match = /^100(?:644|755) blob ([0-9a-f]{40}) +([0-9]+)\t([\s\S]+)$/.exec(entry);
-        if (match && Number(match[2]) <= maxBytes) blobs.set(match[3]!, match[1]!);
+        if (!match) continue;
+        if (Number(match[2]) > maxBytes) onFileOverLimit?.(match[3]!);
+        else blobs.set(match[3]!, match[1]!);
       }
       for (const path of batch) {
         if (files.size === limit) break;

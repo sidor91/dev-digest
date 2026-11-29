@@ -1,6 +1,6 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../../db/client.js';
-import { agentRuns, deletedRunCosts } from '../../db/schema.js';
+import { agentRuns, deletedRunCosts, prIntentUsage } from '../../db/schema.js';
 
 /** All runs contribute once. A delete moves its contribution between tables in one transaction. */
 export async function reviewCostsForPulls(db: Db, workspaceId: string, prIds: string[]) {
@@ -18,6 +18,11 @@ export async function reviewCostsForPulls(db: Db, workspaceId: string, prIds: st
       .select({ prId: deletedRunCosts.prId, costUsd: deletedRunCosts.costUsd, costSource: deletedRunCosts.costSource })
       .from(deletedRunCosts)
       .where(and(eq(deletedRunCosts.workspaceId, workspaceId), inArray(deletedRunCosts.prId, prIds))),
+    )
+    .unionAll(db
+      .select({ prId: prIntentUsage.prId, costUsd: prIntentUsage.costUsd, costSource: prIntentUsage.costSource })
+      .from(prIntentUsage)
+      .where(and(eq(prIntentUsage.workspaceId, workspaceId), inArray(prIntentUsage.prId, prIds))),
     )
     .as('review_costs');
 

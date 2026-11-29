@@ -9,6 +9,7 @@ import { notify } from "../toast";
 import type {
   FindingActionKind,
   PrReviewComment,
+  PullIntent,
   ReviewRecord,
   ReviewRunResponse,
   RunEvent,
@@ -21,6 +22,21 @@ export interface ActiveRun {
   agent_id: string | null;
   agent_name: string | null;
   ran_at: string | null;
+}
+
+/** Read the locally prepared intent, and keep it current while a review is running. */
+export function usePullIntent(prId: string | null | undefined, running: boolean, refreshedAt: number) {
+  const queryClient = useQueryClient();
+  React.useEffect(() => {
+    if (prId) void queryClient.invalidateQueries({ queryKey: ["pull-intent", prId] });
+  }, [prId, refreshedAt, running, queryClient]);
+  return useQuery({
+    queryKey: ["pull-intent", prId],
+    queryFn: () => api.get<PullIntent>(`/pulls/${prId}/intent`),
+    enabled: !!prId,
+    refetchInterval: running ? 3000 : false,
+    retry: false,
+  });
 }
 
 /** In-flight runs for a PR, from the server (agent_runs where status='running').

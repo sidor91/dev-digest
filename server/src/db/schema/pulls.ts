@@ -1,6 +1,9 @@
-import { pgTable, uuid, text, integer, timestamp, uniqueIndex, index } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { pgTable, pgSequence, uuid, text, bigint, integer, timestamp, uniqueIndex, index } from 'drizzle-orm/pg-core';
 import { workspaces } from './core';
 import { repos } from './repos';
+
+export const pullImportOrder = pgSequence('pull_import_order');
 
 export const pullRequests = pgTable(
   'pull_requests',
@@ -18,6 +21,12 @@ export const pullRequests = pgTable(
     branch: text('branch').notNull(),
     base: text('base').notNull(),
     headSha: text('head_sha').notNull(),
+    baseSha: text('base_sha'),
+    detailHeadSha: text('detail_head_sha'),
+    detailBaseSha: text('detail_base_sha'),
+    linkedIssueNumber: integer('linked_issue_number'),
+    importOrder: bigint('import_order', { mode: 'bigint' }).notNull().default(sql`0`),
+    intentAttempt: integer('intent_attempt').notNull().default(0),
     lastReviewedSha: text('last_reviewed_sha'),
     additions: integer('additions').notNull().default(0),
     deletions: integer('deletions').notNull().default(0),
