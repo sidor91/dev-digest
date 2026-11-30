@@ -53,29 +53,30 @@ export function FindingCard({
 
   return (
     <div data-finding-id={f.id} style={s.card(!!focused, sevColor, muted)}>
-      <div onClick={() => setExpanded((e) => !e)} style={s.header}>
+      <button type="button" aria-expanded={expanded} onClick={() => setExpanded((e) => !e)} style={{ ...s.header, width: "100%", border: 0, background: "transparent", textAlign: "left", color: "inherit" }}>
         <div style={s.badgeWrap}>
           <SeverityBadge severity={f.severity as Severity} compact />
         </div>
         <div style={s.headerMain}>
-          <div style={s.titleRow}>
+          <div style={s.titleRow(expanded)}>
             <span style={s.title(muted, dismissed)}>{f.title}</span>
             <CategoryTag category={f.category as Category} />
             {accepted && <span style={s.acceptedTag}>{t("finding.accepted")}</span>}
             {dismissed && <span style={s.dismissedTag}>{t("finding.dismissed")}</span>}
           </div>
+
+        </div>
+        <Icon.ChevronDown size={16} style={s.chevron(expanded)} />
+      </button>
+
+      {expanded && (
+        <div style={s.body}>
           <div style={s.metaRow}>
             <MonoLink href={fileHref}>
               {f.file}:{lineLabel(f)}
             </MonoLink>
             <ConfidenceNum value={f.confidence} />
           </div>
-        </div>
-        <Icon.ChevronDown size={16} style={s.chevron(expanded)} />
-      </div>
-
-      {expanded && (
-        <div style={s.body}>
           <div style={s.prose}>
             <Markdown>{f.rationale}</Markdown>
           </div>

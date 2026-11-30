@@ -1,0 +1,42 @@
+.groupHeader {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  text-align: left;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  cursor: pointer;
+}
+
+.groupHeader:disabled {
+  cursor: default;
+}
+
+.groupCounts,
+.findingCount {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.groupCounts {
+  gap: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.findingCount {
+  gap: 4px;
+}
+
+.findingDot {
+  color: var(--warn);
+  font-size: 10px;
+}

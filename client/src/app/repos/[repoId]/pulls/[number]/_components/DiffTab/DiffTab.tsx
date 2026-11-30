@@ -1,65 +1,77 @@
 "use client";
 
 import React from "react";
+import { useFormatter, useTranslations } from "next-intl";
 import { SectionLabel, Button } from "@devdigest/ui";
 import { DiffViewer, type DiffCommentApi } from "@/components/diff-viewer";
-import { usePrComments, useCreatePrComment } from "@/lib/hooks/reviews";
+import { usePrComments, useCreatePrComment, usePullSmartDiff, usePrReviews, useFindingAction } from "@/lib/hooks/reviews";
 import { notify } from "@/lib/toast";
-import type { PrFile } from "@devdigest/shared";
+import type { PrFile, SmartDiffRole } from "@devdigest/shared";
+import { FindingCard } from "../FindingCard";
+import styles from "./DiffTab.module.css";
 
-interface DiffTabProps {
-  prId: string | null;
-  filesCount: number;
-  files: PrFile[];
-  /** Inline commenting is offered only on open PRs (GitHub rejects otherwise). */
-  canComment?: boolean;
-}
-
-export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
+interface DiffTabProps { prId: string | null; filesCount: number; files: PrFile[]; canComment?: boolean; visibility?: boolean | null; onVisibilityChange?: (value: boolean | null) => void }
+const roles: SmartDiffRole[] = ["core", "tests", "wiring", "docs", "boilerplate"];
+export function DiffTab({ prId, filesCount, files, canComment, visibility, onVisibilityChange }: DiffTabProps) {
+  const t = useTranslations("prReview.smartDiff");
+  const format = useFormatter();
   const { data: comments } = usePrComments(prId);
   const create = useCreatePrComment(prId);
-  // Comments start hidden so the diff is clean by default — toggle to reveal.
-  const [showComments, setShowComments] = React.useState(false);
+  const smart = usePullSmartDiff(prId);
+  const reviews = usePrReviews(prId);
+  const action = useFindingAction();
+  const [mode, setMode] = React.useState<"smart" | "original">("smart");
+  const [localVisible, setLocalVisible] = React.useState<boolean | null>(null);
+  const visible = visibility === undefined ? localVisible : visibility;
+  const setVisible = onVisibilityChange ?? setLocalVisible;
+  const [expanded, setExpanded] = React.useState<Record<SmartDiffRole, boolean>>({ core: true, tests: true, wiring: true, docs: false, boilerplate: false });
+  const findings = reviews.data?.find(r => r.kind === "review")?.findings ?? [];
+  const findingPaths = new Set(findings.map(finding => finding.file));
+  const showComments = visible ?? findings.length > 0;
+  const paths = smart.data?.groups.flatMap(g => g.files.map(f => f.path)) ?? [];
+  const valid = paths.length === files.length && new Set(paths).size === paths.length && new Set(files.map(f => f.path)).size === files.length && files.every(f => paths.includes(f.path)) && roles.every(role => smart.data?.groups.filter(g => g.role === role).length === 1);
+  const grouped = roles.map(role => ({ role, files: files.filter(f => smart.data?.groups.find(g => g.role === role)?.files.some(x => x.path === f.path)) }));
+  const commenting: DiffCommentApi = { comments: comments ?? [], canComment: !!canComment && !!prId, showComments, posting: create.isPending, onSubmit: async input => { try { const res = await create.mutateAsync(input); setVisible(true); return res; } catch (err) { notify.error(err instanceof Error ? err.message : "Couldn't post the comment to GitHub."); throw err; } } };
+  const renderFinding = (f: typeof findings[number]) => <FindingCard f={f} defaultExpanded pending={action.isPending} onAction={(kind) => action.mutate({ findingId: f.id, action: kind, ...(prId ? { prId } : {}) }, { onError: err => notify.error(err instanceof Error ? err.message : t("actionError")) })} />;
+  const viewer = (items: PrFile[]) => <DiffViewer files={items} commenting={commenting} findings={findings} renderFinding={renderFinding} findingLabels={{ file: t("fileHasFindings"), blocker: t("blocker"), warning: t("warning"), suggestion: t("suggestion") }} />;
+  return <section>
+    <SectionLabel icon="Code" right={(comments?.length || findings.length) ? <Button kind="ghost" size="sm" icon={showComments ? "EyeOff" : "Eye"} onClick={() => setVisible(!showComments)}>{showComments ? t("hide") : t("show")} ({(comments?.length ?? 0) + findings.length})</Button> : undefined}>Files changed · {filesCount} files</SectionLabel>
+    <div style={{ display: "flex", gap: 8, marginBottom: 12 }}><Button aria-pressed={mode === "smart"} kind={mode === "smart" ? "secondary" : "ghost"} size="sm" onClick={() => setMode("smart")}>{t("smart")}</Button><Button aria-pressed={mode === "original"} kind={mode === "original" ? "secondary" : "ghost"} size="sm" onClick={() => setMode("original")}>{t("original")}</Button></div>
+    {reviews.isError && <div role="alert">{t("findingsError")} <button onClick={() => reviews.refetch()}>{t("retry")}</button></div>}
+    {!reviews.isError && reviews.data && !reviews.data.some(r => r.kind === "review") && <p>{t("hint")}</p>}
+    {mode === "smart" && smart.isLoading && <p role="status">{t("loading")}</p>}
+    {mode === "smart" && (smart.isError || (smart.data && !valid)) && <div role="alert">{t("error")} <button onClick={() => smart.refetch()}>{t("retry")}</button></div>}
+    {mode === "original" || smart.isError || (smart.data && !valid) ? viewer(files) : smart.data && valid ? files.length === 0 ? viewer(files) : grouped.map(group => {
+      const fileCount = group.files.length;
+      const filesWithFindings = group.files.filter(file => findingPaths.has(file.path)).length;
+      const open = expanded[group.role];
 
-  const commentCount = comments?.length ?? 0;
-
-  const commenting: DiffCommentApi = {
-    comments: comments ?? [],
-    canComment: !!canComment && !!prId,
-    showComments,
-    posting: create.isPending,
-    onSubmit: async (input) => {
-      try {
-        const res = await create.mutateAsync(input);
-        setShowComments(true); // a just-posted comment shouldn't stay hidden
-        return res;
-      } catch (err) {
-        notify.error(err instanceof Error ? err.message : "Couldn't post the comment to GitHub.");
-        throw err;
-      }
-    },
-  };
-
-  return (
-    <section>
-      <SectionLabel
-        icon="Code"
-        right={
-          commentCount > 0 ? (
-            <Button
-              kind="ghost"
-              size="sm"
-              icon={showComments ? "EyeOff" : "Eye"}
-              onClick={() => setShowComments((v) => !v)}
-            >
-              {showComments ? "Hide comments" : "Show comments"} ({commentCount})
-            </Button>
-          ) : undefined
-        }
-      >
-        Files changed · {filesCount} files
-      </SectionLabel>
-      <DiffViewer files={files} commenting={commenting} />
-    </section>
-  );
+      return (
+        <div key={group.role}>
+          <button
+            type="button"
+            className={styles.groupHeader}
+            disabled={fileCount === 0}
+            aria-expanded={fileCount > 0 ? open : undefined}
+            onClick={() => setExpanded(current => ({ ...current, [group.role]: !current[group.role] }))}
+          >
+            <span><span aria-hidden="true">{fileCount === 0 ? "　" : open ? "▾ " : "▸ "}</span>{t(group.role)}</span>
+            <span className={styles.groupCounts}>
+              {filesWithFindings > 0 && (
+                <>
+                  <span aria-hidden="true" className={styles.findingCount}>
+                    <span className={styles.findingDot}>●</span>
+                    {format.number(filesWithFindings)}
+                  </span>
+                  <span className="sr-only">{t("filesWithFindings", { count: filesWithFindings })}</span>
+                </>
+              )}
+              <span>{t("filesCount", { count: fileCount })}</span>
+            </span>
+          </button>
+          {open && fileCount > 0 && viewer(group.files)}
+        </div>
+      );
+    }) : null}
+  </section>;
 }

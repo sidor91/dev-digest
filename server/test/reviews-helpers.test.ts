@@ -8,12 +8,13 @@ import { taskLine } from '../src/modules/reviews/helpers.js';
  */
 
 describe('taskLine', () => {
-  const pull = { number: 3, title: 'test: vulnerable fixture', author: 'burnjohn' } as never;
+  const pull = { number: 3, title: 'test: vulnerable fixture', author: 'burnjohn' };
 
-  it('names the PR being reviewed', () => {
+  it('identifies the PR by number and keeps author-controlled text out of the trusted task', () => {
     const line = taskLine(pull);
     expect(line).toContain('#3');
-    expect(line).toContain('test: vulnerable fixture');
+    expect(line).not.toContain(pull.title);
+    expect(line).not.toContain(pull.author);
   });
 
   it('keeps the non-negotiable "never withhold security" rule', () => {

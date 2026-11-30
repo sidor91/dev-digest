@@ -28,6 +28,28 @@ describe('OpenRouter structured cost', () => {
     expect(result).toMatchObject({ costUsd: 0.007, costSource: 'estimated', attempts: 2 });
   });
 
+  it('reports the attempt and size before a schema retry without exposing message text', async () => {
+    const userContent = 'Synthetic private prompt';
+    const invalidOutput = 'Invalid output with a synthetic secret';
+    let retryCharacters = 0;
+    create.mockResolvedValueOnce(response(invalidOutput))
+      .mockImplementationOnce(async ({ messages }: { messages: { content: string }[] }) => {
+        retryCharacters = messages.reduce((sum, { content }) => sum + content.length, 0);
+        return response('{"ok":true}');
+      });
+    const onSchemaRetry = vi.fn();
+
+    const result = await new OpenRouterProvider('test-key').completeStructured({
+      ...request, messages: [{ role: 'user', content: userContent }], onSchemaRetry,
+    });
+
+    expect(result).toMatchObject({ data: { ok: true }, attempts: 2 });
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(retryCharacters).toBeGreaterThan(userContent.length + invalidOutput.length);
+    expect(onSchemaRetry.mock.calls).toEqual([[{ attempt: 2, message_characters: retryCharacters }]]);
+    expect(onSchemaRetry.mock.invocationCallOrder[0]).toBeLessThan(create.mock.invocationCallOrder[1]!);
+  });
+
   it('keeps a reported zero and never estimates it', async () => {
     create.mockResolvedValueOnce(response('{"ok":true}', { prompt_tokens: 3, completion_tokens: 4, cost: 0 }));
     const estimateCost = vi.fn(() => 0.005);

@@ -29,7 +29,7 @@ function mapStatus(state: string, merged: boolean | undefined): PrStatus {
 export class OctokitGitHubClient implements GitHubClient {
   private octokit: Octokit;
 
-  constructor(token: string) {
+  constructor(token?: string) {
     this.octokit = new Octokit({ auth: token });
   }
 
@@ -53,6 +53,8 @@ export class OctokitGitHubClient implements GitHubClient {
             author: pr.user?.login ?? 'unknown',
             branch: pr.head.ref,
             base: pr.base.ref,
+            base_sha: pr.base.sha,
+            body: pr.body,
             head_sha: pr.head.sha,
             additions: 0,
             deletions: 0,
@@ -76,33 +78,30 @@ export class OctokitGitHubClient implements GitHubClient {
             repo: repo.name,
             pull_number: n,
           });
-          const { data: files } = await this.octokit.rest.pulls.listFiles({
-            owner: repo.owner,
-            repo: repo.name,
-            pull_number: n,
-            per_page: 100,
-          });
-          const { data: commits } = await this.octokit.rest.pulls.listCommits({
-            owner: repo.owner,
-            repo: repo.name,
-            pull_number: n,
-            per_page: 100,
-          });
-          const linkedIssue = await this.resolveLinkedIssue(repo, pr.body ?? '');
+          const parameters = { owner: repo.owner, repo: repo.name, pull_number: n };
+          const [files, { data: commits }] = await Promise.all([
+            this.octokit.paginate(this.octokit.rest.pulls.listFiles, { ...parameters, per_page: 100 }),
+            this.octokit.rest.pulls.listCommits({ ...parameters, per_page: 100 }),
+          ]);
+          const { data: latest } = await this.octokit.rest.pulls.get(parameters);
+          if (latest.head.sha !== pr.head.sha || latest.base.sha !== pr.base.sha) {
+            throw new Error('Pull request revision changed while it was being imported');
+          }
           return {
-            number: pr.number,
-            title: pr.title,
-            author: pr.user?.login ?? 'unknown',
-            branch: pr.head.ref,
-            base: pr.base.ref,
-            head_sha: pr.head.sha,
-            additions: pr.additions,
-            deletions: pr.deletions,
-            files_count: pr.changed_files,
-            status: mapStatus(pr.state, Boolean(pr.merged_at)) as PrStatus,
-            opened_at: pr.created_at,
-            updated_at: pr.updated_at,
-            body: pr.body,
+            number: latest.number,
+            title: latest.title,
+            author: latest.user?.login ?? 'unknown',
+            branch: latest.head.ref,
+            base: latest.base.ref,
+            base_sha: latest.base.sha,
+            head_sha: latest.head.sha,
+            additions: latest.additions,
+            deletions: latest.deletions,
+            files_count: latest.changed_files,
+            status: mapStatus(latest.state, Boolean(latest.merged_at)) as PrStatus,
+            opened_at: latest.created_at,
+            updated_at: latest.updated_at,
+            body: latest.body,
             files: files.map((f) => ({
               path: f.filename,
               additions: f.additions,
@@ -115,23 +114,11 @@ export class OctokitGitHubClient implements GitHubClient {
               author: c.commit.author?.name ?? c.author?.login ?? 'unknown',
               committed_at: c.commit.author?.date,
             })),
-            linked_issue: linkedIssue,
           };
         })(),
         TIMEOUT,
       ),
     );
-  }
-
-  /** linked issue via regex on PR body (#123 / closes #123). */
-  private async resolveLinkedIssue(repo: RepoRef, body: string): Promise<IssueMeta | undefined> {
-    const m = body.match(/(?:closes|fixes|resolves)?\s*#(\d+)/i);
-    if (!m?.[1]) return undefined;
-    try {
-      return await this.getIssue(repo, Number(m[1]));
-    } catch {
-      return undefined;
-    }
   }
 
   async postReview(
@@ -348,10 +335,10 @@ export class OctokitGitHubClient implements GitHubClient {
     );
   }
 
-  async getIssue(repo: RepoRef, n: number): Promise<IssueMeta> {
+  async getIssue(repo: RepoRef, n: number, signal?: AbortSignal): Promise<IssueMeta> {
     const res = await withRetry(() =>
       withTimeout(
-        this.octokit.rest.issues.get({ owner: repo.owner, repo: repo.name, issue_number: n }),
+        this.octokit.rest.issues.get({ owner: repo.owner, repo: repo.name, issue_number: n, request: { signal } }),
         TIMEOUT,
       ),
     );
@@ -361,6 +348,37 @@ export class OctokitGitHubClient implements GitHubClient {
       body: res.data.body,
       state: res.data.state,
     };
+  }
+
+  async listLinkedIssues(repo: RepoRef, n: number, signal: AbortSignal) {
+    const result = await this.octokit.graphql<{
+      repository: { pullRequest: { closingIssuesReferences: {
+        nodes: { number: number; repository: { name: string; owner: { login: string } } }[];
+      } } | null } | null;
+    }>(`query($owner: String!, $name: String!, $number: Int!) {
+      repository(owner: $owner, name: $name) {
+        pullRequest(number: $number) {
+          closingIssuesReferences(first: 4) { nodes { number repository { name owner { login } } } }
+        }
+      }
+    }`, { owner: repo.owner, name: repo.name, number: n, request: { signal } });
+    return (result.repository?.pullRequest?.closingIssuesReferences.nodes ?? []).map((issue) => ({
+      repo: { owner: issue.repository.owner.login, name: issue.repository.name },
+      number: issue.number,
+    }));
+  }
+
+  async getFileAt(repo: RepoRef, ref: string, path: string, maxBytes: number, signal: AbortSignal) {
+    const params = { owner: repo.owner, repo: repo.name, request: { signal } };
+    const sha = /^[0-9a-f]{40}$/i.test(ref)
+      ? ref : (await this.octokit.rest.repos.getCommit({ ...params, ref })).data.sha;
+    const { data } = await this.octokit.rest.repos.getContent({ ...params, path, ref: sha });
+    if (Array.isArray(data) || data.type !== 'file') return undefined;
+    if (data.size > maxBytes) return { status: 'limit' as const };
+    if (data.encoding !== 'base64') return undefined;
+    const bytes = Buffer.from(data.content, 'base64');
+    if (bytes.length > maxBytes) return { status: 'limit' as const };
+    return { sha, text: new TextDecoder('utf-8', { fatal: true }).decode(bytes) };
   }
 
   async currentLogin(): Promise<string> {

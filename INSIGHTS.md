@@ -1,0 +1,7 @@
+# Engineering Insights
+
+## Tool & Library Notes
+
+- 2026-11-29 — Codex custom agents inherit their parent session's filesystem permissions. For enforced read-only research with the `researcher` agent, start the parent from the repository with `codex --sandbox read-only --ask-for-approval never --search`. The [custom agent schema](https://learn.chatgpt.com/docs/agent-configuration/subagents#custom-agent-file-schema) reserves `sandbox_mode` and `approval_policy` for the parent session.
+- 2026-11-29 — On Codex CLI 0.163.0, a read-only `codex exec --ephemeral` run failed to spawn project subagents with `no rollout found for thread id`. Use a persisted CLI session to smoke-test project role discovery and launch. With `codex --ask-for-approval never exec --sandbox read-only` on the same checkout, both `planner` subagents launched.
+- 2026-11-29 — On Codex CLI 0.163.0, a spawn tool can omit `agent_type`. The task name then names a child without selecting a project role, and hyphens in that field cause a validation error. In a trusted checkout, a persisted `codex --ask-for-approval never exec --sandbox read-only --model gpt-6.1-sol` run launched `agent_type = "test-writer"` with `task_name = "writer_discovery"`. Confirm the selected role in the spawned session's `source.subagent.thread_spawn.agent_role` metadata. [Codex v0.163.0 spawn tool schema](https://github.com/openai/codex/blob/rust-v0.163.0/codex-rs/core/src/tools/handlers/multi_agents_spec.rs).

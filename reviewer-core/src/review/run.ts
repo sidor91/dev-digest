@@ -7,8 +7,9 @@ import type {
   RunEventKind,
   UnifiedDiff,
 } from '@devdigest/shared';
-import { Review as ReviewSchema } from '@devdigest/shared';
-import { assemblePrompt } from '../prompt.js';
+import { IntentReview as IntentReviewSchema, Review as ReviewSchema } from '@devdigest/shared';
+import { assemblePrompt, type PromptParts } from '../prompt.js';
+import type { PromptSection } from '../domain/prompt-metadata.js';
 import { groundFindings, groundingSummary } from '../grounding.js';
 import { reduceReviews, scoreFromFindings, sliceDiff } from './reduce.js';
 
@@ -31,6 +32,7 @@ import { reduceReviews, scoreFromFindings, sliceDiff } from './reduce.js';
 export const DEFAULT_MAP_THRESHOLD_LINES = 400;
 /** Default structured-output reprompt retries (matches REVIEW_MAX_RETRIES). */
 export const DEFAULT_REVIEW_MAX_RETRIES = 2;
+
 
 export type ReviewStrategy = 'auto' | 'single-pass' | 'map-reduce';
 export type ReviewMode = 'single-pass' | 'map-reduce';
@@ -72,6 +74,8 @@ export interface ReviewInput {
   /** PR author's description/body (untrusted; truncated + delimiter-wrapped in
       the prompt). Empty/undefined → section omitted. */
   prDescription?: string;
+  prIdentity?: PromptParts['prIdentity'];
+  prIntent?: PromptParts['prIntent'];
   /** Task framing line, e.g. "Review PR #482 …". */
   task?: string;
   /** Override the structured-output retry budget. */
@@ -87,6 +91,8 @@ export interface ReviewInput {
   onEvent?: (e: ReviewEvent) => void;
   /** Observe the assembly immediately before the adapter receives the request. */
   onPrompt?: (assembly: PromptAssembly) => void;
+  onModelCall?: (call: { model: string; estimated_tokens: number; blocks: string[]; source_ids: string[] }, sections?: readonly PromptSection[]) => void;
+  sourceIds?: string[];
   /**
    * Cancellation checkpoint, called before each (expensive) chunk LLM call.
    * Supply a function that THROWS to abort mid-run (the caller owns the error
@@ -139,16 +145,20 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
     callers: input.callers,
     repoMap: input.repoMap,
     prDescription: input.prDescription,
+    prIdentity: input.prIdentity,
+    prIntent: input.prIntent,
     task: input.task,
   };
 
   // Whole-diff assembly is the trace default; overwritten below for single-pass.
   let assembly: PromptAssembly = assemblePrompt({ ...promptParts, diff: input.diff.raw }).assembly;
 
-  const chunks =
-    mode === 'map-reduce'
-      ? input.diff.files.map((f) => ({ label: f.path, diffText: sliceDiff(input.diff, f.path) }))
-      : [{ label: 'all files', diffText: input.diff.raw }];
+  const rawSections = input.diff.raw.split(/(?=^diff --git )/m).filter((section) => section.trim());
+  const chunks = mode === 'map-reduce'
+    ? rawSections.length > 1
+      ? rawSections.map((diffText, index) => ({ label: `file ${index + 1}`, diffText }))
+      : input.diff.files.map((f) => ({ label: f.path, diffText: sliceDiff(input.diff, f.path) }))
+    : [{ label: 'all files', diffText: input.diff.raw }];
 
   emit(
     'info',
@@ -174,14 +184,27 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
       mode === 'map-reduce' ? `map: reviewing ${chunk.label}` : `Reviewing ${chunk.label} in one pass`,
       { file: chunk.label },
     );
-    const a = assemblePrompt({ ...promptParts, diff: chunk.diffText });
+    const a = assemblePrompt({ ...promptParts, diff: chunk.diffText }, Boolean(input.onModelCall));
     if (mode === 'single-pass') assembly = a.assembly;
     input.onPrompt?.(a.assembly);
+    const modelCall = {
+      model: input.model,
+      estimated_tokens: Math.ceil(a.messages.reduce((count, message) => count + message.content.length, 0) / 4),
+      blocks: a.sections?.filter(({ status }) => status !== 'omitted').map(({ name }) => name) ?? [],
+      source_ids: [...new Set(['diff', ...(input.prIdentity || input.prDescription ? ['pr'] : []),
+        ...(input.sourceIds ?? []).filter((id) => /^(?:pr|commits|diff|(?:ref|linked)-\d+)$/.test(id))])],
+    };
+    input.onModelCall?.(modelCall, a.sections);
     const res = await input.llm.completeStructured<Review>({
       model: input.model,
-      schema: ReviewSchema,
+      schema: input.prIntent ? IntentReviewSchema : ReviewSchema,
       schemaName: 'Review',
       messages: a.messages,
+      onSchemaRetry: ({ message_characters }) => input.onModelCall?.({
+        ...modelCall,
+        estimated_tokens: Math.ceil(message_characters / 4),
+        blocks: [...modelCall.blocks, 'schema-repair'],
+      }),
       maxRetries,
       ...(input.sessionId ? { sessionId: input.sessionId } : {}),
     });
@@ -206,16 +229,36 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
   // SHARED citation-grounding gate (the only post-step; not duplicated per strategy).
   const ground = groundFindings(merged.findings, input.diff);
   const grounding = groundingSummary(ground);
-  for (const d of ground.dropped) {
-    emit('info', `grounding dropped "${d.finding.title}": ${d.reason}`);
-  }
   emit('result', `Citation grounding: ${grounding}`);
+
+  const seenSerious: Finding[] = [];
+  const findings = ground.kept.filter((finding) => {
+    if (input.prIntent && finding.severity !== 'CRITICAL' && finding.scope === 'out_of_scope') return false;
+    if (finding.severity !== 'CRITICAL') return true;
+    const duplicate = seenSerious.some((existing) => {
+      if (existing.file !== finding.file || existing.category !== finding.category) return false;
+      const sameAnchor = existing.start_line === finding.start_line && existing.end_line === finding.end_line;
+      const sameTitle = existing.title.trim().toLowerCase() === finding.title.trim().toLowerCase();
+      const sameRationale = existing.rationale.trim() === finding.rationale.trim();
+      if (sameAnchor && sameTitle && sameRationale) return true;
+      const issue = finding.issue_id?.trim().toLowerCase();
+      const existingIssue = existing.issue_id?.trim().toLowerCase();
+      const overlaps = existing.start_line <= finding.end_line && finding.start_line <= existing.end_line;
+      return Boolean(issue && issue === existingIssue && overlaps && sameRationale);
+    });
+    if (duplicate) return false;
+    seenSerious.push(finding);
+    return true;
+  });
 
   // Score is derived from the findings that SURVIVED grounding (not the model's
   // self-reported number, and not the pre-grounding set) so the score, the
   // findings list, and the deterministic event always agree.
+  const verdict = findings.length === ground.kept.length ? merged.verdict
+    : findings.some((finding) => finding.severity === 'CRITICAL') ? 'request_changes'
+      : findings.length ? 'comment' : 'approve';
   return {
-    review: { ...merged, findings: ground.kept, score: scoreFromFindings(ground.kept) },
+    review: { ...merged, verdict, findings, score: scoreFromFindings(findings) },
     grounding,
     dropped: ground.dropped,
     mode,

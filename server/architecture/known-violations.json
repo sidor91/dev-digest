@@ -79,7 +79,6 @@
   "infrastructure-avoids-http-and-composition server/src/adapters/llm/anthropic.ts -> server/src/platform/errors.ts",
   "infrastructure-avoids-http-and-composition server/src/adapters/llm/openai.ts -> server/src/platform/errors.ts",
   "infrastructure-avoids-http-and-composition server/src/modules/repos/helpers.ts -> server/src/platform/errors.ts",
-  "infrastructure-avoids-http-and-composition server/src/modules/reviews/diff-loader.ts -> server/src/platform/container.ts",
   "infrastructure-avoids-http-and-composition server/src/modules/settings/feature-models.ts -> server/src/platform/container.ts",
   "no-circular-dependencies server/src/modules/agents/helpers.ts -> server/src/modules/agents/repository.ts",
   "no-circular-dependencies server/src/modules/agents/repository.ts -> server/src/modules/agents/helpers.ts",

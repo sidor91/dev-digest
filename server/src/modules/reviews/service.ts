@@ -2,11 +2,13 @@ import type { Container } from '../../platform/container.js';
 import type { FindingActionKind, RunEventKind, RunTrace } from '@devdigest/shared';
 import { AppError, NotFoundError } from '../../platform/errors.js';
 import type { AgentRow } from '../../db/rows.js';
-import { ReviewRepository } from './repository.js';
+import type { ReviewRepository } from './repository.js';
 import { type ReviewDto, type ReviewDtoFinding } from './helpers.js';
 import { ReviewRunExecutor, type Logger, type ReviewJob } from './run-executor.js';
 import { actOnFinding as actOnFindingImpl } from './findings.js';
 import { reviewToDto } from './helpers.js';
+import type { EnqueueReview, IntentLaunch, RefreshPullDetail } from './application/intent-launch.js';
+import type { WriteVerbosePromptLog } from './application/prompt-logging.js';
 
 // Re-export DTO types + converters for backward-compatible imports from
 // './service.js' (these previously lived here; logic now in ./helpers.ts).
@@ -30,10 +32,10 @@ export class ReviewService {
   private agents: Container['agentsRepo'];
   private executor: ReviewRunExecutor;
 
-  constructor(private container: Container) {
-    this.repo = new ReviewRepository(container.db);
+  constructor(private container: Container, repo: ReviewRepository, private enqueue: EnqueueReview, intent: Pick<IntentLaunch, 'load'>, refreshPullDetail: RefreshPullDetail, writeVerbosePromptLog?: WriteVerbosePromptLog) {
+    this.repo = repo;
     this.agents = container.agentsRepo;
-    this.executor = new ReviewRunExecutor(container, this.repo, this.agents);
+    this.executor = new ReviewRunExecutor(container, this.repo, this.agents, intent, refreshPullDetail, writeVerbosePromptLog);
   }
 
   // ===========================================================================
@@ -89,11 +91,6 @@ export class ReviewService {
     this.container.runBus.complete(runId);
   }
 
-  /** Reap runs left 'running' by a previous (now-dead) process. Called on boot. */
-  async reapStaleRuns(): Promise<number> {
-    return this.repo.reapStaleRunningRuns();
-  }
-
   /**
    * Run a review for each target agent. Each agent gets its own runId
    * (= agent_runs.id) created up-front so the SSE route can be subscribed
@@ -111,31 +108,19 @@ export class ReviewService {
     const repo = await this.repo.getRepo(pull.repoId);
     if (!repo) throw new NotFoundError('Repo not found');
 
+    if (!targets.length) return { runs: [], reviews: [] };
     // Create the agent_run rows up front so a runId is available IMMEDIATELY —
     // the client persists these in global state and subscribes to the SSE
     // stream. The actual (slow) review runs in the background below.
-    const runs: { run_id: string; agent_id: string; agent_name: string }[] = [];
-    const jobs: ReviewJob[] = [];
-    const skillSnapshots = await this.repo.snapshotRunSkills(workspaceId, targets.map((agent) => agent.id));
-    for (const agent of targets) {
-      const skills = skillSnapshots.get(agent.id) ?? [];
-      const skillsUsed = skills.map(({ id, name, version }) => ({ id, name, version }));
-      const runId = await this.repo.createAgentRun({
-        workspaceId,
-        agentId: agent.id,
-        prId,
-        provider: agent.provider,
-        model: agent.model,
-        skillsUsed,
-      });
-      runs.push({ run_id: runId, agent_id: agent.id, agent_name: agent.name });
-      jobs.push({ agent, runId, skills, skillsUsed });
-    }
+    const launch = await this.enqueue(workspaceId, prId, targets);
+    if (!launch) throw new NotFoundError('Pull request not found');
+    const jobs: ReviewJob[] = targets.map((agent, index) => ({ agent, ...launch.queued[index]! }));
+    const runs = jobs.map(({ runId, agent }) => ({ run_id: runId, agent_id: agent.id, agent_name: agent.name }));
 
     // Fire-and-forget: the HTTP response returns now with the runIds; reviews
     // are persisted as each agent finishes and the client refetches on SSE done.
-    void this.executor.executeRuns(workspaceId, pull, repo, jobs, logger).catch((err) => {
-      logger?.error({ prId, err: (err as Error).message }, 'review: background execution crashed');
+    void this.executor.executeRuns(workspaceId, pull, repo, launch.attempt, jobs, logger).catch(() => {
+      logger?.error({ prId }, 'review: background execution crashed');
     });
 
     return { runs, reviews: [] };

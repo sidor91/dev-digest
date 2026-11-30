@@ -9,10 +9,12 @@ import { notify } from "../toast";
 import type {
   FindingActionKind,
   PrReviewComment,
+  PullIntent,
   ReviewRecord,
   ReviewRunResponse,
   RunEvent,
   RunSummary,
+  SmartDiffResponse,
 } from "@devdigest/shared";
 
 // ---- Active (in-flight) runs — server-side source of truth ----
@@ -21,6 +23,48 @@ export interface ActiveRun {
   agent_id: string | null;
   agent_name: string | null;
   ran_at: string | null;
+}
+
+/** Read the locally prepared intent, and keep it current while a review is running. */
+export function usePullIntent(prId: string | null | undefined, running: boolean, refreshedAt: number) {
+  const queryClient = useQueryClient();
+  React.useEffect(() => {
+    if (prId) void queryClient.invalidateQueries({ queryKey: ["pull-intent", prId] });
+  }, [prId, refreshedAt, running, queryClient]);
+  return useQuery({
+    queryKey: ["pull-intent", prId],
+    queryFn: () => api.get<PullIntent>(`/pulls/${prId}/intent`),
+    enabled: !!prId,
+    refetchInterval: running ? 3000 : false,
+    retry: false,
+  });
+}
+
+export function useGeneratePullIntent(prId: string | null | undefined) {
+  const queryClient = useQueryClient();
+  const [events, setEvents] = React.useState<RunEvent[]>([]);
+  const source = React.useRef<EventSource | null>(null);
+  React.useEffect(() => () => source.current?.close(), []);
+  const mutation = useMutation({
+    mutationFn: () => {
+      const operationId = crypto.randomUUID();
+      source.current?.close();
+      setEvents([]);
+      const stream = new EventSource(`${API_BASE}/pulls/${prId}/intent/events/${operationId}`);
+      source.current = stream;
+      stream.addEventListener('tool', (event) => {
+        try { setEvents((current) => [...current, JSON.parse((event as MessageEvent).data) as RunEvent]); } catch { /* ignore malformed events */ }
+      });
+      stream.onerror = () => { stream.close(); if (source.current === stream) source.current = null; };
+      return api.post<PullIntent>(`/pulls/${prId}/intent`, { operation_id: operationId });
+    },
+    onSuccess: (intent) => {
+      queryClient.setQueryData(["pull-intent", prId], intent);
+      void queryClient.invalidateQueries({ queryKey: ["pulls"] });
+      void queryClient.invalidateQueries({ queryKey: ["pull", prId] });
+    },
+  });
+  return { ...mutation, events };
 }
 
 /** In-flight runs for a PR, from the server (agent_runs where status='running').
@@ -37,14 +81,18 @@ export function usePrActiveRuns(prId: string | null | undefined) {
 // ---- Full run history for a PR (every agent_runs row, any status) ----
 /** All runs for a PR — done, failed (with error), cancelled, running. Survives
    reload (DB-backed). Polls while anything is running so it self-updates. */
-export function usePrRuns(prId: string | null | undefined) {
+export function usePrRuns(prId: string | null | undefined, waiting = false) {
   return useQuery({
     queryKey: ["pr-runs", prId],
     queryFn: () => api.get<RunSummary[]>(`/pulls/${prId}/runs`),
     enabled: !!prId,
     refetchInterval: (query) =>
-      (query.state.data ?? []).some((r) => r.status === "running") ? 4000 : false,
+      waiting || (query.state.data ?? []).some((r) => r.status === "running") ? 2000 : false,
   });
+}
+
+export function usePullSmartDiff(prId: string | null | undefined) {
+  return useQuery({ queryKey: ["smart-diff", prId], queryFn: () => api.get<SmartDiffResponse>(`/pulls/${prId}/smart-diff`), enabled: !!prId });
 }
 
 // ---- Persisted reviews + findings for a PR ----
@@ -66,6 +114,7 @@ export function useDeleteRun(prId: string | null | undefined) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["pr-runs", prId] });
       qc.invalidateQueries({ queryKey: ["reviews", prId] });
+      qc.invalidateQueries({ queryKey: ["smart-diff", prId] });
     },
   });
 }
@@ -82,7 +131,7 @@ export function useDeleteReview(prId: string | null | undefined) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (reviewId: string) => api.del<{ ok: boolean }>(`/reviews/${reviewId}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["reviews", prId] }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["reviews", prId] }); qc.invalidateQueries({ queryKey: ["smart-diff", prId] }); },
   });
 }
 
@@ -130,7 +179,7 @@ export function useRunReview() {
         ...(all ? { all } : {}),
       }),
     onSuccess: (_d, { prId }) => {
-      qc.invalidateQueries({ queryKey: ["reviews", prId] });
+      qc.invalidateQueries({ queryKey: ["pr-runs", prId] });
     },
   });
 }

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { LLMProvider, PromptAssembly, StructuredResult } from '@devdigest/shared';
 import { MockLLMProvider, MockGitClient } from '../../server/src/adapters/mocks.js';
-import { reviewPullRequest } from '../src/index.js';
+import { reviewPullRequest, wrapUntrusted } from '../src/index.js';
 
 /**
  * Engine-level test for reviewPullRequest (the core lifted out of the server's
@@ -67,6 +67,148 @@ describe('reviewPullRequest (engine)', () => {
     expect(outcome.review.score).toBe(65);
     // progress is surfaced (server bridges this onto SSE; runner logs it)
     expect(events.some((m) => m.includes('Citation grounding'))).toBe(true);
+  });
+
+  it('reviews the whole diff, keeping one grounded finding per serious issue and filtering ordinary findings outside scope', async () => {
+    const critical = { ...fixture.findings[0]!, issue_id: 'hardcoded-key', scope: 'out_of_scope' };
+    const ordinary = { ...critical, id: 'unrelated-style', severity: 'SUGGESTION', title: 'Reformat this line' };
+    const distinct = { ...critical, id: 'distinct-issue', title: 'Disables required configuration', issue_id: 'configuration' };
+    const ungrounded = { ...critical, id: 'bad-citation', start_line: 999, end_line: 999, confidence: 1 };
+    const duplicate = { ...critical, id: 'duplicate', title: 'Credential included in source' };
+    const llm = new MockLLMProvider('openai', { structured: {
+      ...fixture, findings: [ungrounded, critical, duplicate, ordinary, distinct],
+    } });
+    const complete = llm.completeStructured.bind(llm);
+    const sent: string[] = [];
+    llm.completeStructured = async (req) => {
+      sent.push(req.messages.map((message) => message.content).join('\n'));
+      return complete(req);
+    };
+    const { raw } = await new MockGitClient().diff();
+    const other = raw.replaceAll('src/config.ts', 'src/config.ts.bak').replaceAll('stripeKey', 'otherSetting');
+    const diff = await new MockGitClient({ diff: `${raw}\n${other}` }).diff();
+    const result = await reviewPullRequest({
+      systemPrompt: 'security reviewer', model: 'mock', llm, strategy: 'map-reduce',
+      diff,
+      prIdentity: { title: 'Add login', author: 'alice' },
+      prIntent: { intent: 'Add login', in_scope: ['Login'], out_of_scope: ['Secrets'], confidence: 'high', reason: null },
+    });
+    expect(sent).toHaveLength(2);
+    for (const request of sent) {
+      expect(request).toContain('<untrusted source="pr-intent">');
+      expect(request).toContain('Secrets');
+      expect(request).toContain('<untrusted source="pr-identity">');
+      expect(request).toMatch(/never.*descope/i);
+    }
+    expect(sent[0]).toContain('stripeKey');
+    expect(sent[0]).not.toContain('otherSetting');
+    expect(sent[1]).toContain('otherSetting');
+    expect(sent[1]).not.toContain('stripeKey');
+    expect(result.review.findings).toHaveLength(2);
+    expect(result.review.findings.map(({ issue_id }) => issue_id)).toEqual(expect.arrayContaining(['hardcoded-key', 'configuration']));
+    expect(result.review.findings.every(({ severity, start_line }) => severity === 'CRITICAL' && start_line === 11)).toBe(true);
+    expect(result.assembly.user).not.toContain('Secrets');
+    expect(result.assembly.user).not.toContain('alice');
+  });
+
+  it('retains distinct serious findings when separate map calls share an issue id', async () => {
+    const primary = { ...fixture.findings[0]!, issue_id: 'configuration-issue', scope: 'in_scope' };
+    const secondary = {
+      ...primary, id: 'f2', file: 'src/network.ts', title: 'Disables TLS verification',
+      rationale: 'certificate validation is disabled',
+    };
+    const first = new MockLLMProvider('openai', { structured: { ...fixture, findings: [primary] } });
+    const second = new MockLLMProvider('openai', { structured: { ...fixture, findings: [secondary] } });
+    const llm = new MockLLMProvider();
+    llm.completeStructured = (request) => {
+      const provider = request.messages.some(({ content }) => content.includes('rejectUnauthorized')) ? second : first;
+      return provider.completeStructured(request);
+    };
+    const { raw } = await new MockGitClient().diff();
+    const network = raw.replaceAll('src/config.ts', 'src/network.ts')
+      .replace('stripeKey: "sk_live_xxx"', 'rejectUnauthorized: false');
+    const diff = await new MockGitClient({ diff: `${raw}\n${network}` }).diff();
+    const result = await reviewPullRequest({
+      systemPrompt: 'security reviewer', model: 'mock', llm, strategy: 'map-reduce', diff,
+      prIntent: { intent: 'Change configuration', in_scope: ['Configuration'], out_of_scope: [], confidence: 'high', reason: null },
+    });
+
+    expect(first.calls).toHaveLength(1);
+    expect(second.calls).toHaveLength(1);
+    expect(result.review.findings.map(({ id, file, severity }) => ({ id, file, severity }))).toEqual([
+      { id: primary.id, file: primary.file, severity: 'CRITICAL' },
+      { id: secondary.id, file: secondary.file, severity: 'CRITICAL' },
+    ]);
+  });
+
+  it('collapses exact serious duplicates when there is no saved Intent', async () => {
+    const critical = fixture.findings[0]!;
+    const llm = new MockLLMProvider('openai', { structured: {
+      ...fixture, findings: [critical, { ...critical, id: 'duplicate' }],
+    } });
+    const diff = await new MockGitClient().diff();
+    const result = await reviewPullRequest({ systemPrompt: 'security reviewer', model: 'mock', llm, diff });
+
+    expect(result.review.findings).toHaveLength(1);
+    expect(result.review.score).toBe(65);
+  });
+
+  it('retains distinct serious defects at the same location when their explanations differ', async () => {
+    const critical = {
+      ...fixture.findings[0]!, issue_id: 'unsafe-config', scope: 'in_scope', title: 'Unsafe service configuration',
+    };
+    const duplicate = { ...critical, id: 'duplicate' };
+    const distinct = { ...critical, id: 'disabled-authorization', rationale: 'Authorization checks are disabled' };
+    const llm = new MockLLMProvider('openai', { structured: {
+      ...fixture, findings: [critical, duplicate, distinct],
+    } });
+    const { raw } = await new MockGitClient().diff();
+    const diff = await new MockGitClient({ diff: raw.replace('"sk_live_xxx",', '"sk_live_xxx", authorizationEnabled: false,') }).diff();
+    const result = await reviewPullRequest({
+      systemPrompt: 'security reviewer', model: 'mock', llm, diff,
+      prIntent: { intent: 'Update configuration', in_scope: ['Configuration'], out_of_scope: [], confidence: 'high', reason: null },
+    });
+
+    expect(result.review.findings).toHaveLength(2);
+    expect(result.review.findings.map(({ rationale }) => rationale)).toEqual([critical.rationale, distinct.rationale]);
+  });
+
+  it('reports rendered section lengths for each submitted map prompt', async () => {
+    const { raw } = await new MockGitClient().diff();
+    const second = raw.replaceAll('src/config.ts', 'src/another.ts');
+    const diff = await new MockGitClient({ diff: `${raw}\n${second}` }).diff();
+    const description = '🙂'.repeat(1_000) + 'x'.repeat(2_100);
+    const task = 'Review a change 🙂';
+    const descriptions: unknown[] = [];
+    const submitted: string[] = [];
+    const provider = new MockLLMProvider('openai', { structured: fixture });
+    const llm: LLMProvider = {
+      id: 'openai',
+      completeStructured(request) {
+        expect(descriptions).toHaveLength(submitted.length + 1);
+        submitted.push(request.messages[1]!.content);
+        return provider.completeStructured(request);
+      },
+    };
+
+    await reviewPullRequest({
+      systemPrompt: 'reviewer', model: 'gpt-4.1', task, diff, llm, strategy: 'map-reduce',
+      skills: ['   '], prDescription: description, specs: ['PRIVATE_SPECIFICATION'],
+      onModelCall: (_call, sections) => descriptions.push(sections),
+    });
+
+    expect(descriptions).toHaveLength(2);
+    for (const [index, prompt] of submitted.entries()) {
+      const diffSection = prompt.slice(prompt.indexOf('## Diff to review'));
+      expect(descriptions[index]).toEqual(expect.arrayContaining([
+        { name: 'task', source: 'review_task', characters: [...task].length, status: 'included' },
+        { name: 'skills', source: 'agent_skills', characters: 0, status: 'omitted' },
+        { name: 'pr-description', source: 'pull_request', characters: [...`## PR description\n${wrapUntrusted('pr-description', description.slice(0, 4_000))}`].length, status: 'truncated' },
+        { name: 'diff', source: 'git_diff', characters: [...diffSection].length, status: 'included' },
+      ]));
+    }
+    expect(JSON.stringify(descriptions)).not.toContain('PRIVATE_SPECIFICATION');
+    expect(JSON.stringify(descriptions)).not.toContain('stripeKey');
   });
 
   it('exposes the submitted Skills block to the trace even when the provider fails', async () => {

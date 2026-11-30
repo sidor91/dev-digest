@@ -52,6 +52,12 @@ export class RunLogger {
     this.base?.[LEVEL[kind]]({ ...this.ctx, runIds: this.runIds, kind, ...(data !== undefined ? { data } : {}) }, msg);
   }
 
+  /** Show a tool event in Studio and record its structured data at the normal API log level. */
+  recordTool(data: object, msg: string): void {
+    for (const runId of this.runIds) this.bus.publish(runId, 'tool', msg, data);
+    this.base?.info(data, msg);
+  }
+
   info(msg: string, data?: unknown): void {
     this.event('info', msg, data);
   }
@@ -75,7 +81,7 @@ export class RunLogger {
   async step<T>(
     label: string,
     fn: () => Promise<T>,
-    opts: { kind?: RunEventKind; data?: unknown } = {},
+    opts: { kind?: RunEventKind; data?: unknown; safeErrors?: boolean } = {},
   ): Promise<T> {
     const kind = opts.kind ?? 'info';
     const t0 = Date.now();
@@ -85,7 +91,7 @@ export class RunLogger {
       this.event(kind, `${label} done (${Date.now() - t0}ms)`);
       return result;
     } catch (err) {
-      this.error(`${label} failed (${Date.now() - t0}ms): ${(err as Error).message}`);
+      this.error(opts.safeErrors ? `${label} failed (${Date.now() - t0}ms)` : `${label} failed (${Date.now() - t0}ms): ${(err as Error).message}`);
       throw err;
     }
   }

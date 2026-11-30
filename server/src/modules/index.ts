@@ -2,12 +2,12 @@ import type { FastifyPluginAsync } from 'fastify';
 import { conventions } from './conventions/composition.js';
 import settings from './settings/routes.js';
 import repos from './repos/routes.js';
-import pulls from './pulls/routes.js';
-import polling from './polling/routes.js';
+import { pulls } from './pulls/composition.js';
+import { polling } from './polling/composition.js';
 import workspace from './workspace/routes.js';
 import agents from './agents/composition.js';
 import { skills } from './skills/composition.js';
-import reviews from './reviews/routes.js';
+import { reviews } from './reviews/composition.js';
 import repoIntel from './repo-intel/routes.js';
 
 /**

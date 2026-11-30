@@ -49,6 +49,20 @@ describe("FindingCard (smoke, both themes)", () => {
     });
   });
 
+  it("exposes a keyboard-operable disclosure and hides details when collapsed", () => {
+    renderWithIntl(<FindingCard f={FINDING} defaultExpanded />);
+    const disclosure = screen.getByRole("button", { name: /Hardcoded Stripe secret key/ });
+    expect(disclosure).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText(FINDING.title).parentElement).toHaveStyle({ whiteSpace: "normal", overflow: "visible" });
+    fireEvent.click(disclosure);
+    expect(disclosure).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText(FINDING.title).parentElement).toHaveStyle({ whiteSpace: "nowrap", overflow: "hidden" });
+    expect(screen.queryByText("src/config.ts:11")).not.toBeInTheDocument();
+    disclosure.focus();
+    fireEvent.click(disclosure);
+    expect(screen.getByText("src/config.ts:11")).toBeInTheDocument();
+  });
+
   it("fires accept/dismiss actions", () => {
     const onAction = vi.fn();
     renderWithIntl(<FindingCard f={FINDING} defaultExpanded onAction={onAction} />);

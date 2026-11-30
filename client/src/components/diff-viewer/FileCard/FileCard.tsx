@@ -30,7 +30,7 @@ function threadsForLine(ln: Line, matched: Map<string, CommentThread[]>): Commen
   return out;
 }
 
-export function FileCard({ file, commenting }: { file: PrFile; commenting?: DiffCommentApi }) {
+export function FileCard({ file, commenting, findings = [], renderFinding, findingLabels }: { file: PrFile; commenting?: DiffCommentApi; findings?: import("@devdigest/shared").FindingRecord[]; renderFinding?: (finding: import("@devdigest/shared").FindingRecord) => React.ReactNode; findingLabels?: { file: string; blocker: string; warning: string; suggestion: string } }) {
   const t = useTranslations("shell");
   const [open, setOpen] = React.useState(
     (file.additions ?? 0) + (file.deletions ?? 0) <= AUTO_EXPAND_MAX_LINES
@@ -48,13 +48,16 @@ export function FileCard({ file, commenting }: { file: PrFile; commenting?: Diff
     return partitionThreads(fileThreads, renderedKeys);
   }, [comments, file.path, lines]);
 
+  const renderedKeys = new Set(lines.flatMap(keysForLine));
+  const unmatched = findings.filter(f => !renderedKeys.has(`RIGHT:${f.start_line}`));
+
   const commentCount = commenting
     ? commenting.comments.filter((c) => c.path === file.path).length
     : 0;
 
   return (
     <div style={s.fileCard}>
-      <div onClick={() => setOpen((o) => !o)} style={s.fileHeader}>
+      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} style={{ ...s.fileHeader, width: "100%", border: 0, textAlign: "left", cursor: "pointer" }}>
         <Icon.ChevronRight size={13} style={chevronFor(open)} />
         <Icon.FileText size={14} style={s.fileIcon} />
         <span className="mono" style={s.filePath}>
@@ -64,6 +67,7 @@ export function FileCard({ file, commenting }: { file: PrFile; commenting?: Diff
           <span style={s.addText}>+{file.additions}</span>{" "}
           <span style={s.delText}>−{file.deletions}</span>
         </span>
+        {findings.length > 0 && <span aria-label={findingLabels?.file} style={{ color: "var(--warn)", marginRight: 8 }}>●</span>}
         {commentCount > 0 && (
           <span
             style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12, color: "var(--text-muted)" }}
@@ -72,7 +76,7 @@ export function FileCard({ file, commenting }: { file: PrFile; commenting?: Diff
             {commentCount}
           </span>
         )}
-      </div>
+      </button>
       {open && (
         <div style={s.fileBody}>
           {lines.length === 0 ? (
@@ -85,9 +89,13 @@ export function FileCard({ file, commenting }: { file: PrFile; commenting?: Diff
                 path={file.path}
                 threads={threadsForLine(ln, matched)}
                 commenting={commenting}
+                findings={findings.filter(f => keysForLine(ln).includes(`RIGHT:${f.start_line}`))}
+                renderFinding={renderFinding}
+                findingLabels={findingLabels}
               />
             ))
           )}
+          {commenting?.showComments && unmatched.map(f => <React.Fragment key={f.id}>{renderFinding?.(f)}</React.Fragment>)}
           {commenting && commenting.showComments && <OutdatedComments threads={outdated} />}
         </div>
       )}

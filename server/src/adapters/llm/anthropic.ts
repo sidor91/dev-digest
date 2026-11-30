@@ -98,6 +98,11 @@ export class AnthropicProvider implements LLMProvider {
     let lastRaw = '';
 
     for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
+      if (attempt > 1) req.onSchemaRetry?.({
+        attempt,
+        message_characters: system.length + messages.reduce((total, message) => total +
+          (typeof message.content === 'string' ? message.content.length : JSON.stringify(message.content).length), 0),
+      });
       const res = await withRetry(() =>
         withTimeout(
           this.client.messages.create({

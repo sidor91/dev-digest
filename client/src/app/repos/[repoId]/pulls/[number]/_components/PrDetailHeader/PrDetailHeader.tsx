@@ -15,7 +15,7 @@ interface PrDetailHeaderProps {
   githubUrl?: string | null;
   onSetTab: (tab: string) => void;
   onRunStart: () => void;
-  onRunsStarted: () => void;
+  onRunsStarted: (ids: string[]) => void;
 }
 
 export function PrDetailHeader({
@@ -32,8 +32,8 @@ export function PrDetailHeader({
     onRunStart();
   }, [onRunStart]);
 
-  const handleRunsStarted = useCallback(() => {
-    onRunsStarted();
+  const handleRunsStarted = useCallback((ids: string[]) => {
+    onRunsStarted(ids);
   }, [onRunsStarted]);
 
   const statusColor =

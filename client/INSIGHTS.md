@@ -39,6 +39,8 @@ Record verified lessons from client work. Describe the symptom, cause, and reusa
 
 ## Tool & Library Notes
 
+- 2026-11-29 — Running `pnpm build` and `pnpm typecheck` concurrently can make TypeScript fail with TS6053 for `.next/types` files while Next.js regenerates them. Run the checks sequentially. The production build and the following standalone typecheck both passed in the same checkout.
+
 ## Recurring Errors & Fixes
 
 ## Session Notes

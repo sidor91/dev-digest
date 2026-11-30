@@ -1,8 +1,9 @@
-import { and, asc, desc, eq, inArray, or } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import type { Db } from '../../../db/client.js';
 import * as t from '../../../db/schema.js';
 import type { RunCostSource, RunSummary, RunTrace } from '@devdigest/shared';
 import type { RunSkill, RunSkillSnapshot } from '../application/run-skill.js';
+import type { EnqueueReview, QueuedReviewRun } from '../application/intent-launch.js';
 
 // ---- in-flight / history --------------------------------------------------
 
@@ -135,8 +136,8 @@ export async function reapStaleRunningRuns(db: Db): Promise<number> {
 // ---- observability: agent_runs + run_traces -------------------------------
 
 /** Read every selected agent's effective skills in one PostgreSQL statement. */
-export async function snapshotRunSkills(
-  db: Db,
+async function snapshotRunSkills(
+  db: Pick<Db, 'select'>,
   workspaceId: string,
   agentIds: string[],
 ): Promise<Map<string, RunSkillSnapshot[]>> {
@@ -168,8 +169,8 @@ export async function snapshotRunSkills(
 }
 
 /** Create an agent_runs row in `running` state; returns its id (= the runId). */
-export async function createAgentRun(
-  db: Db,
+async function createAgentRun(
+  db: Pick<Db, 'insert'>,
   values: {
     workspaceId: string;
     agentId: string | null;
@@ -193,6 +194,25 @@ export async function createAgentRun(
     })
     .returning({ id: t.agentRuns.id });
   return row!.id;
+}
+
+export function createReviewQueue(db: Db): EnqueueReview {
+  return (workspaceId, prId, targets) => db.transaction(async (tx) => {
+    const [pull] = await tx.select({ attempt: t.pullRequests.intentAttempt }).from(t.pullRequests)
+      .where(and(eq(t.pullRequests.workspaceId, workspaceId), eq(t.pullRequests.id, prId)))
+      .for('update');
+    if (!pull) return undefined;
+
+    const skillSnapshots = await snapshotRunSkills(tx, workspaceId, targets.map(({ id }) => id));
+    const queued: QueuedReviewRun[] = [];
+    for (const { id: agentId, provider, model } of targets) {
+      const skills = skillSnapshots.get(agentId) ?? [];
+      const skillsUsed = skills.map(({ id, name, version }) => ({ id, name, version }));
+      const runId = await createAgentRun(tx, { workspaceId, agentId, prId, provider, model, skillsUsed });
+      queued.push({ runId, skills, skillsUsed });
+    }
+    return { attempt: pull.attempt, queued };
+  });
 }
 
 export interface RunCompletion {

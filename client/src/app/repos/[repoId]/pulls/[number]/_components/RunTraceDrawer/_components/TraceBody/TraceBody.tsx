@@ -86,7 +86,34 @@ export function TraceBody({ trace, findings }: { trace: RunTrace; findings: Find
         </div>
       </TraceSection>
 
+      {trace.intent && (
+        <TraceSection icon="Gauge" title="Intent preparation">
+          <div style={s.configList}>
+            <Row label="Status"><span>{trace.intent.status === "incomplete" ? "incomplete sources" : trace.intent.status}{trace.intent.cache_hit ? " · cached" : ""}</span></Row>
+            <Row label="Model"><span>{trace.intent.provider ?? "—"} / {trace.intent.model ?? "—"}</span></Row>
+            <Row label="Duration"><span>{formatSeconds(trace.intent.duration_ms)}</span></Row>
+            <Row label="Tokens"><span>{formatTokens(trace.intent.tokens_in, trace.intent.tokens_out)}</span></Row>
+            {trace.intent.model_call && <><Row label="Estimated prompt tokens"><span>{trace.intent.model_call.estimated_tokens}</span></Row><Row label="Prompt blocks"><span>{trace.intent.model_call.blocks.join(', ')}</span></Row><Row label="Source IDs"><span>{trace.intent.model_call.source_ids.join(', ')}</span></Row></>}
+            <Row label="Shared cost"><CostValue usd={trace.intent.cost_usd} estimated={trace.intent.cost_source === "estimated"} /></Row>
+            <Row label="Sources"><span>{Object.entries(trace.intent.source_counts).map(([kind, count]) => `${kind.replaceAll("_", " ")}: ${count}`).join(", ") || "None"}</span></Row>
+            {trace.intent.source_failures && Object.keys(trace.intent.source_failures).length > 0 && (
+              <Row label="Source failures"><span>{Object.entries(trace.intent.source_failures).map(([kind, count]) => `${kind}: ${count}`).join(", ")}</span></Row>
+            )}
+            {trace.intent.error && <Row label="Error"><span>{trace.intent.error}</span></Row>}
+          </div>
+        </TraceSection>
+      )}
+
       <FindingsSection findings={findings} />
+
+      {trace.model_calls && trace.model_calls.length > 0 && <TraceSection icon="Gauge" title="Model calls">
+        {trace.model_calls.map((call, index) => <div style={s.configList} key={index}>
+          <Row label="Model"><span>{call.model}</span></Row>
+          <Row label="Estimated prompt tokens"><span>{call.estimated_tokens}</span></Row>
+          <Row label="Prompt blocks"><span>{call.blocks.join(', ')}</span></Row>
+          <Row label="Source IDs"><span>{call.source_ids.join(', ')}</span></Row>
+        </div>)}
+      </TraceSection>}
 
       <TraceSection icon="FileText" title={t("trace.promptAssembly")} defaultOpen={false}>
         <PromptBlock label={t("trace.prompt.system")} text={trace.prompt_assembly.system} color={PROMPT_COLORS.system} />

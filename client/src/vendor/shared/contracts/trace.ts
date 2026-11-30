@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { IntentTrace, ModelCall } from './intent.js';
 
 /**
  * Run trace. The ENTIRE trace of one run is persisted as a SINGLE
@@ -86,6 +87,8 @@ export const RunTrace = z.object({
     })).optional(),
   }),
   stats: RunStats,
+  intent: IntentTrace.optional(),
+  model_calls: z.array(ModelCall).optional(),
   prompt_assembly: PromptAssembly,
   tool_calls: z.array(ToolCall),
   raw_output: z.string(),

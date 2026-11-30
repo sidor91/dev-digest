@@ -10,6 +10,7 @@ const SKILL_LOG = "Loaded 1 skill (7 tokens)";
 const TRACE: RunTrace = {
   config: { agent: "Security", version: "1", provider: "openai", model: "gpt-4.1", pr: 482, source: "local", skills: [{ id: "s1", name: "Coverage", version: 3 }] },
   stats: { duration_ms: 8200, tokens_in: 12000, tokens_out: 1500, cost_usd: 0.004, cost_source: "reported", findings: 2, grounding: "2/2 passed" },
+  intent: { status: "incomplete", cache_hit: false, provider: "openrouter", model: "openai/gpt-4.1-mini", duration_ms: 800, tokens_in: 100, tokens_out: 20, cost_usd: 0.0001, cost_source: "reported", source_counts: { repo_file: 1 }, source_failures: { blocked: 1 }, error: null },
   prompt_assembly: { system: "You are a reviewer.", skills: "## Skills / rules\n### Coverage", skills_tokens: 7, memory: null, specs: null, user: "Review PR #482" },
   tool_calls: [{ tool: "review_file", args: "src/config.ts", meta: "single-pass", ms: 1200 }],
   raw_output: '{"verdict":"request_changes"}',
@@ -66,6 +67,15 @@ describe("A5 Run Trace drawer (smoke)", () => {
     expect(cost).toHaveTextContent("$0.004");
     expect(cost.previousElementSibling).toHaveTextContent("TOKENS");
     expect(cost.nextElementSibling).toHaveTextContent("FINDINGS");
+  });
+
+  it("shows intent preparation metrics in the trace", () => {
+    renderWithIntl(<RunTraceDrawer runId="r1" onClose={() => {}} />);
+    expect(screen.getByText("Intent preparation")).toBeInTheDocument();
+    expect(screen.getByText("blocked: 1")).toBeInTheDocument();
+    expect(screen.getByText("incomplete sources")).toBeInTheDocument();
+    expect(screen.getByText("openrouter / openai/gpt-4.1-mini")).toBeInTheDocument();
+    expect(screen.getByText("repo file: 1")).toBeInTheDocument();
   });
 
   it("shows the loaded version and expands the stored Skills block", () => {

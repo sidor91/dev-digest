@@ -54,8 +54,11 @@ indexes it (the **Indexed** badge) → **import PRs** from GitHub → open a PR 
 **Review** → `reviewer-core` assembles a prompt from the diff + the repo map,
 calls the LLM, validates every finding against the diff (the **grounding gate**
 drops hallucinated line references), and persists structured findings with a
-severity and score. All local; the only outbound calls are to GitHub (PR data)
-and the LLM (via OpenRouter).
+severity and score. DevDigest stores review results locally. The API contacts
+GitHub for PR data, the configured model provider for classification and review,
+and public HTTPS sources when the PR refers to requirements it needs to read.
+On networks with VPN or corporate routes, isolate public-source egress at the
+network layer so HTTPS requests reach only the public internet.
 
 Each package has its own README with deeper diagrams:
 [`client`](client/README.md) (UI route map) ·
