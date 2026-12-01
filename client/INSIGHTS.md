@@ -31,7 +31,13 @@ Record verified lessons from client work. Describe the symptom, cause, and reusa
 
 - 2026-11-28 — The seeded `acme/payments-api` record has no checkout or pending clone, so the generic checkout retry cannot start a Conventions scan. Use the fixture identity together with the missing checkout to distinguish it from ordinary repositories still cloning. The demo and retry cases in `client/src/app/repos/[repoId]/conventions/_components/ConventionsPanel.test.tsx` exercise both states.
 
+- 2026-11-29 — Two `next dev` instances in one checkout share `client/.next` even if they listen on different ports. A smoke run on port 3410 with a different `NEXT_PUBLIC_API_BASE` left the port 3000 instance serving missing root chunks and a client bundle pointing at the smoke API. Use a separate checkout or build directory for parallel instances. Moving aside `client/.next` and triggering the existing Next dev watcher with `touch client/next.config.mjs` restored the root assets, PR list, and Agents page in Chrome. The API process stayed up.
+
+- 2026-11-29 — A unified diff's `\ No newline at end of file` marker consumes neither an old nor a new line number. A probe of `parsePatch` and `keysForLine` assigned `RIGHT:10` to the marker after a deletion and `RIGHT:11` to the replacement that belonged at line 10. Preserve the line counters across patch metadata so findings and GitHub threads attach to the intended code. Evidence in `client/src/components/diff-viewer/helpers.ts` and `client/src/components/diff-viewer/comments.ts`.
+
 ## Codebase Patterns
+
+- 2026-11-29 — A PR page reopened during an active review can miss the completion if it tracks only IDs returned by its own launch. Track server-observed active IDs through the terminal history response and invalidate saved findings once on `done`. The remount and stale-active-snapshot cases are covered by `client/src/app/repos/[repoId]/pulls/[number]/_components/useTrackedRuns/useTrackedRuns.test.tsx`.
 
 - 2026-11-26 — The screen width can overstate the space available for PR-list tables because AppFrame keeps the 264 px sidebar beside the content. At a 390 px viewport, the original list gutters left 60 px for the scroller. Responsive gutters gave it 124 px, enough to reveal the full 116 px Cost column. Evidence: browser smoke test at 390 px and `client/src/app/repos/[repoId]/pulls/styles.ts` (`pageGutter`, `tableScroll`).
 
@@ -40,6 +46,8 @@ Record verified lessons from client work. Describe the symptom, cause, and reusa
 ## Tool & Library Notes
 
 - 2026-11-29 — Running `pnpm build` and `pnpm typecheck` concurrently can make TypeScript fail with TS6053 for `.next/types` files while Next.js regenerates them. Run the checks sequentially. The production build and the following standalone typecheck both passed in the same checkout.
+
+- 2026-12-01 — GitHub `pulls.listFiles` patches emit blank context lines as a single space and never end with a newline. Across 497 patched files in DevDigest PRs 319–321, all 700 blank context lines were `" "`, no line was empty, and every line started with `+`, `-`, a space, `@@`, or `\`. `parsePatch` can therefore skip unprefixed lines without shifting line numbers or finding anchors, because `FileCard` renders only these stored GitHub patches. Re-check this if the client renders patches from another source, such as a local `git diff` run with `diff.suppressBlankEmpty`. Evidence in `client/src/components/diff-viewer/helpers.ts` (`parsePatch`), `client/src/components/diff-viewer/FileCard/FileCard.tsx`, and `server/src/adapters/github/octokit.ts` (PR file import).
 
 ## Recurring Errors & Fixes
 

@@ -47,6 +47,10 @@ Record verified lessons from server work. Describe the symptom, cause, and reusa
 
 - 2026-11-29 — `RunLogger.event()` publishes to SSE before the Pino level filter applies. Send local-only diagnostics directly to interactive stderr and gate on the actual loopback listener. `server/test/prompt-logging.test.ts` checks the gate and the two payloads. A Chrome smoke test with stubbed review and Intent providers showed the same base records in the API and Studio and the numbered diagnostics only in the terminal.
 
+- 2026-11-29 — `POST /pulls/:id/review` acknowledges queued runs and returns their IDs with an empty reviews array. Refresh a view that needs the saved findings after the run reaches `done`. Evidence in `server/src/modules/reviews/service.ts` (`runReview`) and `server/src/modules/reviews/run-executor.ts` (`finishSuccessfulRun` before completion is published).
+
+- 2026-11-29 — The live PR detail response preserves the order of the GitHub files array. The local fallback reads file rows without an explicit sort, and `pr_files` has no position column. A UI that promises the original GitHub order offline needs to persist a file position at import. Evidence in `server/src/adapters/github/octokit.ts` (`getPullRequest`), `server/src/modules/pulls/infrastructure/import-pull.ts` (`detail` and `readLocalDetail`), and `server/src/db/schema/pulls.ts` (`prFiles`).
+
 ## Tool & Library Notes
 
 - 2026-11-26 — The Codex local test environment can supply multiple `GIT_CONFIG_KEY_n` and `GIT_CONFIG_VALUE_n` pairs. `gitAt` allows the count and slot 0 through simple-git, so a subprocess with a larger inherited count fails before reading `origin` with `missing config key GIT_CONFIG_KEY_1`. `scrubRemote` catches the read error and leaves the fixture URL in place. A temporary Git repo confirmed that the same local read and rewrite work with an explicit subprocess environment. Evidence: `server/src/adapters/git/simple-git.ts` (`gitAt`, `scrubRemote`) and `npm test -- test/git-adapter-safety.test.ts -t 'scrubs a PAT'` from `server/`.
