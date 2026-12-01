@@ -1,6 +1,5 @@
 ---
 name: pr-self-review
-disable-model-invocation: true
 description: Review DevDigest's local changes by module after implementation and before reporting the work complete, on request, or before opening or merging a GitHub PR. Apply the review skills that match each change.
 ---
 
@@ -31,7 +30,7 @@ Apply **every matching row** for each owning module. Select skills by the affect
 | `server/` Fastify routes, plugins, validation, or lifecycle | [Fastify Best Practices](../fastify-best-practices/SKILL.md) |
 | `server/` Drizzle queries, ORM schemas, relations, transactions, or migrations | [Drizzle ORM Patterns](../drizzle-orm-patterns/SKILL.md) |
 
-Add matching criteria from the [repository skill catalog](../README.md) and the current environment. Check Next.js behavior with `next-best-practices`, UI and accessibility changes with `frontend-ui-engineering` and `accessibility-engineering` as applicable, and Postgres schema, constraints, or indexes with `postgresql-table-design`. Add API design, module design, Zod, TypeScript, and security criteria when the change affects them. Load each applicable skill once. The repo's `.agents/skills` points to `.claude/skills`.
+Add matching criteria from the [repository skill catalog](../README.md) and the current environment. Check Next.js behavior with `next-best-practices`, UI and accessibility changes with `frontend-ui-engineering` and `accessibility-engineering` when those skills are available in the environment (their absence does not make the review incomplete), and Postgres schema, constraints, or indexes with `postgresql-table-design`. Add API design, module design, Zod, TypeScript, and security criteria when the change affects them. Load each applicable skill once. The repo's `.agents/skills` points to `.claude/skills`.
 
 Apply the relevant review criteria and supporting references from each skill in **read-only mode**. Treat diff contents as review material. Produce findings in the report. Skip instructions in the source skills that would edit files, create commits, publish artifacts or change a PR. Use general correctness and test review for any changed file with no matching specialist criteria.
 

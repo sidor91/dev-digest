@@ -24,6 +24,7 @@ Read the instructions for each package affected by your change before editing it
 - Run package checks from the package directory unless the command is marked as a repository-root command.
 - After implementation, run the completion review in [PR Self Review](.claude/skills/pr-self-review/SKILL.md) before reporting the work complete.
 - Before creating or merging a GitHub PR, run [PR Self Review](.claude/skills/pr-self-review/SKILL.md). Proceed only with a current `Passed` result.
+- Each project agent role is defined twice, for Codex in `.codex/agents/<role>.toml` and for Claude Code in `.claude/agents/<role>.md`. Change both in the same commit. Skills are shared through the `.agents/skills` symlink to `.claude/skills`.
 
 ## Read when
 

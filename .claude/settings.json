@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)",
+      "Bash(git rev-parse:*)",
+      "Bash(git merge-base:*)",
+      "Bash(git ls-files:*)",
+      "Bash(rg:*)",
+      "Bash(pnpm test:*)",
+      "Bash(pnpm typecheck)",
+      "Bash(pnpm build)",
+      "Bash(pnpm exec vitest run:*)",
+      "Bash(npm test:*)",
+      "Bash(npm run typecheck)",
+      "Bash(node server/architecture/check.mjs:*)",
+      "Bash(node --test server/architecture/check.test.mjs)",
+      "Bash(./scripts/e2e.sh)"
+    ]
+  }
+}

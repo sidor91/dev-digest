@@ -23,7 +23,7 @@ documentation and report the result to the caller.
    requested. e2e/specs/ holds executable browser flows. Use
    docs/agent-prompts/ for product reviewer prompt documentation,
    docs/skills-validation/ for skill validation evidence, and
-   .codex/agents/README.md for Codex role documentation.
+   .codex/agents/README.md for project agent role documentation.
 4. For diagrams, read .claude/skills/mermaid-diagram/SKILL.md. Choose the
    diagram type for the reader's question. Follow the real flow or mark the
    diagram as a proposal. Verify each node and edge against the source.

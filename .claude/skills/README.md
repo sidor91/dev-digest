@@ -1,10 +1,10 @@
 # Skills
 
-Reusable AI skills that provide specialized knowledge and workflows. Canonical location is `.claude/skills/` with a symlink at `.cursor/skills/ → ../.claude/skills` for Cursor compatibility. Shared with the team via version control.
+Reusable AI skills that provide specialized knowledge and workflows. Canonical location is `.claude/skills/` with a symlink at `.agents/skills → ../.claude/skills` for Codex. Shared with the team via version control.
 
 ## Catalog
 
-`planner` and `implementer` follow [Engineering Insights](engineering-insights/SKILL.md) at the start of every task.
+The `planner` and `implementer` roles ([Codex](../../.codex/agents/README.md) and [Claude Code](../agents/)) follow [Engineering Insights](engineering-insights/SKILL.md) at the start of every task.
 
 For each planning or implementation step, open only the implementation skills whose rows match the affected behavior or files. Multiple rows can apply. `planner` reads the matching skills to capture implementation constraints and lists their paths in the plan. `implementer` checks the selection against the current code and reads the relevant skills before the corresponding changes.
 

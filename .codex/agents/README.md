@@ -2,6 +2,8 @@
 
 Use the TOML definitions below to see the full instructions for each project role.
 
+Each role has a Claude Code mirror in [`.claude/agents/<role>.md`](../../.claude/agents/) with the same instructions. Change both files in the same commit. The Claude mirrors set their access in frontmatter: `researcher`, `planner`, `architecture-reviewer`, and `plan-verifier` cannot edit files. See the [Claude Code section](../../CLAUDE.md#claude-code) for launching them.
+
 | Agent | Responsibility | Model and reasoning effort | Input | Output |
 | --- | --- | --- | --- | --- |
 | [`researcher`](researcher.toml) | Investigates DevDigest or an external question and checks its evidence. | `gpt-6.1-terra`, effort resolved at launch | A concrete question with scope and a revision, version, or date range where relevant. | An evidence report in chat with conclusions, citations, and open questions. |
