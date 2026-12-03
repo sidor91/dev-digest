@@ -1,0 +1,57 @@
+# mcp suite — the local MCP server over the DevDigest API (devdigest-mcp).
+# Tests are hermetic (loopback only, no Docker, no keys). Uses npm
+# (package-lock.json).
+#
+# server/src/** and reviewer-core/src/** are in the path filter because this package
+# consumes the API contract: a change there can break it without touching mcp/.
+name: mcp
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'mcp/**'
+      - 'server/src/**'
+      - 'server/package.json'
+      - 'server/pnpm-lock.yaml'
+      - 'reviewer-core/src/**'
+      - '.github/workflows/mcp.yml'
+  pull_request:
+    paths:
+      - 'mcp/**'
+      - 'server/src/**'
+      - 'server/package.json'
+      - 'server/pnpm-lock.yaml'
+      - 'reviewer-core/src/**'
+      - '.github/workflows/mcp.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mcp-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mcp
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mcp/package-lock.json
+
+      - run: npm ci
+
+      - run: npm run typecheck
+
+      - run: npm run build
+
+      - run: npm test

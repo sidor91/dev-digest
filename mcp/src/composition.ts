@@ -1,0 +1,14 @@
+import type { McpServer } from '@modelcontextprotocol/server';
+import { DevDigestApi } from './api/client.js';
+import type { Config } from './config.js';
+import { createServer } from './server.js';
+
+/**
+ * Creates long-lived state once and returns a factory that only builds servers.
+ * The stdio transport can call the factory more than once per connection, so
+ * anything that must survive between calls is created outside it.
+ */
+export function createServerFactory(config: Config): () => McpServer {
+  const api = new DevDigestApi(config.apiUrl);
+  return () => createServer({ agents: api });
+}

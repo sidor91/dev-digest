@@ -1,0 +1,43 @@
+import type { RecordedRequest } from '../fake-api.js';
+
+/**
+ * Every tool and the requests it may cause, as `METHOD /route` with `:id` for a
+ * UUID or numeric segment. Add a row when a tool is registered; the allowlist
+ * test fails for a tool without one.
+ */
+export const ALLOWED_REQUESTS: Readonly<Record<string, readonly string[]>> = {
+  list_agents: ['GET /agents'],
+  get_blast_radius: [],
+};
+
+/** Only the tool that starts a run may POST, and then at most once per call. */
+export const MAX_POSTS_PER_CALL: Readonly<Record<string, number>> = { run_agent_on_pr: 1 };
+
+const ID = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d+)$/i;
+
+/** `GET /pulls/<uuid>/runs` becomes `GET /pulls/:id/runs`. The query string is kept. */
+export function normalize(request: RecordedRequest): string {
+  const [path = '', ...query] = request.path.split('?');
+  const route = path.split('/').map((segment) => (ID.test(segment) ? ':id' : segment)).join('/');
+  return `${request.method} ${route}${query.length ? `?${query.join('?')}` : ''}`;
+}
+
+/** Problems in the requests that one tool caused over `calls` calls. Empty means compliant. */
+export function violations(tool: string, calls: number, requests: readonly RecordedRequest[]): string[] {
+  const allowed = ALLOWED_REQUESTS[tool];
+  const problems: string[] = [];
+  if (!allowed) return [`${tool} has no row in ALLOWED_REQUESTS`];
+  for (const request of requests) {
+    const route = normalize(request);
+    if (!allowed.includes(route)) problems.push(`${tool}: ${route} is not allowed`);
+    if (request.body !== '') problems.push(`${tool}: ${route} sent a body`);
+    if (request.path.includes('?')) problems.push(`${tool}: ${route} has a query string`);
+    for (const header of ['origin', 'authorization', 'cookie']) {
+      if (header in request.headers) problems.push(`${tool}: ${route} sent ${header}`);
+    }
+  }
+  const posts = requests.filter((r) => r.method === 'POST').length;
+  const maxPosts = (MAX_POSTS_PER_CALL[tool] ?? 0) * calls;
+  if (posts > maxPosts) problems.push(`${tool}: ${posts} POST requests, at most ${maxPosts} allowed`);
+  return problems;
+}
