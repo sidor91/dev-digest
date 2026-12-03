@@ -55,6 +55,8 @@ Record verified lessons from server work. Describe the symptom, cause, and reusa
 
 - 2026-12-01 — A client that calls `GET /repos/:id/pulls` and then `POST /pulls/:id/review` can review an old head of an imported PR outside the 50 most recently updated. Call `GET /pulls/:id` first to refresh it. Both GET routes fall back to stored data when GitHub fails, so a 200 does not prove freshness. Evidence in `server/src/adapters/github/octokit.ts` (`listPullRequests`), `server/src/modules/pulls/routes.ts`, and `server/src/modules/reviews/repository/pull.repo.ts` (`loadPullRevision`).
 
+- 2026-12-03 — `GET /pulls/:id/runs` answers 200 with `[]` for a pull request that does not exist, while `GET /pulls/:id` and `GET /pulls/:id/reviews` answer 404. Do not take an empty run history as proof that the pull request exists. Read from code, not reproduced: `server/src/modules/reviews/routes.ts`, `server/src/modules/reviews/service.ts` (`listRuns`, `reviewsForPull`), `server/src/modules/reviews/repository/run.repo.ts` (`listRunsForPull`), and `server/src/modules/pulls/routes.ts`.
+
 ## Tool & Library Notes
 
 - 2026-11-26 — The Codex local test environment can supply multiple `GIT_CONFIG_KEY_n` and `GIT_CONFIG_VALUE_n` pairs. `gitAt` allows the count and slot 0 through simple-git, so a subprocess with a larger inherited count fails before reading `origin` with `missing config key GIT_CONFIG_KEY_1`. `scrubRemote` catches the read error and leaves the fixture URL in place. A temporary Git repo confirmed that the same local read and rewrite work with an explicit subprocess environment. Evidence: `server/src/adapters/git/simple-git.ts` (`gitAt`, `scrubRemote`) and `npm test -- test/git-adapter-safety.test.ts -t 'scrubs a PAT'` from `server/`.

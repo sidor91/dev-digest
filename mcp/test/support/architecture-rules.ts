@@ -18,16 +18,28 @@ export const RUNTIME_DEPS: readonly string[] = [SDK, 'zod'];
 const EXACT_DEPENDENCIES = { [SDK]: '2.4.0', zod: '4.6.7' };
 
 /** Public operations the API client may ever have, with their exact parameter names. */
-export const ALLOWED_CLIENT_OPERATIONS: Readonly<Record<string, readonly string[]>> = { listAgents: ['signal'] };
+export const ALLOWED_CLIENT_OPERATIONS: Readonly<Record<string, readonly string[]>> = {
+  listAgents: ['signal'],
+  listRepos: ['signal'],
+  listPulls: ['repoId', 'signal'],
+  getPull: ['pullId', 'signal'],
+  listRuns: ['pullId', 'signal'],
+  listReviews: ['pullId', 'signal'],
+  listConventions: ['repoId', 'signal'],
+  startReview: ['pullId', 'agentId'],
+};
 
 type Location = 'index' | 'server' | 'composition' | 'config' | 'tools' | 'application' | 'api';
 const DIRECTORIES = ['tools', 'application', 'api'];
 const ROOT_FILES = ['index', 'server', 'composition', 'config'];
 
-/** What each location may import: relative targets (a directory or a root file), packages by exact specifier. */
-const ALLOWED_IMPORTS: Record<Location, { local: string[]; packages: string[]; typeOnly?: string[] }> = {
+/**
+ * What each location may import: relative targets (a directory or a root file), packages and Node
+ * builtins by exact specifier.
+ */
+const ALLOWED_IMPORTS: Record<Location, { local: string[]; packages: string[]; typeOnly?: string[]; builtins?: string[] }> = {
   application: { local: ['application'], packages: [] },
-  api: { local: ['api', 'application'], packages: ['zod'] },
+  api: { local: ['api', 'application'], packages: ['zod'], builtins: ['node:http'] },
   tools: { local: ['tools', 'application'], packages: ['zod', SDK] },
   server: { local: ['tools', 'application'], packages: [SDK], typeOnly: ['application'] },
   composition: { local: ['api', 'server', 'config', 'application'], packages: [SDK], typeOnly: [SDK] },
@@ -144,7 +156,7 @@ function checkImports(file: string, refs: ImportRef[], runtimeDeps: readonly str
       if (!allowed.local.includes(key)) fail('layers', `${loc} may not import ${key} (${spec})`);
       else if (needsType(key)) fail('layers', `${loc} may import ${key} as types only (${spec})`);
     } else if (isNodeBuiltin(spec)) {
-      if (allowed) fail('layers', `${loc} may not import the Node builtin ${spec}`);
+      if (allowed && !allowed.builtins?.includes(spec)) fail('layers', `${loc} may not import the Node builtin ${spec}`);
     } else if (!runtimeDeps.includes(packageName(spec))) {
       fail('external', `${spec} is not a declared runtime dependency`);
     } else if (allowed && !allowed.packages.includes(spec)) {
@@ -208,14 +220,19 @@ function checkTransport(file: string, sf: ts.SourceFile, refs: ImportRef[]): Vio
     if (bare === 'child_process') fail(`${specifier}: child processes are never allowed`);
     else if (!inApi && NETWORK_MODULES.has(bare.split('/')[0]!)) fail(`${specifier} outside api`);
   }
-  if (inApi) return out;
+  // Global fetch and the global agent follow process-wide settings such as a proxy, so no
+  // file may use them. The other network globals are for api only.
+  const banned = (name: string): boolean => NETWORK_GLOBALS.has(name) && (!inApi || name === 'fetch');
+  const why = (name: string): string => (name === 'fetch' ? 'is never allowed' : 'outside api');
   const visit = (n: ts.Node): void => {
     const access = accessedName(n);
-    if (access?.name && NETWORK_GLOBALS.has(access.name) && ts.isIdentifier(access.object) && GLOBAL_OBJECTS.has(access.object.text)) {
-      fail(`global ${access.name} outside api: ${n.getText(sf)}`);
-    } else if (ts.isIdentifier(n) && NETWORK_GLOBALS.has(n.text)) {
+    // Any mention: a member, an import, a binding or the name in a string.
+    if ((ts.isIdentifier(n) || isString(n)) && n.text === 'globalAgent') fail('globalAgent is never allowed: use an own Agent');
+    if (access?.name && banned(access.name) && ts.isIdentifier(access.object) && GLOBAL_OBJECTS.has(access.object.text)) {
+      fail(`global ${access.name} ${why(access.name)}: ${n.getText(sf)}`);
+    } else if (ts.isIdentifier(n) && banned(n.text)) {
       const fromGlobal = ts.isBindingElement(n.parent) && n.parent.propertyName === n;
-      if (isReference(n) || fromGlobal) fail(`${n.text} outside api`);
+      if (isReference(n) || fromGlobal) fail(`${n.text} ${why(n.text)}`);
     }
     ts.forEachChild(n, visit);
   };
@@ -248,6 +265,10 @@ function checkBanned(file: string, source: string, sf: ts.SourceFile, refs: Impo
     // Any mention, including `ports.ReviewStarter` and `ports['ReviewStarter']`.
     if (!REVIEW_STARTER_FILES.has(file) && ((ts.isIdentifier(n) && n.text === 'ReviewStarter') || (isString(n) && n.text === 'ReviewStarter'))) {
       fail('ReviewStarter may only be mentioned in ports.ts, review-run.ts, api/client.ts and composition.ts');
+    }
+    // The one write: a member access, a binding or the name in a string.
+    if ((loc === 'tools' || loc === 'server') && (ts.isIdentifier(n) || isString(n)) && n.text === 'startReview') {
+      fail('startReview may not appear in tools/ or server.ts: a tool reaches a run only through its use case');
     }
     if (ts.isImportSpecifier(n)) {
       const t = (n.propertyName ?? n.name).text;

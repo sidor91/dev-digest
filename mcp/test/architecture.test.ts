@@ -57,7 +57,27 @@ const violating: Case[] = [
   ['renamed destructured stdout', 'index.ts', `const { stdout: out } = process;`, 'stdout'],
   ['stdout from node:process', 'index.ts', `import { stdout } from 'node:process';`, 'stdout'],
   ['renamed stdout from process', 'index.ts', `import { stdout as out } from 'process';`, 'stdout'],
-  // Fetch and HTTP modules outside api.
+  // Fetch and HTTP modules outside api. Global fetch and the global agent are banned in api too.
+  ['fetch inside api', 'api/client.ts', `await fetch('http://x');`, 'transport'],
+  ['globalThis.fetch inside api', 'api/x.ts', `await globalThis.fetch('http://x');`, 'transport'],
+  ['globalThis["fetch"] inside api', 'api/x.ts', `await globalThis['fetch']('http://x');`, 'transport'],
+  ['aliased fetch inside api', 'api/x.ts', `const f = fetch;`, 'transport'],
+  ['destructured fetch inside api', 'api/x.ts', `const { fetch: f } = globalThis;`, 'transport'],
+  ['http.globalAgent inside api', 'api/client.ts', `import http from 'node:http'; http.request(u, { agent: http.globalAgent });`, 'transport'],
+  ['imported globalAgent inside api', 'api/client.ts', `import { globalAgent } from 'node:http';`, 'transport'],
+  ['renamed globalAgent import', 'api/x.ts', `import { globalAgent as agent } from 'node:http';`, 'transport'],
+  ['globalAgent by element access', 'api/x.ts', `const a = http['globalAgent'];`, 'transport'],
+  ['destructured globalAgent', 'api/x.ts', `const { globalAgent: a } = http;`, 'transport'],
+  ['globalAgent outside api', 'composition.ts', `const a = http.globalAgent;`, 'transport'],
+  // api may import exactly node:http of the builtins.
+  ['api imports bare http', 'api/x.ts', `import { request } from 'http';`, 'layers'],
+  ['api imports node:https', 'api/x.ts', `import { request } from 'node:https';`, 'layers'],
+  ['api imports node:http2', 'api/x.ts', `import { connect } from 'node:http2';`, 'layers'],
+  ['api imports node:net', 'api/x.ts', `import net from 'node:net';`, 'layers'],
+  ['api imports types of node:net', 'api/x.ts', `import type { Socket } from 'node:net';`, 'layers'],
+  ['api imports node:tls', 'api/x.ts', `import tls from 'node:tls';`, 'layers'],
+  ['api dynamically imports node:https', 'api/x.ts', `const h = await import('node:https');`, 'layers'],
+  ['api imports undici', 'api/x.ts', `import { request } from 'undici';`, 'external'],
   ['fetch outside api', 'tools/x.ts', `await fetch('http://x');`, 'transport'],
   ['globalThis.fetch outside api', 'application/x.ts', `await globalThis.fetch('http://x');`, 'transport'],
   ['globalThis["fetch"] outside api', 'tools/x.ts', `await globalThis['fetch']('http://x');`, 'transport'],
@@ -163,6 +183,18 @@ const violating: Case[] = [
   ['listAgents with an extra parameter', 'api/client.ts', `export class DevDigestApi { listAgents(signal: AbortSignal, path: string) {} }`, 'client'],
   ['listAgents without parameters', 'api/client.ts', `export class DevDigestApi { listAgents() {} }`, 'client'],
   ['listAgents as a property', 'api/client.ts', `export class DevDigestApi { listAgents = (signal: AbortSignal) => 1; }`, 'client'],
+  // The write operation is never named where tools are defined or registered.
+  ['startReview called on a port in a tool', 'tools/list-agents.ts', `agents.startReview(pullId, agentId);`, 'banned'],
+  ['startReview through a cast', 'tools/x.ts', `(agents as any).startReview(pullId, agentId);`, 'banned'],
+  ['optional startReview call in server.ts', 'server.ts', `deps.agents?.startReview?.(pullId, agentId);`, 'banned'],
+  ['startReview by element access', 'tools/x.ts', `deps['startReview'](pullId, agentId);`, 'banned'],
+  ['destructured startReview', 'tools/x.ts', `const { startReview } = deps.agents;`, 'banned'],
+  ['renamed destructured startReview', 'server.ts', `const { startReview: go } = api;`, 'banned'],
+  ['a function named startReview in a tool', 'tools/x.ts', `export const f = (startReview: () => void) => startReview();`, 'banned'],
+  ['probing for startReview', 'server.ts', `if ('startReview' in deps.agents) {}`, 'banned'],
+  ['a read operation that takes a path', 'api/client.ts', `export class DevDigestApi { listPulls(path: string, signal: AbortSignal) {} }`, 'client'],
+  ['a read operation with swapped parameters', 'api/client.ts', `export class DevDigestApi { getPull(signal: AbortSignal, pullId: string) {} }`, 'client'],
+  ['the write operation with an abort signal', 'api/client.ts', `export class DevDigestApi { startReview(pullId: string, agentId: string, signal: AbortSignal) {} }`, 'client'],
   ['schemas export a function', 'api/schemas.ts', `export function parse() {}`, 'client'],
   ['schemas export a non-schema const', 'api/schemas.ts', `export const helper = 1;`, 'client'],
   ['schemas default export', 'api/schemas.ts', `export default z.string();`, 'client'],
@@ -177,10 +209,15 @@ const clean: Clean[] = [
   ['literal dynamic import inside src', 'index.ts', `const m = await import('./config.js');`],
   ['console.error and console.warn', 'index.ts', `console.error('x'); console.warn('y'); console['error']('z');`],
   ['process.stderr', 'index.ts', `process.stderr.write('x');`],
-  ['fetch inside api', 'api/x.ts', `await fetch('http://x');`],
+  ['api imports node:http and owns its agent', 'api/client.ts', `import { Agent, request } from 'node:http'; const agent = new Agent(); export class DevDigestApi { listAgents(signal: AbortSignal) { request('http://x', { agent, signal }); } }`],
+  ['api imports types of node:http', 'api/x.ts', `import type { IncomingMessage } from 'node:http';`],
   ['unrelated .fetch member', 'server.ts', `handler.fetch(req);`],
   ['client with type-only exports and an unexported helper', 'api/client.ts', `function helper() {} export type A = 1; export interface B {} export type { C } from './c.js'; export { type D } from './d.js'; export class DevDigestApi { async listAgents(signal: AbortSignal) { helper(); } }`],
   ['named operation and private members', 'api/client.ts', `export class DevDigestApi { readonly #url: string; constructor(u: string) { this.#url = u; } async listAgents(signal: AbortSignal) {} async #get() {} }`],
+  ['startReview in the use case', 'application/review-run.ts', `import type { ReviewStarter } from './ports.js'; export const run = (s: ReviewStarter) => s.startReview('a', 'b');`],
+  ['startReview in the wiring', 'composition.ts', `api.startReview('a', 'b');`],
+  ['a longer name and prose in a tool', 'tools/x.ts', `const startReviewHint = 'Never call startReview twice.';`],
+  ['every named operation', 'api/client.ts', `export class DevDigestApi { listAgents(signal: AbortSignal) {} listRepos(signal: AbortSignal) {} listPulls(repoId: string, signal: AbortSignal) {} getPull(pullId: string, signal: AbortSignal) {} listRuns(pullId: string, signal: AbortSignal) {} listReviews(pullId: string, signal: AbortSignal) {} listConventions(repoId: string, signal: AbortSignal) {} startReview(pullId: string, agentId: string) {} }`],
   ['server wires tools and application types', 'server.ts', `import { McpServer } from '@modelcontextprotocol/server'; import type { AgentDirectory } from './application/ports.js'; import { registerX } from './tools/x.js';`],
   ['composition wires the layers', 'composition.ts', `import type { McpServer } from '@modelcontextprotocol/server'; import { DevDigestApi } from './api/client.js'; import type { Config } from './config.js'; import { createServer } from './server.js';`],
   ['index starts the stdio server', 'index.ts', `import { serveStdio } from '@modelcontextprotocol/server/stdio'; import { createServerFactory } from './composition.js'; import { loadConfig } from './config.js'; serveStdio(createServerFactory(loadConfig(process.env)));`],
@@ -232,7 +269,6 @@ describe('layout and package rules catch synthetic violations', () => {
     dependencies: { '@modelcontextprotocol/server': '2.4.0', zod: '4.6.7' },
     devDependencies: { vitest: '^2.1.9' },
   };
-  const edit = (f: (p: any) => void) => (f(structuredClone(good) as any), structuredClone(good));
   it.each<[string, (p: any) => void]>([
     ['an extra dependency', (p) => (p.dependencies.pino = '1.0.0')],
     ['a missing dependency', (p) => delete p.dependencies.zod],
@@ -254,7 +290,7 @@ describe('layout and package rules catch synthetic violations', () => {
   });
 
   it('package.json: accepts the expected one', () => {
-    expect(checkPackageJson(edit(() => undefined))).toEqual([]);
+    expect(checkPackageJson(good)).toEqual([]);
   });
 });
 

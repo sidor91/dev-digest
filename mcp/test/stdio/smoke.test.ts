@@ -174,13 +174,16 @@ describe('the built command over stdio', () => {
     server.expectCleanStdout();
   });
 
-  it('keeps API error text out of stderr', async () => {
+  it('answers an API 500 with the database steps, logs its status once and keeps API error text out of stderr', async () => {
     const api = await fake(['GET /agents', { status: 500, json: { error: { code: 'x', message: 'CANARY-api-message' } } }]);
     const server = startNode({ DEVDIGEST_API_URL: api.url });
     await server.initialize();
     const res = await server.callTool('list_agents');
     expect(res.result.isError).toBe(true);
     expect(text(res)).not.toContain('CANARY');
+    expect(text(res)).toContain('pnpm db:migrate');
+    expect(await server.until(() => server.stderr.endsWith('\n'))).toBe(true);
+    expect(server.stderr.trimEnd().split('\n')).toEqual([expect.stringMatching(/\b500\b/)]);
     expect(server.stderr).not.toContain('CANARY');
     expect(server.stderr).not.toMatch(/\n\s+at /);
     server.expectCleanStdout();

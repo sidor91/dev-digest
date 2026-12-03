@@ -81,17 +81,29 @@ describe('shutdown while a call is in flight', () => {
 describe('configuration comes from the environment only', () => {
   it('uses the default URL without DEVDIGEST_API_URL, ignores .env, and reads no other variable', async () => {
     const decoy = await fake('GET /agents', { json: [] });
+    // Stands in for port 3001, which is never contacted. It drops the connection, so the
+    // call fails without a log line (printing one makes Node read FORCE_COLOR).
+    const sink = await fake('GET /agents', { handler: (req) => void req.socket.destroy() });
     const cwd = tempDir();
     const dir = tempDir('preload');
     const log = join(dir, 'log.jsonl');
     writeFileSync(join(cwd, '.env'), `DEVDIGEST_API_URL=${decoy.url}\n`);
-    // Records fetch URLs and rejects, so port 3001 is never contacted. Records the
-    // environment keys that code under dist/ reads.
+    // Records where each TCP connection was meant to go and sends it to the sink instead,
+    // whichever HTTP client opens it. Records the environment keys that code under dist/ reads.
     writeFileSync(join(dir, 'preload.mjs'), `
       import { appendFileSync } from 'node:fs';
+      import net from 'node:net';
       const log = process.env.PRELOAD_LOG;
+      const sinkPort = Number(process.env.PRELOAD_SINK_PORT);
       const note = (o) => appendFileSync(log, JSON.stringify(o) + '\\n');
-      globalThis.fetch = async (url) => { note({ fetch: String(url) }); throw new TypeError('fetch failed'); };
+      const connect = net.Socket.prototype.connect;
+      net.Socket.prototype.connect = function (...args) {
+        // net.createConnection passes its already normalised [options, callback] pair.
+        const options = Array.isArray(args[0]) ? args[0][0] : args[0];
+        note({ connect: options.host + ':' + options.port });
+        options.port = sinkPort;
+        return connect.apply(this, args);
+      };
       const real = process.env;
       process.env = new Proxy(real, { get(t, k, r) {
         if (typeof k === 'string' && new Error().stack.includes('/dist/')) note({ env: k });
@@ -99,13 +111,16 @@ describe('configuration comes from the environment only', () => {
       } });
     `);
     const server = new RawServer(process.execPath, ['--import', join(dir, 'preload.mjs'), DIST_ENTRY], {
-      cwd, env: { PRELOAD_LOG: log },
+      cwd, env: { PRELOAD_LOG: log, PRELOAD_SINK_PORT: new URL(sink.url).port },
     });
     await server.initialize();
     const res = await server.callTool('list_agents');
     expect(res.result.isError).toBe(true);
     const entries = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as Record<string, string>) : [];
-    expect(entries.filter((e) => e.fetch).map((e) => e.fetch)).toEqual(['http://127.0.0.1:3001/agents']);
+    expect(entries.filter((e) => e.connect).map((e) => e.connect)).toEqual(['127.0.0.1:3001']);
+    expect(sink.requests.map((r) => `${r.method} http://${r.headers.host}${r.path}`)).toEqual([
+      'GET http://127.0.0.1:3001/agents',
+    ]);
     expect([...new Set(entries.filter((e) => e.env).map((e) => e.env))]).toEqual(['DEVDIGEST_API_URL']);
     expect(decoy.requests).toEqual([]);
   });

@@ -1,6 +1,9 @@
-import type { McpServer } from '@modelcontextprotocol/server';
+import type { CallToolResult, McpServer } from '@modelcontextprotocol/server';
 import type { AgentDirectory, AgentRecord } from '../application/ports.js';
-import { failureResult, successResult } from './result.js';
+import { compareCodePoints, failureResult, listResult, nextField, REST_IN_STUDIO, safeText } from './result.js';
+
+const MAX_AGENTS = 50;
+const MAX_DESCRIPTION = 200;
 
 const COST_NOTE = 'avg_cost_usd: average of priced runs in 7 days; null means unknown.';
 const NO_ENABLED_AGENT = 'Create or enable an agent in DevDigest Studio, then call list_agents again.';
@@ -20,7 +23,7 @@ export function registerListAgents(server: McpServer, agents: AgentDirectory): v
     },
     async (ctx) => {
       try {
-        return successResult(toPayload(await agents.listAgents(ctx.mcpReq.signal)));
+        return agentsResult(await agents.listAgents(ctx.mcpReq.signal));
       } catch (error) {
         return failureResult(error, ctx.mcpReq.signal);
       }
@@ -28,20 +31,25 @@ export function registerListAgents(server: McpServer, agents: AgentDirectory): v
   );
 }
 
-function toPayload(agents: readonly AgentRecord[]): Record<string, unknown> {
-  return {
-    agents: [...agents].sort(compareAgents).map((agent) => ({
-      id: agent.id,
-      name: agent.name,
-      description: agent.description,
-      model: agent.model,
-      enabled: agent.enabled,
-      avg_cost_usd: agent.avgCostUsd === null ? null : Number(agent.avgCostUsd.toFixed(6)),
-    })),
+function agentsResult(agents: readonly AgentRecord[]): CallToolResult {
+  const noneEnabled = !agents.some((agent) => agent.enabled);
+  return listResult([...agents].sort(compareAgents), MAX_AGENTS, agentItem, (shown, omitted) => ({
+    agents: shown,
     total: agents.length,
-    omitted: 0,
+    omitted,
     cost_note: COST_NOTE,
-    ...(agents.some((agent) => agent.enabled) ? {} : { next: NO_ENABLED_AGENT }),
+    ...nextField(noneEnabled && NO_ENABLED_AGENT, omitted > 0 && REST_IN_STUDIO),
+  }));
+}
+
+function agentItem(agent: AgentRecord): Record<string, unknown> {
+  return {
+    id: safeText(agent.id),
+    name: safeText(agent.name),
+    description: safeText(agent.description, MAX_DESCRIPTION),
+    model: safeText(agent.model),
+    enabled: agent.enabled,
+    avg_cost_usd: agent.avgCostUsd === null ? null : Number(agent.avgCostUsd.toFixed(6)),
   };
 }
 
@@ -51,9 +59,4 @@ function compareAgents(a: AgentRecord, b: AgentRecord): number {
     compareCodePoints(a.name, b.name) ||
     compareCodePoints(a.id, b.id)
   );
-}
-
-/** UTF-8 byte order is code point order. String `<` compares UTF-16 units instead. */
-function compareCodePoints(a: string, b: string): number {
-  return Buffer.compare(Buffer.from(a), Buffer.from(b));
 }

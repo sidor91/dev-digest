@@ -26,7 +26,7 @@ export interface RecordedRequest {
 const errorEnvelope = (code: string, message: string) => ({ error: { code, message } });
 
 /**
- * A real HTTP server on 127.0.0.1 and an ephemeral port that records every
+ * A real HTTP server on 127.0.0.1 (or the address given to `start`) and an ephemeral port that records every
  * request. Routes are keyed `METHOD /path`; `:name` matches one path segment,
  * for example `GET /pulls/:id/runs`. Unscripted routes answer 404 in the real
  * API's error envelope.
@@ -52,9 +52,12 @@ export class FakeApi {
     return this;
   }
 
-  async start(): Promise<this> {
-    await new Promise<void>((resolve) => this.#server.listen(0, '127.0.0.1', resolve));
-    this.#url = `http://127.0.0.1:${(this.#server.address() as AddressInfo).port}`;
+  async start(host: '127.0.0.1' | '::1' = '127.0.0.1'): Promise<this> {
+    await new Promise<void>((resolve, reject) => {
+      this.#server.once('error', reject);
+      this.#server.listen(0, host, resolve);
+    });
+    this.#url = `http://${host === '::1' ? '[::1]' : host}:${(this.#server.address() as AddressInfo).port}`;
     return this;
   }
 

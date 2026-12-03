@@ -3,7 +3,6 @@ import { DevDigestApi } from '../../src/api/client.js';
 import { Failure } from '../../src/application/failures.js';
 import { FakeApi } from '../fake-api.js';
 import { apiAgents, securityReviewer } from '../fixtures/agents.js';
-import { closeSessions } from '../support/protocol.js';
 
 const CANARY = 'CANARY-abort-reason';
 let fake: FakeApi;
@@ -11,7 +10,6 @@ beforeEach(async () => {
   fake = await new FakeApi().start();
 });
 afterEach(async () => {
-  await closeSessions();
   await fake.close();
 });
 
@@ -62,7 +60,7 @@ describe('failures carry no cause', () => {
       },
     });
     const { error } = await list();
-    expect(error).toHaveProperty('kind', 'unavailable');
+    expect(error).toHaveProperty('kind', 'no_response');
     expect((error as Error).cause).toBeUndefined();
   });
 });
@@ -81,7 +79,7 @@ describe('request discipline', () => {
   it('does not retry a connection destroyed before any response', async () => {
     fake.on('GET /agents', { handler: (req) => req.socket.destroy() });
     const { error } = await list();
-    expect(error).toHaveProperty('kind', 'unavailable');
+    expect(error).toHaveProperty('kind', 'no_response');
     expect(fake.requests).toHaveLength(1);
   });
 
@@ -96,7 +94,7 @@ describe('request discipline', () => {
       },
     });
     const { error } = await list();
-    expect(error).toHaveProperty('kind', 'internal');
+    expect(error).toHaveProperty('kind', 'server_error');
     await vi.waitFor(() => expect(closed).toBe(true), { timeout: 2000 });
   });
 

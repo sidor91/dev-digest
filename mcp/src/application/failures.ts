@@ -1,17 +1,62 @@
 /**
- * - `unavailable`: DevDigest could not be reached.
+ * - `unavailable`: DevDigest could not be reached, so nothing was sent to it.
+ * - `no_response`: the connection failed and the request may have arrived.
+ * - `server_error`: DevDigest failed while handling the request.
  * - `incompatible`: something answered, but not in the expected shape.
+ * - `forbidden_host`: DevDigest refused the host or origin of the request.
+ * - `rate_limited`: DevDigest is limiting requests.
+ * - `invalid_repo`: the repository is not written as owner/name.
+ * - `repo_not_found`, `pull_not_found`, `agent_not_found`: DevDigest does not have it.
+ * - `agent_disabled`: the agent exists but is switched off.
+ * - `run_failed`, `run_cancelled`: how the review run ended.
+ * - `run_not_in_pull`: the run belongs to another pull request, or to none.
+ * - `review_deleted`: the run finished, but its review is gone.
+ * - `no_review`: there is neither a review nor an active run.
+ * - `preparation_timeout`: the pull request was not ready in time.
+ * - `start_unknown`: a run may or may not have been started.
+ * - `status_unknown`: a run was started, but its state could not be read.
  * - `internal`: a defect in this server.
  */
-export type FailureKind = 'unavailable' | 'incompatible' | 'internal';
+export type FailureKind =
+  | 'unavailable'
+  | 'no_response'
+  | 'server_error'
+  | 'incompatible'
+  | 'forbidden_host'
+  | 'rate_limited'
+  | 'invalid_repo'
+  | 'repo_not_found'
+  | 'pull_not_found'
+  | 'agent_not_found'
+  | 'agent_disabled'
+  | 'run_failed'
+  | 'run_cancelled'
+  | 'run_not_in_pull'
+  | 'review_deleted'
+  | 'no_review'
+  | 'preparation_timeout'
+  | 'start_unknown'
+  | 'status_unknown'
+  | 'internal';
+
+/** Facts that make the next step specific. Each applies to some kinds only. */
+export interface FailureDetails {
+  readonly retryAfterSeconds?: number;
+  readonly runId?: string;
+  readonly knownRepos?: readonly string[];
+  /** The call gave up before it asked for a run. */
+  readonly beforeStart?: boolean;
+}
 
 /** An expected failure, classified so that tools can name the next step. */
 export class Failure extends Error {
   override readonly name = 'Failure';
   readonly kind: FailureKind;
+  readonly details: FailureDetails | undefined;
 
-  constructor(kind: FailureKind) {
+  constructor(kind: FailureKind, details?: FailureDetails) {
     super(kind);
     this.kind = kind;
+    this.details = details;
   }
 }

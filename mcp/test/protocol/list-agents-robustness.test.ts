@@ -5,7 +5,8 @@ import { createServer } from '../../src/server.js';
 import { call, closeSessions, connect, ERAS, singleText, type Era } from '../support/protocol.js';
 
 const CANARY = 'CANARY-internal-detail';
-const TEXT: Record<FailureKind, string> = {
+// Every kind is covered by failures.test.ts and unit/failure-result.test.ts.
+const TEXT: Record<Extract<FailureKind, 'unavailable' | 'incompatible' | 'internal'>, string> = {
   unavailable:
     'DevDigest is not reachable. No run was started. Start it with ./scripts/dev.sh in the DevDigest checkout, then call the tool again.',
   incompatible:
@@ -63,7 +64,7 @@ describe.each(ERAS)('list_agents ordering, %s', (era) => {
 describe.each(ERAS)('list_agents error texts and stderr, %s', (era) => {
   const spy = () => vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
-  it.each<FailureKind>(['unavailable', 'incompatible', 'internal'])('%s has its exact text', async (kind) => {
+  it.each(['unavailable', 'incompatible', 'internal'] as const)('%s has its exact text', async (kind) => {
     spy();
     const r = await listed(era, port(() => Promise.reject(new Failure(kind))));
     expect(r.isError).toBe(true);

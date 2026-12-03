@@ -137,7 +137,7 @@ describe('DevDigestApi.listAgents', () => {
       expectFailure(await list(api), 'unavailable');
     });
 
-    it('a socket destroyed mid-response is unavailable', async () => {
+    it('a socket destroyed mid-response is no_response', async () => {
       fake.on('GET /agents', {
         handler: (_req, res) => {
           res.writeHead(200, { 'content-type': 'application/json', 'content-length': '5000' });
@@ -145,14 +145,19 @@ describe('DevDigestApi.listAgents', () => {
           setTimeout(() => res.destroy(), 10);
         },
       });
-      expectFailure(await list(), 'unavailable');
+      expectFailure(await list(), 'no_response');
     });
   });
 
   describe('HTTP error statuses', () => {
-    it.each([500, 404, 403, 429])('%i rejects with a Failure that does not leak the API message', async (status) => {
+    it.each<[number, Failure['kind']]>([
+      [500, 'server_error'],
+      [404, 'incompatible'],
+      [403, 'forbidden_host'],
+      [429, 'rate_limited'],
+    ])('%i rejects with a %s Failure that does not leak the API message', async (status, kind) => {
       fake.on('GET /agents', { status, json: { error: { code: 'x', message: `${CANARY} secret detail` } } });
-      const error = expectFailure(await list(), 'internal');
+      const error = expectFailure(await list(), kind);
       const leaked = JSON.stringify([error.message, error.stack, String((error as { cause?: unknown }).cause), (error as { cause?: unknown }).cause]);
       expect(leaked).not.toContain(CANARY);
     });

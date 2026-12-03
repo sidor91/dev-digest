@@ -1,3 +1,4 @@
+import type { DevDigestApi } from '../../src/api/client.js';
 import type { RecordedRequest } from '../fake-api.js';
 
 /**
@@ -8,6 +9,29 @@ import type { RecordedRequest } from '../fake-api.js';
 export const ALLOWED_REQUESTS: Readonly<Record<string, readonly string[]>> = {
   list_agents: ['GET /agents'],
   get_blast_radius: [],
+};
+
+/** Every read the API adapter may send, over all its operations (plan section 3). */
+export const ADAPTER_READS: readonly string[] = [
+  'GET /agents',
+  'GET /repos',
+  'GET /repos/:id/pulls',
+  'GET /pulls/:id',
+  'GET /pulls/:id/runs',
+  'GET /pulls/:id/reviews',
+  'GET /repos/:id/conventions',
+];
+
+/** The one request of each adapter operation. A new operation needs a row. */
+export const ADAPTER_REQUESTS: Readonly<Record<keyof DevDigestApi, string>> = {
+  listAgents: 'GET /agents',
+  listRepos: 'GET /repos',
+  listPulls: 'GET /repos/:id/pulls',
+  getPull: 'GET /pulls/:id',
+  listRuns: 'GET /pulls/:id/runs',
+  listReviews: 'GET /pulls/:id/reviews',
+  listConventions: 'GET /repos/:id/conventions',
+  startReview: 'POST /pulls/:id/review',
 };
 
 /** Only the tool that starts a run may POST, and then at most once per call. */

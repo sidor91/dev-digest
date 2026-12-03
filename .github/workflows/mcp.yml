@@ -2,8 +2,10 @@
 # Tests are hermetic (loopback only, no Docker, no keys). Uses npm
 # (package-lock.json).
 #
-# server/src/** and reviewer-core/src/** are in the path filter because this package
-# consumes the API contract: a change there can break it without touching mcp/.
+# server/src/** is in the path filter because the contract drift test loads the Zod
+# contracts under server/src/vendor/shared and checks them against the schemas here.
+# reviewer-core/src/** stays because it produces the findings the API returns. A change
+# in either can break this package without touching mcp/.
 name: mcp
 
 on:

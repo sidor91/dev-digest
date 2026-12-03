@@ -5,12 +5,48 @@ import { DevDigestApi } from '../../src/api/client.js';
 import { ALLOWED_REQUESTS, violations } from '../support/allowlist.js';
 import { FakeApi, type Scripted } from '../fake-api.js';
 import { apiAgents } from '../fixtures/agents.js';
-import { closeSessions, connect, ERAS, type Era } from '../support/protocol.js';
+import { call, closeSessions, connect, ERAS, singleText, type Era, type ToolResult } from '../support/protocol.js';
 
-/** Arguments that are valid for each tool, and ones that are not. */
-const CALLS: Record<string, { valid: Record<string, unknown>; invalid: Record<string, unknown> }> = {
-  list_agents: { valid: {}, invalid: { unexpected: 'x'.repeat(10) } },
-  get_blast_radius: { valid: { repo: 'acme/payments-api', pr: 482 }, invalid: { repo: 7, pr: 'x' } },
+const NOT_IMPLEMENTED =
+  'get_blast_radius is not implemented yet. No impact data was computed; do not treat this as no impact. Continue with run_agent_on_pr or get_findings.';
+
+interface ToolCalls {
+  readonly valid: Record<string, unknown>;
+  readonly invalid: Record<string, unknown>;
+  /** What a valid call must say when nothing listens on the API port. */
+  readonly unreachable: readonly string[];
+  /** What a call with the `invalid` arguments must answer, and which requests it may send. */
+  readonly onInvalid: (result: ToolResult, requests: readonly string[]) => void;
+}
+
+/** Arguments that are valid for each tool, ones that are not, and what must come of them. */
+const CALLS: Record<string, ToolCalls> = {
+  // It declares no input, so an unknown argument is ignored and the call goes ahead.
+  list_agents: {
+    valid: {},
+    invalid: { unexpected: 'x'.repeat(10) },
+    unreachable: ['./scripts/dev.sh', 'No run was started'],
+    onInvalid: (result, requests) => {
+      expect(result.isError ?? false).toBe(false);
+      expect(result.structuredContent).toMatchObject({ total: apiAgents.length });
+      expect(requests).toEqual(['GET /agents']);
+    },
+  },
+  // It calls no API, so an unreachable one changes nothing.
+  get_blast_radius: {
+    valid: { repo: 'acme/payments-api', pr: 482 },
+    invalid: { repo: 7, pr: 'x' },
+    unreachable: [NOT_IMPLEMENTED],
+    onInvalid: (result, requests) => {
+      expect(result.isError).toBe(true);
+      expect(result).not.toHaveProperty('structuredContent');
+      const text = singleText(result);
+      expect(text).toContain('repo');
+      expect(text).toContain('pr:');
+      expect(text).not.toContain(NOT_IMPLEMENTED);
+      expect(requests).toEqual([]);
+    },
+  },
 };
 const TOOLS = Object.keys(ALLOWED_REQUESTS);
 
@@ -75,7 +111,7 @@ describe('the allowlist table', () => {
 
 describe.each(ERAS)('requests caused by each tool over the %s protocol', (era: Era) => {
   describe.each(TOOLS)('%s', (tool) => {
-    const { valid, invalid } = CALLS[tool]!;
+    const { valid, invalid, unreachable, onInvalid } = CALLS[tool]!;
     const run = async (fake: FakeApi, args: Record<string, unknown>, signal?: AbortSignal) => {
       const { client } = await connect(era, createServerFactory({ apiUrl: fake.url }));
       return settle(client.callTool({ name: tool, arguments: args }, signal ? { signal } : undefined));
@@ -92,14 +128,17 @@ describe.each(ERAS)('requests caused by each tool over the %s protocol', (era: E
       const dead = await newFake();
       const url = dead.url;
       await dead.close();
-      const { client } = await connect(era, createServerFactory({ apiUrl: url }));
-      await settle(client.callTool({ name: tool, arguments: valid }));
-      expect(dead.requests).toEqual([]);
+      const result = await call(await connect(era, createServerFactory({ apiUrl: url })), tool, valid);
+      expect(result.isError).toBe(true);
+      expect(result).not.toHaveProperty('structuredContent');
+      const text = singleText(result);
+      for (const part of unreachable) expect(text).toContain(part);
     });
 
     it('invalid input', async () => {
       const fake = (await newFake()).on('GET /agents', { json: apiAgents });
-      await run(fake, invalid);
+      const result = await call(await connect(era, createServerFactory({ apiUrl: fake.url })), tool, invalid);
+      onInvalid(result, fake.requests.map((r) => `${r.method} ${r.path}`));
       expect(attributed(tool, 1, fake)).toEqual([]);
     });
 

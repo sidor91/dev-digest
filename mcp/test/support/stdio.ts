@@ -120,9 +120,9 @@ const tryParse = (line: string): Json | undefined => {
   }
 };
 
-/** Starts `node <entry>` with exactly the given environment. */
-export function startNode(env: Record<string, string>, options: { cwd?: string; entry?: string } = {}): RawServer {
+/** Starts `node <entry>` with exactly the given environment. `node` defaults to the one running the tests. */
+export function startNode(env: Record<string, string>, options: { cwd?: string; entry?: string; node?: string } = {}): RawServer {
   const entry = options.entry ?? DIST_ENTRY;
   expect(existsSync(entry), `${entry} is missing: run npm run build (npm test does it)`).toBe(true);
-  return new RawServer(process.execPath, [entry], { cwd: options.cwd ?? tempDir(), env });
+  return new RawServer(options.node ?? process.execPath, [entry], { cwd: options.cwd ?? tempDir(), env });
 }

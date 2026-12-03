@@ -13,6 +13,101 @@ export interface AgentDirectory {
   listAgents(signal: AbortSignal): Promise<readonly AgentRecord[]>;
 }
 
+export interface RepoRecord {
+  readonly id: string;
+  readonly owner: string;
+  readonly name: string;
+}
+
+export interface PullRecord {
+  readonly id: string;
+  readonly number: number;
+}
+
+export interface CommitRecord {
+  readonly sha: string;
+  /** Author date. */
+  readonly authoredAt: string | null;
+}
+
+export interface PullSnapshot {
+  readonly id: string;
+  readonly number: number;
+  readonly headSha: string;
+  readonly commits: readonly CommitRecord[];
+}
+
+export type RunStatus = 'running' | 'done' | 'failed' | 'cancelled' | 'unknown';
+
+export interface RunRecord {
+  readonly runId: string;
+  readonly agentId: string | null;
+  readonly agentName: string | null;
+  readonly status: RunStatus;
+  readonly startedAt: string | null;
+  readonly score: number | null;
+  readonly blockers: number | null;
+}
+
+export type Severity = 'CRITICAL' | 'WARNING' | 'SUGGESTION';
+
+export type Verdict = 'request_changes' | 'approve' | 'comment';
+
+export interface FindingRecord {
+  readonly severity: Severity;
+  readonly category: string;
+  readonly file: string;
+  readonly startLine: number;
+  readonly endLine: number;
+  readonly title: string;
+  readonly rationale: string;
+  readonly suggestion: string | null;
+  readonly confidence: number;
+  readonly dismissed: boolean;
+}
+
+export interface ReviewRecord {
+  readonly runId: string | null;
+  readonly agentId: string | null;
+  readonly agentName: string | null;
+  readonly kind: string;
+  readonly verdict: Verdict | null;
+  readonly summary: string | null;
+  readonly score: number | null;
+  readonly createdAt: string;
+  readonly findings: readonly FindingRecord[];
+}
+
+export interface ConventionRecord {
+  readonly rule: string;
+  readonly status: 'pending' | 'accepted' | 'rejected';
+  readonly evidencePath: string | null;
+  readonly evidenceStartLine: number | null;
+  readonly evidenceEndLine: number | null;
+}
+
+/** Read port for the repositories known to DevDigest. */
+export interface RepositoryDirectory {
+  listRepos(signal: AbortSignal): Promise<readonly RepoRecord[]>;
+}
+
+/** Read port for pull requests. */
+export interface PullDirectory {
+  listPulls(repoId: string, signal: AbortSignal): Promise<readonly PullRecord[]>;
+  getPull(pullId: string, signal: AbortSignal): Promise<PullSnapshot>;
+}
+
+/** Read port for the runs and reviews of a pull request. */
+export interface ReviewHistory {
+  listRuns(pullId: string, signal: AbortSignal): Promise<readonly RunRecord[]>;
+  listReviews(pullId: string, signal: AbortSignal): Promise<readonly ReviewRecord[]>;
+}
+
+/** Read port for the coding conventions of a repository. */
+export interface ConventionDirectory {
+  listConventions(repoId: string, signal: AbortSignal): Promise<readonly ConventionRecord[]>;
+}
+
 /**
  * The only port that changes anything: it starts a paid run. Kept apart from
  * the read ports so that a read tool cannot receive it. It takes no abort
