@@ -7,6 +7,7 @@
  * - `rate_limited`: DevDigest is limiting requests.
  * - `invalid_repo`: the repository is not written as owner/name.
  * - `repo_not_found`, `pull_not_found`, `agent_not_found`: DevDigest does not have it.
+ * - `repo_ambiguous`: more than one repository matches the name when case is ignored.
  * - `agent_disabled`: the agent exists but is switched off.
  * - `run_failed`, `run_cancelled`: how the review run ended.
  * - `run_not_in_pull`: the run belongs to another pull request, or to none.
@@ -26,6 +27,7 @@ export type FailureKind =
   | 'rate_limited'
   | 'invalid_repo'
   | 'repo_not_found'
+  | 'repo_ambiguous'
   | 'pull_not_found'
   | 'agent_not_found'
   | 'agent_disabled'

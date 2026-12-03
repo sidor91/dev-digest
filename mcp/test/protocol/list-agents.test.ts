@@ -7,6 +7,7 @@ import { createServer } from '../../src/server.js';
 import { FakeApi } from '../fake-api.js';
 import { apiAgents, PROMPT_CANARY, SCHEMA_CANARY } from '../fixtures/agents.js';
 import { call, closeSessions, connect, ERAS, getTool, singleText, type Era, type Session } from '../support/protocol.js';
+import { agentsOnly } from '../support/deps.js';
 
 const DESCRIPTION = 'List reviewer agents configured in DevDigest. Call first to get the `agent` id for run_agent_on_pr.';
 const COST_NOTE = 'avg_cost_usd: average of priced runs in 7 days; null means unknown.';
@@ -33,7 +34,7 @@ const wire = (a: AgentRecord) => ({
 });
 
 afterEach(closeSessions);
-const open = (era: Era, agents: AgentDirectory): Promise<Session> => connect(era, () => createServer({ agents }));
+const open = (era: Era, agents: AgentDirectory): Promise<Session> => connect(era, () => createServer(agentsOnly(agents)));
 async function listWith(era: Era, agents: AgentDirectory) {
   const result = await call(await open(era, agents), 'list_agents');
   const text = singleText(result);

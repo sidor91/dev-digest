@@ -24,6 +24,9 @@ export const RUN_ID = '44444444-4444-4444-8444-444444444444';
 
 export const AGENT_NOT_FOUND = 'Agent not found. Call list_agents and pass an id from its result.';
 
+export const REPO_AMBIGUOUS =
+  'More than one repository in DevDigest matches this name. Remove the duplicate in DevDigest Studio, then call the tool again.';
+
 const PREPARATION_TAIL =
   "DevDigest may still be importing this repository's pull requests. Wait about a minute and call run_agent_on_pr again. If this repeats, check the GitHub token and open the repository's PR list in Studio.";
 export const PREPARATION_BEFORE_START = `No run was started. ${PREPARATION_TAIL}`;
@@ -51,6 +54,7 @@ export const FAILURE_ROWS: Record<FailureKind, FailureRow> = {
     details: { knownRepos: ['acme/payments-api', 'acme/web'] },
     contains: ['Studio', 'acme/payments-api', 'acme/web'],
   },
+  repo_ambiguous: { contains: [], exact: REPO_AMBIGUOUS },
   pull_not_found: { contains: ['gh pr list --repo', 'GitHub token', /\b50\b/] },
   agent_not_found: { contains: [], exact: AGENT_NOT_FOUND },
   agent_disabled: { contains: ['Studio', 'list_agents'] },

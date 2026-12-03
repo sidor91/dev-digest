@@ -1,6 +1,7 @@
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import { Failure, type FailureDetails, type FailureKind } from '../application/failures.js';
 import type { ConventionRecord, FindingRecord, Severity } from '../application/ports.js';
+import { REPO_NAME } from '../application/resolve.js';
 import { containsSecret, WITHHELD_FINDING_TITLE, WITHHELD_PATH, WITHHELD_TEXT } from '../application/secret-filter.js';
 
 export const MAX_RESULT_BYTES = 16_000;
@@ -42,7 +43,6 @@ const SEVERITY_ORDER: Record<Severity, number> = { CRITICAL: 0, WARNING: 1, SUGG
 
 const MAX_ERROR_TEXT = 600;
 const MAX_KNOWN_REPOS = 20;
-const REPO_NAME = /^[\w.-]+\/[\w.-]+$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const PREPARATION_TIMEOUT =
@@ -66,6 +66,8 @@ const FAILURE_TEXT: Record<FailureKind, string | ((details: FailureDetails) => s
   invalid_repo:
     'The repo value is not a repository name. Take owner/name from git remote -v in the project, then call the tool again.',
   repo_not_found: repoNotFoundText,
+  repo_ambiguous:
+    'More than one repository in DevDigest matches this name. Remove the duplicate in DevDigest Studio, then call the tool again.',
   pull_not_found:
     'DevDigest does not have this pull request. Find its number with gh pr list --repo owner/name. If the number is right, check the GitHub token in DevDigest Studio. Only the 50 most recently updated or already imported pull requests are visible.',
   agent_not_found: 'Agent not found. Call list_agents and pass an id from its result.',

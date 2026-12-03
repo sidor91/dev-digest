@@ -8,6 +8,7 @@ import type { RecordedRequest } from '../fake-api.js';
  */
 export const ALLOWED_REQUESTS: Readonly<Record<string, readonly string[]>> = {
   list_agents: ['GET /agents'],
+  get_conventions: ['GET /repos', 'GET /repos/:id/conventions'],
   get_blast_radius: [],
 };
 

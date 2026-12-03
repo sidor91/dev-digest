@@ -3,6 +3,7 @@ import { Failure, type FailureKind } from '../../src/application/failures.js';
 import type { AgentDirectory, AgentRecord } from '../../src/application/ports.js';
 import { createServer } from '../../src/server.js';
 import { call, closeSessions, connect, ERAS, singleText, type Era } from '../support/protocol.js';
+import { agentsOnly } from '../support/deps.js';
 
 const CANARY = 'CANARY-internal-detail';
 // Every kind is covered by failures.test.ts and unit/failure-result.test.ts.
@@ -24,7 +25,7 @@ afterEach(async () => {
 });
 
 async function listed(era: Era, agents: AgentDirectory) {
-  const session = await connect(era, () => createServer({ agents }));
+  const session = await connect(era, () => createServer(agentsOnly(agents)));
   return call(session, 'list_agents');
 }
 const names = (r: { structuredContent?: unknown }) => (r.structuredContent as { agents: { name: string }[] }).agents.map((a) => a.name);
@@ -107,7 +108,7 @@ describe.each(ERAS)('list_agents error texts and stderr, %s', (era) => {
       entered = true;
       signal.addEventListener('abort', () => { settled = true; reject(new Error(CANARY)); }, { once: true });
     }));
-    const session = await connect(era, () => createServer({ agents }));
+    const session = await connect(era, () => createServer(agentsOnly(agents)));
     const controller = new AbortController();
     const pending = session.client.callTool({ name: 'list_agents', arguments: {} }, { signal: controller.signal }).catch(() => undefined);
     await vi.waitFor(() => expect(entered).toBe(true), { timeout: 2000 });

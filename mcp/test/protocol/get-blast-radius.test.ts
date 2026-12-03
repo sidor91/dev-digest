@@ -4,6 +4,7 @@ import type { AgentDirectory } from '../../src/application/ports.js';
 import { createServer } from '../../src/server.js';
 import { FakeApi } from '../fake-api.js';
 import { call, closeSessions, connect, ERAS, getTool, singleText } from '../support/protocol.js';
+import { agentsOnly } from '../support/deps.js';
 
 const DESCRIPTION = 'Not implemented yet. Will return the impact map of a pull request.';
 const NOT_IMPLEMENTED =
@@ -20,7 +21,7 @@ const untouchedPort = () => {
 
 describe.each(ERAS)('get_blast_radius over the %s protocol', (era) => {
   it('declares the stub description, annotations and a flat repo and pr schema', async () => {
-    const tool = await getTool(await connect(era, () => createServer({ agents: untouchedPort().agents })), 'get_blast_radius');
+    const tool = await getTool(await connect(era, () => createServer(agentsOnly(untouchedPort().agents))), 'get_blast_radius');
     expect(tool.description).toBe(DESCRIPTION);
     expect(tool.annotations).toStrictEqual({
       readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false,
@@ -37,10 +38,10 @@ describe.each(ERAS)('get_blast_radius over the %s protocol', (era) => {
     expect(tool).not.toHaveProperty('outputSchema');
   });
 
-  it('is registered after list_agents and run_agent_on_pr is absent so far', async () => {
-    const s = await connect(era, () => createServer({ agents: untouchedPort().agents }));
+  it('is registered after get_conventions, and the other two tools are absent so far', async () => {
+    const s = await connect(era, () => createServer(agentsOnly(untouchedPort().agents)));
     const { tools } = await s.client.listTools().catch(() => ({ tools: [] }));
-    expect(tools.map((t) => t.name)).toEqual(['list_agents', 'get_blast_radius']);
+    expect(tools.map((t) => t.name)).toEqual(['list_agents', 'get_conventions', 'get_blast_radius']);
   });
 
   describe('calls', () => {
@@ -50,7 +51,7 @@ describe.each(ERAS)('get_blast_radius over the %s protocol', (era) => {
       ['a repo at the limit', 'x'.repeat(200), 9007199254740991],
     ])('%s returns the not-implemented error and nothing else', async (_name, repo, pr) => {
       const { agents, calls } = untouchedPort();
-      const result = await call(await connect(era, () => createServer({ agents })), 'get_blast_radius', { repo, pr });
+      const result = await call(await connect(era, () => createServer(agentsOnly(agents))), 'get_blast_radius', { repo, pr });
       expect(result.isError).toBe(true);
       expect(singleText(result)).toBe(NOT_IMPLEMENTED);
       expect(result).not.toHaveProperty('structuredContent');
@@ -83,7 +84,7 @@ describe.each(ERAS)('get_blast_radius over the %s protocol', (era) => {
       const fake = await new FakeApi().start();
       try {
         const [direct, composed] = [
-          await call(await connect(era, () => createServer({ agents })), 'get_blast_radius', args),
+          await call(await connect(era, () => createServer(agentsOnly(agents))), 'get_blast_radius', args),
           await call(await connect(era, createServerFactory({ apiUrl: fake.url })), 'get_blast_radius', args),
         ];
         for (const result of [direct, composed]) {

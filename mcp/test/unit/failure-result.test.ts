@@ -23,7 +23,9 @@ afterEach(() => vi.restoreAllMocks());
 
 /** The single text of an error result, asserting its shape on the way. */
 function textOf(error: unknown, signal: AbortSignal = live()): string {
-  const result = failureResult(error, signal);
+  let answered: ReturnType<typeof failureResult> | undefined;
+  expect(() => (answered = failureResult(error, signal)), 'failureResult threw').not.toThrow();
+  const result = answered!;
   expect(result.isError).toBe(true);
   expect(result).not.toHaveProperty('structuredContent');
   expect(result.content).toHaveLength(1);
