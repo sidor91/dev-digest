@@ -80,7 +80,13 @@ async function seedDefaultWorkspace(db: Parameters<Parameters<Db['transaction']>
   let [repo] = await db
     .select()
     .from(t.repos)
-    .where(and(eq(t.repos.workspaceId, workspaceId), eq(t.repos.fullName, 'acme/payments-api')));
+    .where(
+      and(
+        eq(t.repos.workspaceId, workspaceId),
+        // A user may have re-added it in different case; names ignore case.
+        sql`lower(${t.repos.fullName}) = 'acme/payments-api'`,
+      ),
+    );
   if (!repo) {
     [repo] = await db
       .insert(t.repos)

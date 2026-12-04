@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { pgTable, uuid, text, timestamp, uniqueIndex, index } from 'drizzle-orm/pg-core';
 import { now } from './_shared';
 import { workspaces, users } from './core';
@@ -19,7 +20,8 @@ export const repos = pgTable(
     createdAt: now(),
   },
   (t) => ({
-    uq: uniqueIndex('repos_ws_fullname_uq').on(t.workspaceId, t.fullName),
+    // GitHub names ignore case, so uniqueness does too.
+    uq: uniqueIndex('repos_ws_fullname_lower_uq').on(t.workspaceId, sql`lower(${t.fullName})`),
     wsIdx: index('repos_ws_idx').on(t.workspaceId),
   }),
 );

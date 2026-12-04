@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
 
@@ -20,12 +20,21 @@ export interface InsertRepo {
 export class RepoRepository {
   constructor(private db: Db) {}
 
-  /** Find a repo in a workspace by its `owner/name` full name (dedupe on add). */
+  /**
+   * Find a repo in a workspace by its `owner/name` full name (dedupe on add).
+   * GitHub names are case-insensitive, so the match ignores case; the unique
+   * index on `lower(full_name)` allows at most one row.
+   */
   async findByFullName(workspaceId: string, fullName: string): Promise<RepoRow | undefined> {
     const [row] = await this.db
       .select()
       .from(t.repos)
-      .where(and(eq(t.repos.workspaceId, workspaceId), eq(t.repos.fullName, fullName)));
+      .where(
+        and(
+          eq(t.repos.workspaceId, workspaceId),
+          sql`lower(${t.repos.fullName}) = lower(${fullName})`,
+        ),
+      );
     return row;
   }
 
@@ -41,7 +50,8 @@ export class RepoRepository {
     return row;
   }
 
-  async insert(values: InsertRepo): Promise<RepoRow> {
+  /** Insert a repo; undefined when the workspace already holds that name. */
+  async insert(values: InsertRepo): Promise<RepoRow | undefined> {
     const [row] = await this.db
       .insert(t.repos)
       .values({
@@ -51,8 +61,9 @@ export class RepoRepository {
         fullName: values.fullName,
         createdBy: values.createdBy,
       })
+      .onConflictDoNothing()
       .returning();
-    return row!;
+    return row;
   }
 
   /**
