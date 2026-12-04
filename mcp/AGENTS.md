@@ -5,13 +5,15 @@ Local stdio MCP server that exposes DevDigest reviews to coding agents through t
 ## Checks
 
 - Verify changes with `npm run typecheck`, `npm run build`, and `npm test`. The test script builds first because some suites run the built command.
+- Do not run `npm run test:api` locally or get around its refusal: it is the CI-only [API smoke](README.md#api-smoke-ci-only), and it ends with a review run that costs money if the API has a provider key.
 
 ## Read when
 
-- Before changing module dependencies, apply the [Onion Architecture skill](../.claude/skills/onion-architecture/SKILL.md) by analogy. The boundary script in `server/architecture/` does not cover this package.
+- Before changing module dependencies, apply the [Onion Architecture skill](../.claude/skills/onion-architecture/SKILL.md) by analogy. The boundary script in `server/architecture/` does not cover this package. Its boundaries are checked by [`test/architecture.test.ts`](test/architecture.test.ts), which `npm test` runs.
+- Before changing tool inputs, requests to the API, secret withholding, or the paid write, apply the [security skill](../.claude/skills/security/SKILL.md).
 - Before changing an API response schema, apply the [Zod skill](../.claude/skills/zod/SKILL.md) and read the [server API map](../server/README.md#api-map-starter).
 - Before changing the command or its configuration, read the [README](README.md).
-- Before changing how `run_agent_on_pr` joins, starts, or repeats a run, or what `get_findings` counts as a delivery, read [`run_agent_on_pr`](README.md#run_agent_on_pr) and the [known limitations](README.md#known-limitations).
+- Before changing how `run_agent_on_pr` joins, starts, or repeats a run, or what `get_findings` counts as a delivery, read [`run_agent_on_pr`](README.md#run_agent_on_pr), its [sequence diagram](docs/run-agent-on-pr.md), and the [known limitations](README.md#known-limitations). Update the diagram with the flow.
 - When diagnosing a regression or revisiting an area, read [INSIGHTS.md](INSIGHTS.md).
 
 ## Local conventions

@@ -1,6 +1,6 @@
 # DevDigest
 
-DevDigest is a local-first pull request review tool. Its four packages have separate lockfiles and run their own checks.
+DevDigest is a local-first pull request review tool. Its five packages have separate lockfiles and run their own checks.
 
 ## Engineering insights
 
@@ -16,6 +16,7 @@ Read the instructions for each package affected by your change before editing it
 - [server/AGENTS.md](server/AGENTS.md) covers the Fastify API, Postgres, and repository indexing.
 - [reviewer-core/AGENTS.md](reviewer-core/AGENTS.md) covers the review pipeline and findings.
 - [e2e/AGENTS.md](e2e/AGENTS.md) covers the browser test suite.
+- [mcp/AGENTS.md](mcp/AGENTS.md) covers the local MCP server over the DevDigest API.
 
 ## Local workflow
 

@@ -11,6 +11,7 @@ For each planning or implementation step, open only the implementation skills wh
 | Change or task | Skill |
 |----------------|-------|
 | Backend behavior or dependencies in `server/` or `reviewer-core/`, including domain rules, use cases, ports, adapters, and dependency wiring | [onion-architecture](onion-architecture/SKILL.md) |
+| Layer dependencies, ports, use cases, the API client, or wiring in `mcp/` | [onion-architecture](onion-architecture/SKILL.md), by analogy, with the dependency direction in [mcp/AGENTS.md](../../mcp/AGENTS.md). Its boundaries are checked by [mcp/test/architecture.test.ts](../../mcp/test/architecture.test.ts), not by `server/architecture/` |
 | Fastify routes, plugins, request validation, serialization, or lifecycle hooks | [fastify-best-practices](fastify-best-practices/SKILL.md) |
 | Drizzle queries, ORM schemas, relations, transactions, or migrations | [drizzle-orm-patterns](drizzle-orm-patterns/SKILL.md) |
 | PostgreSQL tables, column types, constraints, or indexes | [postgresql-table-design](postgresql-table-design/SKILL.md) |

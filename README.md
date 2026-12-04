@@ -15,6 +15,7 @@ aliases, not published modules):
 | `client/`        | `@devdigest/web`            | Next.js 15 web app (the studio)                       | 3000 |
 | `reviewer-core/` | `@devdigest/reviewer-core`  | Pure review engine: diff → prompt → LLM → findings    | —    |
 | `e2e/`           | `@devdigest/e2e`            | Deterministic browser e2e (agent-browser)             | —    |
+| `mcp/`           | `devdigest-mcp`             | Local MCP server over the API, for coding agents      | stdio |
 | `server/src/vendor/shared` | `@devdigest/shared` | Zod contracts shared across every package             | —    |
 
 `repo-intel` (the codebase indexer that powers the **Indexed** badge and feeds
@@ -32,7 +33,11 @@ flowchart LR
     PG[("Postgres<br/>pgvector")]
     WEB -->|"REST /repos /pulls /agents /runs …"| API
     API --> PG
+    MCP["mcp/<br/>devdigest-mcp"]
+    MCP -->|"HTTP on loopback"| API
   end
+
+  AGENT["Coding agent<br/>(MCP client)"] -->|"MCP over stdio"| MCP
 
   CLONE["git clone (add repo)"] --> INDEX["repo-intel<br/>index symbols + import graph<br/>→ repo map"]
   API --> CLONE
@@ -64,7 +69,13 @@ Each package has its own README with deeper diagrams:
 [`client`](client/README.md) (UI route map) ·
 [`server`](server/README.md) (API map) ·
 [`reviewer-core`](reviewer-core/README.md) (review pipeline) ·
-[`e2e`](e2e/README.md).
+[`e2e`](e2e/README.md) ·
+[`mcp`](mcp/README.md) (tools, client setup, limitations).
+
+A coding agent can also use DevDigest through the local MCP server in `mcp/`. It
+calls the same API over HTTP and shares no code with the other packages at
+runtime. Its tools list the reviewer agents, run a review of a pull request
+(which costs money), read saved findings, and read accepted conventions.
 
 ## What works on day 1
 
@@ -85,7 +96,7 @@ These are intentionally **not** in the starter — each milestone adds one back:
 | M1 | Run cost badge · severity filter on findings |
 | M2 | Skills in the product · Conventions extractor |
 | M3 | Intent layer · Smart Diff |
-| M4 | `devdigest-mcp` server · Blast Radius (reads `repo-intel`) |
+| M4 | `devdigest-mcp` server: done, in [`mcp/`](mcp/README.md), with [some live checks open](mcp/README.md#not-verified-yet), among them Codex · Blast Radius (reads `repo-intel`): open, `get_blast_radius` is a stub |
 | M5 | Project Context Folder · Onboarding generator · PR Brief card |
 | M6 | Eval pipeline · Secret/Phantom gates · Plan Verifier · Export to CI |
 | M7 | Multi-agent review · Run Trace / Live Log · Persistent memory · per-agent stats |
@@ -129,11 +140,23 @@ pnpm dev                 # API on :3001
 cd ../client && pnpm install && pnpm dev               # web on :3000
 ```
 
+## MCP server
+
+`./scripts/dev.sh` does not build `mcp/`. It uses npm, not pnpm:
+
+```sh
+cd mcp && npm ci && npm run build                      # builds dist/index.js
+```
+
+The API must be running when a tool is called. To connect Claude Code or Codex,
+see [Connect a client](mcp/README.md#connect-a-client). Codex is not verified yet.
+
 ## Useful scripts
 
 `server/`: `dev` · `build` · `db:migrate` · `db:seed` · `db:generate` · `test` · `typecheck`
 (unit/integration split: `pnpm exec vitest run --exclude '**/*.it.test.ts'` / `pnpm exec vitest run .it.test`)
 `client/`: `dev` · `build` · `start` · `test` · `typecheck`
+`mcp/` (npm): `typecheck` · `build` · `test` (`test:api` is for CI only)
 
 ## Testing & CI
 
@@ -147,6 +170,8 @@ path filter — full strategy in **[`TESTING.md`](TESTING.md)**.
 | server integration (real Postgres) | `server-integration.yml` | yes |
 | reviewer-core (engine) | `reviewer-core.yml` | no |
 | web e2e (agent-browser, real stack) | `e2e-web.yml` | yes |
+| mcp (vitest, hermetic) | `mcp.yml`, job `tests` | no |
+| mcp API smoke (CI only) | `mcp.yml`, job `api-smoke` | yes |
 
 Server tests split by filename: `*.it.test.ts` are DB-backed (testcontainers
 Postgres); everything else is hermetic. The browser e2e flows live in

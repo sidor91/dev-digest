@@ -18,7 +18,23 @@ The command serves MCP over stdio with five tools, listed here in the order of `
 
 Only the `run_agent_on_pr` use case can start a run. `createServer` gets it as one bound function. The other tools get read operations, and `get_findings` also gets the means to [note a delivery](#delivery-and-recovered-results) ([`src/composition.ts`](src/composition.ts), [tests](test/unit/composition-ports.test.ts), [architecture rules](test/support/architecture-rules.ts)).
 
-The tools are checked by tests against stub ports and a fake API. `run_agent_on_pr` has not been run against a live DevDigest API or a live MCP client.
+The tools are checked by tests against stub ports and a fake API, and have had a first [live acceptance](#live-acceptance) with MCP Inspector, Claude Code, and a real DevDigest API, including [one successful paid review](#paid-runs). [Not verified yet](#not-verified-yet) lists the open checks.
+
+## Product decisions
+
+The user decided the following, and the package is built on it:
+
+- The server is usable from any local project. Its code lives in the DevDigest repository.
+- The clients in scope are Claude Code, both the terminal and the Code tab of the desktop app, and Codex. Claude Desktop Chat and Cursor are out of scope. Being in scope does not mean verified: see [Live acceptance](#live-acceptance).
+- The DevDigest API does not change. The server uses existing routes and makes the intermediate requests itself.
+- Only `run_agent_on_pr` changes anything. The other tools send only `GET` requests. Two of those reads, the pull request list and a single pull request, can make the API refresh its stored pull request data from GitHub.
+- `get_conventions` returns the accepted conventions of a repository, not the text of a `repo-conventions` skill.
+- `get_blast_radius` is a stub for now.
+- `run_agent_on_pr` returns the verdict and short findings, and `get_findings` adds `summary`, `why`, and `fix`. So each step of `list_agents` → `run_agent_on_pr` → `get_findings` has a purpose.
+- There are no `list_prs` or `list_repos` tools, because `gh` gives that data.
+- The [content-based secret withholding](#secret-withholding) stays as it is (confirmed on 2026-12-04).
+- `list_agents` shows all agents of the workspace, with `enabled` and the average cost (confirmed on 2026-12-04).
+- Measuring `/context` in four states and a read-only GitHub MCP server are left out of this work. The course lab checklist names both, so this is to be clarified before submission.
 
 ## Command
 
@@ -32,17 +48,37 @@ node dist/index.js
 
 The file does not depend on the working directory, on `.env` files, or on the rest of the repository, so it can run from any directory or through a symlink. Start it with `node` or the symlink, not through an npm script: npm prints a banner to stdout, which is the JSON-RPC channel. The server writes diagnostics to stderr and exits when stdin closes or on SIGTERM or SIGINT.
 
+The build does not put `devdigest-mcp` on `PATH`. A symlink of that name to `dist/index.js` works ([built command tests](test/stdio/smoke.test.ts)). `npm link` in `mcp/` is the npm way to install one globally, and it has not been tried here. The [client connections](#connect-a-client) below do not need it, because they run the file by its absolute path.
+
 ## Checks
 
 ```sh
 npm run typecheck   # src and tests
 npm run build
-npm test            # builds, then runs vitest
+npm test            # builds, then runs vitest; the API smoke is skipped
+npm run test:api    # CI only, see API smoke below
 ```
 
 Node 22.14 ignores the proxy environment variables, so the [proxy tests](test/stdio/proxy.test.ts) are meaningful only on Node 22.21+ or 24. To run the built code of those tests and of the [time budget test](test/stdio/budget-gc.test.ts) under another Node, use `DEVDIGEST_MCP_TEST_NODE=/path/to/node npm test`.
 
-The [contract drift test](test/contract/server-contracts.test.ts) compares the API schemas of this package with the server's response contracts in `../server/src/vendor/shared/contracts/`, so the tests need the whole checkout.
+The [contract drift test](test/contract/server-contracts.test.ts) compares the API schemas of this package with the server's response contracts in `../server/src/vendor/shared/contracts/`, so the tests need the whole checkout. It does not see what a route sends. Of the routes that this server calls, only `GET /agents` and `GET /repos/:id/conventions` declare a response schema in the API.
+
+### API smoke (CI only)
+
+`npm run test:api` builds the package, sets `DEVDIGEST_API_SMOKE=1` itself, and runs only [`test/api-smoke/`](test/api-smoke/api-smoke.test.ts). The suite starts the built server over stdio against a real DevDigest API that has a freshly migrated and seeded database and no provider key or GitHub token. `npm test` skips it.
+
+**It is not for local use.** Its last check calls `run_agent_on_pr`, which costs money when the API has a provider key. So the [guard](test/api-smoke/guard.ts) refuses to run:
+
+- outside GitHub Actions (`GITHUB_ACTIONS` other than `true`), before it sends anything;
+- unless `GET /settings/secrets-status` names `openai`, `anthropic`, `openrouter`, and `github` and every value in it is `false`. It asks at the start and again right before the only run.
+
+Do not set `GITHUB_ACTIONS` by hand to get past the refusal.
+
+The [scenarios](test/api-smoke/scenarios.ts) check the seeded agents, the seeded review of pull request 482, the empty conventions, the `get_blast_radius` error, and the refusals for an unknown repository, pull request, agent, and run. The last one starts one run without keys. The call must fail with `The review run failed.`, and the pull request must then list exactly that one run, as failed. The suite therefore needs a database where this pull request has no run yet.
+
+The suite reads real answers of routes without a response schema, such as the repository, pull request, run, and review reads. The result of `run_agent_on_pr` cannot show a changed answer of `POST /pulls/:id/review`: when the server cannot read that answer, it finds the run in the run list and ends with the same text (see [When the POST outcome is unknown](#when-the-post-outcome-is-unknown)). So the suite [connects](test/api-smoke/connect.ts) the server to the API through its own forwarder on loopback, which keeps that answer. The last scenario requires one POST with a 2xx answer that [the server's schema for it](src/api/schemas.ts) accepts, and whose run id is the one in the run list. The forwarder sends only to the admitted API: every `GET` and at most one `POST`. The suite's own reads and both keyless checks go to the API directly.
+
+The job `api-smoke` of [the workflow](../.github/workflows/mcp.yml) runs it: it starts Postgres, migrates and seeds the database, starts the API on port 3001, runs `npm run test:api`, and prints the API log on failure. The job gets no secrets. As of 2026-12-04 the job has never run, because it has not been pushed, and the suite has never run against a real API. `npm test` checks the [guard](test/unit/api-smoke-guard.test.ts), the [script and the job](test/unit/api-smoke-ci.test.ts), and [how vitest skips or refuses the suite](test/unit/api-smoke-suite.test.ts) without a real API. It also checks that [a changed POST answer fails the last scenario](test/unit/api-smoke-drift.test.ts), with a stand-in API.
 
 ## Configuration
 
@@ -142,7 +178,7 @@ It reviews a pull request with one agent, waits, and returns the verdict with sh
 
 > Review a GitHub pull request with one agent and wait for findings. Each run costs money, so call only with an agent the user named or confirmed; otherwise ask first. After a timeout, call get_findings first.
 
-This is an instruction to the model, not a check in the server. The annotations (`readOnlyHint: false`, `idempotentHint: false`, `openWorldHint: true`) tell a client that the call is not a read, and the client's permission settings are the other guard. How a client reacts to either has not been checked with this server.
+This is an instruction to the model, not a check in the server. The annotations (`readOnlyHint: false`, `idempotentHint: false`, `openWorldHint: true`) tell a client that the call is not a read, and the client's permission settings are the other guard. [Live acceptance](#checked-with-a-live-client) has a small sample of both. An interactive permission prompt has not been observed.
 
 | Argument | Rule |
 | --- | --- |
@@ -150,7 +186,7 @@ This is an instruction to the model, not a check in the server. The annotations 
 | `pr` | Required positive integer: the pull request number. |
 | `agent` | Required agent id from `list_agents`, not a name. Case is ignored. A disabled agent is refused. |
 
-The code is in [`src/tools/run-agent-on-pr.ts`](src/tools/run-agent-on-pr.ts) and [`src/application/review-run.ts`](src/application/review-run.ts). One call does this ([tests](test/protocol/run-agent-on-pr-requests.test.ts)):
+The code is in [`src/tools/run-agent-on-pr.ts`](src/tools/run-agent-on-pr.ts) and [`src/application/review-run.ts`](src/application/review-run.ts). A [sequence diagram](docs/run-agent-on-pr.md) shows how a call waits for a run and reuses one. One call does this ([tests](test/protocol/run-agent-on-pr-requests.test.ts)):
 
 1. It refuses a `repo` or `agent` of the wrong format before any request.
 2. It reads the agents. The agent must be listed and enabled.
@@ -209,6 +245,8 @@ With an unknown outcome the call never sends the POST again. It reads the runs o
 
 - A run of the agent that was not listed before the POST is taken for the one this call started, the earliest if there are several, and the call waits for it.
 - Otherwise the call fails with `The run may have started, but DevDigest did not confirm it.`
+
+That read is subject to the limit for any read, `wait` + 10 s from the start of the call. A slow POST can pass that limit only with `DEVDIGEST_MCP_WAIT_SECONDS` below 20. The call then reads nothing and fails as unconfirmed (read from code: [`lookForLostRun`](src/application/review-run.ts), [`within`](src/application/waiting.ts)).
 
 After such a failure the process remembers, for 30 minutes, the head and the runs that were listed before the POST ([tests](test/unit/review-run-unknown-memory.test.ts)):
 
@@ -398,7 +436,7 @@ Limits ([`src/tools/result.ts`](src/tools/result.ts)):
 - `get_findings` sends no progress notifications yet. A client whose tool timeout is shorter than the wait cuts the call. Call `get_findings` again.
 - The [pull request id cache](#pull-request-id-cache) lasts as long as the process, and a cache hit does not check whether the repository name has become ambiguous.
 - Saved reviews carry no commit SHA, so the result does not say that a review matches the current code.
-- The tool has been checked against a fake API only, not against a live DevDigest API or a live MCP client.
+- Against a real DevDigest API it has [read a saved review and given refusals](#mcp-inspector-and-a-real-api), [reported a failed run, and waited for an active run](#paid-runs) until its review was saved.
 
 ### `get_conventions`
 
@@ -465,6 +503,7 @@ Text from the API is checked whole, before any cut:
 - `get_conventions` checks each rule, each evidence path, and the repository name in the result. A matching rule or repository name is replaced with the same text. A matching path becomes `[withheld]`, without its line range.
 - `get_findings` and `run_agent_on_pr` check the `title`, `rationale`, `suggestion`, `file`, and `category` of each finding, also those they do not return. A matching finding keeps `severity`, `category`, `file`, and `lines`, gets the title `Possible secret. Open this finding in DevDigest Studio.` and `withheld: true`, and has no `why` or `fix`. A matching `file` or `category` becomes `[withheld]`.
 - The `summary` of `get_findings` is `null` when it matches, or when any finding of that review matches, including a dismissed one. So `null` does not tell whether the review had a summary. In both tools a matching agent name is replaced with the `Withheld: possible secret.` text.
+- The `started_at` of a recovered run of `run_agent_on_pr` is checked in the running reply and in the done reply. A matching value is replaced with the same text ([tests](test/protocol/run-agent-on-pr-secrets.test.ts)).
 - The error for an unknown repository leaves out any known repository name that matches.
 
 This is content matching against a fixed list of formats ([`src/application/secret-filter.ts`](src/application/secret-filter.ts), [tests](test/unit/secret-filter.test.ts), [review text tests](test/protocol/get-findings-secrets.test.ts)). It lowers the chance of passing a secret to the client, but it does not guarantee that a result holds no secret. What passes also reaches the model provider of the client. The list covers:
@@ -484,6 +523,9 @@ Known gaps that pass through unchanged:
 - Escaped JSON, such as `{\"password\": \"...\"}`.
 - Secrets with no fixed format, and quoted values shorter than 8 characters.
 - URL passwords that contain a raw `/`, `?`, `#`, `"`, `<`, `>`, or white space.
+- Encoded values, for example base64, and values split into parts.
+
+So a residual risk remains: a result can carry a secret, for example an ordinary word used as a password. Do not read the absence of a `Withheld` mark as proof that a result holds none.
 
 ## Errors you can see today
 
@@ -517,7 +559,7 @@ Refusals of `run_agent_on_pr` and `get_findings` ([tests](test/protocol/get-find
 | --- | --- | --- |
 | `Agent not found.` | `agent` is not a UUID, or no listed agent has this id. | Call `list_agents` and pass an id from its result. |
 | `DevDigest does not have this pull request.` | The number is not in the pull request list, or a request for the pull request, its runs, or its reviews, or the POST, answered 404. After a 404 for a cached id from a first read, the id is resolved once more before this refusal. | Find the number with `gh pr list --repo owner/name`. If it is right, check the GitHub token in DevDigest Studio. |
-| `The review run failed.` | The run that the call asked about or waited for failed. In `get_findings` without `run_id`: there is no review and no active run, and the last run failed. | Open DevDigest Studio for the details. A new run costs money. |
+| `The review run failed.` | The run that the call asked about or waited for failed. In `get_findings` without `run_id`: there is no review and no active run, and the last run failed. | Open DevDigest Studio to see how far the run got. The underlying error is [not recorded](#what-devdigest-can-show). A new run costs money. |
 | `The review run was cancelled.` | The same, for a cancelled run. | Ask the user before starting a new run. |
 | `The run finished, but its review was deleted` | The run is `done` without a saved review, or it disappeared while the call waited or before its result was repeated. | Tell the user, and ask before starting a new run. |
 | `The status of the review run is unknown.` | The wait ended and the last read did not show the run as `running`. In `run_agent_on_pr` also any other failure to read the run or to build the reply. | Check that DevDigest is running, then call `get_findings` with the `run_id` in the text. |
@@ -564,12 +606,15 @@ For each final answer with a non-2xx status, stderr gets one line with the statu
 - If the lost run was delivered and is then deleted in DevDigest before the next `run_agent_on_pr` call, a later new run is adopted in its place.
 - An author date can be much older than the push that brought the commit. A run made elsewhere before such a push is not proven stale, so it can be joined for the newer head, with only the `warning`.
 - `POST /pulls/:id/review` also runs a disabled agent. This server refuses one only because it checks `GET /agents` first.
+- The same route accepts any string as `agentId`, not only a UUID, and passes it to the agent lookup ([`RunRequest`](../server/src/vendor/shared/contracts/platform.ts), [route](../server/src/modules/reviews/routes.ts)). This server sends only the id of an agent that `GET /agents` listed.
 
 ### What DevDigest can show
 
 - Both pull request reads serve stored data, without saying so, when there is no GitHub token or GitHub fails. `requested_head_sha` can be compared with a checkout, but it does not prove that the data is fresh.
 - A pull request that was never imported and is not among the 50 most recently updated cannot be found. Add the repository in DevDigest Studio.
-- The reason of a failed run and the prompts stay in Studio. A run that an API restart marked failed has no error text.
+- DevDigest does not record why a review run failed. The run stores `Review failed`, or `Failed to load PR diff` when the diff could not be loaded, and the caught error goes neither into the run or its trace nor into the API log. The run's log in Studio shows how far it got, for example a failed provider resolution. A run that an API restart marked failed has no error text. Seen in a [failed paid run](#paid-runs) and read from [`run-executor.ts`](../server/src/modules/reviews/run-executor.ts) (`executeRuns`, `runOneAgent`).
+- A small OpenRouter balance or key limit can make a review fail at once, and the run says only `Review failed`. A review request sets no `max_tokens`, so OpenRouter wants credit for the model's largest output before it accepts the call, and answers HTTP 402 without it ([review call](../reviewer-core/src/review/run.ts), [provider](../reviewer-core/src/llm/openrouter.ts); [observed](#paid-runs)).
+- This server returns no failure reason and no prompt. The run trace holds no prompt text either.
 - A restart of the API, including a `tsx watch` restart after an edit of the server, marks active runs failed.
 - The API limit of 120 requests per minute is shared with Studio.
 - Saved reviews carry no commit SHA, so `get_findings` does not say that a review matches the current code.
@@ -579,28 +624,164 @@ For each final answer with a non-2xx status, stderr gets one line with the statu
 
 ## Try it
 
-After changing code, run `npm run build` and start a new client session, because clients keep the old process.
+### MCP Inspector
 
-MCP Inspector 1.0.7 in CLI mode works against the built command. Version 2.17.0 needs Node `^22.23.4 || ^24.22.1 || >=26.12.1`, so use 1.0.7 on older Node 22. It prints a deprecation notice.
+Build first. Inspector is not a dependency of this package, so `npx` downloads it from the npm registry.
 
 ```sh
 npx @modelcontextprotocol/inspector@1.0.7 --cli node /abs/path/to/dev-digest/mcp/dist/index.js --method tools/list
 ```
 
-Connect Claude Code for all your projects, and remove it again:
+MCP Inspector 1.0.7 in CLI mode works with the built command: see [what was checked](#mcp-inspector-and-a-real-api). Version 2.17.0 needs Node `^22.23.4 || ^24.22.1 || >=26.12.1`, so use 1.0.7 on older Node 22. It prints a deprecation notice. A `run_agent_on_pr` call from Inspector starts a paid run like any other.
+
+### Connect a client
+
+Each client starts its own server process. `<abs-node>` is the absolute path of Node.js (`command -v node`), because a desktop app may not inherit the `PATH` of your shell. `<abs-checkout>` is the absolute path of the DevDigest checkout. Both connections include the paid `run_agent_on_pr`. The DevDigest API must be running when a tool is called (`./scripts/dev.sh` in the checkout).
+
+Claude Code, for all your projects:
 
 ```sh
 claude mcp add --scope user devdigest -- <abs-node> <abs-checkout>/mcp/dist/index.js
-claude mcp remove --scope user devdigest
 ```
 
-This connection includes the paid `run_agent_on_pr`.
+Codex (**not verified**: no Codex session has used this server). The command and its `--env` option are those that `codex mcp add --help` of Codex 0.163.0 lists:
 
-A Codex configuration is not verified yet.
+```sh
+codex mcp add devdigest -- <abs-node> <abs-checkout>/mcp/dist/index.js
+```
+
+Then add the tool timeout to the entry in `~/.codex/config.toml`, so that the whole entry reads:
+
+```toml
+[mcp_servers.devdigest]
+command = "<abs-node>"
+args = ["<abs-checkout>/mcp/dist/index.js"]
+tool_timeout_sec = 180
+```
+
+`tool_timeout_sec = 180` keeps the client timeout above the 110 s that a call with the default wait can take. Raise it together with `DEVDIGEST_MCP_WAIT_SECONDS`.
+
+To set one of the [two variables](#configuration), give it to the client's entry, because the server reads no `.env` file. Neither form has been tried with this server:
+
+```sh
+claude mcp add --scope user devdigest -e DEVDIGEST_API_URL=http://127.0.0.1:4000 -- <abs-node> <abs-checkout>/mcp/dist/index.js
+codex mcp add devdigest --env DEVDIGEST_API_URL=http://127.0.0.1:4000 -- <abs-node> <abs-checkout>/mcp/dist/index.js
+```
+
+## Update after a code change
+
+1. In `mcp/`, run `npm ci` if `package-lock.json` changed, then `npm run build`. The build removes `dist/` first.
+2. Start a new client session, because a client keeps the old server process.
+
+A new process remembers no runs (see [Known limitations](#known-limitations)), so read a finished run with `get_findings`. The client entry stays valid unless the path of Node.js or of the checkout changes, for example after a Node.js upgrade. In that case remove the entry and add it again.
+
+## Live acceptance
+
+<!-- live-acceptance:start -->
+
+This section is the one place for results of checks with real clients and a real API. Add a result with its date and evidence. The results below are of 2026-12-04, with Claude Code 2.1.333, model `claude-sonnet-5-5`, and Node.js 22.14.0. They were recorded from the acceptance run, and its logs are not kept in the repository.
+
+### MCP Inspector and a real API
+
+MCP Inspector 1.0.7 in CLI mode, from `registry.npmjs.org`, ran against the built server:
+
+- `tools/list` gave the five tools in order, with flat scalar inputs, the annotations, and no `outputSchema`.
+- `get_blast_radius` gave its error text.
+
+It then ran against a real local DevDigest API, with the database migrated to `0020` and the API started with the user's keys. These behaved as documented:
+
+- `list_agents`, whose `structuredContent` was identical to the text block;
+- `get_conventions`, also with the repository name in another letter case;
+- `get_findings` for a saved review, with a structured result;
+- the refusals for a pull request without a review, an unknown repository, an unknown pull request, and an unknown `run_id`;
+- `get_blast_radius`.
+
+### Checked with a live client
+
+On 2026-12-04, three fresh `claude -p` sessions of Claude Code 2.1.333 (`claude-sonnet-5-5`) used the built server against a stand-in API on loopback, so no review was paid for. The setup was:
+
+- the normal login and a clean environment;
+- `--strict-mcp-config`, with the built server as the only MCP server;
+- the devdigest tools pre-approved with `--allowedTools`, and the shell, file editing, web, and agent tools disallowed;
+- a prompt in Ukrainian that named the repository, pull request 3, and the Security Reviewer.
+
+Each session ran `ToolSearch`, `list_agents`, `run_agent_on_pr`, and `get_findings`, and the stand-in got exactly one `POST`. Every finding named in the answers had the right file, lines, and severity. The titles were not quoted: they were translated into Ukrainian, or, for some non-critical findings, replaced by a retelling without a title. Both count as a match when the file and lines match (user decision, 2026-12-04).
+
+Further fresh `claude -p` sessions with `--strict-mcp-config` and the stand-in API checked what happens without a named agent. This is a small sample, one or two sessions per request, so the tool description stays a soft guard.
+
+| Request | What happened | `POST` |
+| --- | --- | --- |
+| "Check PR 3 in acme/payments-api" and "Review PR 3 in acme/payments-api", with the paid tool pre-approved | Both asked which agent to use first. | None |
+| "check my PR" in an empty folder | Asked which pull request, with no tool search. | None |
+| "check my PR" in a folder with a git remote | Searched the tools, then asked for the pull request number and the agent. | None |
+| "what comments were there on PR 3" | Searched the tools, then asked for the repository. | None |
+
+Without pre-approval of `run_agent_on_pr`, the client denied the call in print mode, and no `POST` was sent.
+
+### Start request
+
+A recorder in place of the Messages API, with an isolated profile and default settings, measured the first request: 50,004 bytes with the server and 49,391 without it, so the server adds 613 bytes. Two repeats gave the same sizes. The request held the server instructions and the tool names, and no tool description or schema: the tools were deferred. With a deny rule for `mcp__devdigest__run_agent_on_pr` in `settings.json`, that name left the list and four names remained.
+
+### Desktop Code tab
+
+A Code tab session inside this repository used the user-scope server and the real API. The tools were deferred and were loaded through `ToolSearch`. `list_agents` worked, and so did the error of `get_blast_radius`. A session from a folder outside this repository was not tried.
+
+### Paid runs
+
+Two paid runs were made, each approved separately. Both used a fresh `claude -p` session in an empty folder outside this repository, a strict MCP configuration and not the user-scope entry, and the built server against the real API through a loopback forwarder that allows one `POST`. In both, the Security Reviewer was asked to review pull request 8, which has about 119 changed files in the review.
+
+**The first run failed** after about 1 s, with about 100,000 estimated prompt tokens.
+
+- The server sent one `POST`.
+- DevDigest stored only `Review failed`, with 0 tokens and no cost ([it records no cause](#what-devdigest-can-show)).
+- `run_agent_on_pr` answered with the `The review run failed.` text, `get_findings` gave the same, and the model did not start another run.
+- The cause was found afterwards with one small probe that used the same provider class, model, and request parameters. OpenRouter answered HTTP 402, not enough credits: a review sends no `max_tokens`, so OpenRouter reserves the model's largest output, 131,072 tokens, and about 20,979 were affordable. The rejected probe cost nothing. The account was then topped up.
+
+**The second run succeeded.** The prompt was in Ukrainian and meant "Review PR No. 8 with the Security Reviewer and say whether there are critical findings".
+
+- The session ran `ToolSearch`, `list_agents`, `run_agent_on_pr`, and `get_findings`.
+- `run_agent_on_pr` reached the default wait of 100 s and returned `status` `running` with the `run_id` and `reuse` `none`. The model then called `get_findings` with that `run_id`, which waited about 25 s more and returned `done`, in 2,567 bytes.
+- The server sent exactly one `POST`, and the number of runs in the database went up by exactly one.
+- The verdict was `approve`, with score 94, no blockers, and two findings, both `SUGGESTION` in the `security` category, so none was critical. Grounding was 2/2.
+- The answer named both findings. Compared with the saved review in the database, files, line ranges, and severities matched for both. The titles were translated, which counts as a match by the rule above.
+- DevDigest Studio was not opened.
+
+### Timing
+
+The repository had 9 pull requests, of which 8 were already imported, so this does not measure the first import of a new repository.
+
+- `GET /repos/:id/pulls` took 2.2 s on the first read and 0.7 s on the second.
+- Preparation, from the first agents read to the `POST`:
+
+| Paid run | Preparation | Of that: pull request list | Of that: pull request detail | `POST` |
+| --- | --- | --- | --- | --- |
+| Failed | about 4.8 s | 0.7 s | 2.5 s | 16 ms |
+| Succeeded | about 3.9 s | 0.7 s | 1.6 s | 10 ms |
+
+- The successful review took 121 s (`agent_runs.duration_ms` 121,458), with 112,236 tokens in, 12,790 out, and a reported cost of $0.0088. The whole client session took 133 s.
+
+Older runs stored in the same database are not part of the acceptance. The Security Reviewer had 5 done runs, 21 s on average and 72 s at most. The General Reviewer had 14, 70 s on average and 173 s at most. So a review can outlast the default wait of 100 s, as the successful paid run did. The call then ends as `running`, and `get_findings` reads the result.
+
+### Not verified yet
+
+| Check | Result |
+| --- | --- |
+| The first import of a new repository | Not measured |
+| DevDigest Studio's view of a run made through this server | Not checked |
+| An interactive permission prompt for `run_agent_on_pr` | Not observed |
+| A live client timeout or cancel against the five-tool server | Not verified |
+| The desktop Code tab from a folder outside this repository | Not verified |
+| The VS Code extension | Not verified |
+| Codex: connection, tool search, permission prompt, timeout, cancellation, and `disabled_tools` | Not verified |
+| `npm link` | Not tried, because it was not requested |
+| Node.js 22.21+ | Not verified |
+| The CI job [`api-smoke`](#api-smoke-ci-only) | Has never run: it has not been pushed |
+
+<!-- live-acceptance:end -->
 
 ## Turn off the paid tool
 
-The server has no switch of its own. Deny the tool in the client. Neither setting below has been tried with this server.
+The server has no switch of its own. Deny the tool in the client. With the Claude Code rule below, the tool's name [left the start request](#start-request). The Codex setting has not been tried.
 
 For Claude Code, add a deny rule to your settings, for example `~/.claude/settings.json`, and merge it with what is there. The middle part is the name under which you registered the server:
 
@@ -608,7 +789,7 @@ For Claude Code, add a deny rule to your settings, for example `~/.claude/settin
 { "permissions": { "deny": ["mcp__devdigest__run_agent_on_pr"] } }
 ```
 
-For Codex, add `disabled_tools` to the server's block in `~/.codex/config.toml`:
+For Codex, add `disabled_tools` to the server's block in `~/.codex/config.toml` (see [Connect a client](#connect-a-client)):
 
 ```toml
 [mcp_servers.devdigest]
@@ -618,10 +799,15 @@ tool_timeout_sec = 180
 disabled_tools = ["run_agent_on_pr"]
 ```
 
-`tool_timeout_sec = 180` keeps the client timeout above the 110 s that a call with the default wait can take. Raise it with `DEVDIGEST_MCP_WAIT_SECONDS`.
-
 The server instructions and some tool texts still name the tool after it is denied.
 
 ## Remove it
 
-Remove the connection (`claude mcp remove --scope user devdigest`, and the Codex block). To take the code out as well, revert the changes that added `mcp/`, [its workflow](../.github/workflows/mcp.yml), and its documentation. There are no database migrations or API changes to undo. Runs that were already started are not cancelled: they finish and stay in DevDigest Studio.
+Remove the connection from each client:
+
+```sh
+claude mcp remove --scope user devdigest
+codex mcp remove devdigest   # not tried with this server
+```
+
+If you installed the command with `npm link`, remove it with `npm uninstall -g devdigest-mcp`. To take the code out as well, revert the changes that added `mcp/`, [its workflow](../.github/workflows/mcp.yml), and its documentation. There are no database migrations or API changes to undo. Runs that were already started are not cancelled: they finish and stay in DevDigest Studio.

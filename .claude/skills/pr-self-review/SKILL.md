@@ -27,6 +27,8 @@ Apply **every matching row** for each owning module. Select skills by the affect
 | `client/` React components, hooks, effects, or state patterns | [React Best Practices](../react-best-practices/SKILL.md) |
 | `client/` changed component or hook behavior, or component or hook tests | [React Testing Library](../react-testing-library/SKILL.md) to review the module's test coverage and test design |
 | `server/` or `reviewer-core/` domain rules, use cases, ports, adapters, persistence, or dependency wiring | [Onion Architecture](../onion-architecture/SKILL.md) |
+| `mcp/` layer dependencies, ports, use cases, API client, or wiring | [Onion Architecture](../onion-architecture/SKILL.md), by analogy, with the rules in [mcp/AGENTS.md](../../../mcp/AGENTS.md). `server/architecture/check.mjs` does not cover `mcp/`; check the rules in `mcp/test/architecture.test.ts` |
+| `mcp/` tool inputs, API response schemas, handling of API text, secret withholding, or the paid write | [Security](../security/SKILL.md), and [Zod](../zod/SKILL.md) for schemas. Verify `mcp/` with the checks in its [AGENTS.md](../../../mcp/AGENTS.md#checks); never run its CI-only `test:api` |
 | `server/` Fastify routes, plugins, validation, or lifecycle | [Fastify Best Practices](../fastify-best-practices/SKILL.md) |
 | `server/` Drizzle queries, ORM schemas, relations, transactions, or migrations | [Drizzle ORM Patterns](../drizzle-orm-patterns/SKILL.md) |
 
