@@ -14,7 +14,8 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc -p tsconfig.test.json",
     "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json && node -e \"require('node:fs').chmodSync('dist/index.js',0o755)\"",
-    "test": "npm run build && vitest run"
+    "test": "npm run build && vitest run",
+    "test:api": "npm run build && DEVDIGEST_API_SMOKE=1 vitest run test/api-smoke/"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.4.0",

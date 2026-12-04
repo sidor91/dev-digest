@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { Failure } from '../application/failures.js';
 import { REPO_NAME } from '../application/resolve.js';
 import type { ReviewRun, ReviewRunOutcome, ReviewRunProgress, ReviewRunRequest } from '../application/review-run.js';
-import { failureResult, findingsResult, STILL_RUNNING, successResult } from './result.js';
+import { failureResult, findingsResult, safeHead, STILL_RUNNING, successResult } from './result.js';
 
 // Only type and length are checked here: a format error raised by the SDK would
 // replace the tool's own next step.
@@ -97,7 +97,7 @@ function toResult(outcome: ReviewRunOutcome): CallToolResult {
       run_id: runId,
       reuse,
       ...(foreign && { requested_head_sha: null, warning: FOREIGN_WARNING }),
-      ...(recovered && { started_at: startedAt }),
+      ...(recovered && safeHead({ started_at: startedAt })),
       next: STILL_RUNNING,
     });
   }

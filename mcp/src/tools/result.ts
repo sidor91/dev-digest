@@ -172,7 +172,7 @@ export function listResult<T>(
 }
 
 /** The caller's own fields. Their strings can still carry API text. */
-function safeHead(head: Readonly<Record<string, unknown>>): Record<string, unknown> {
+export function safeHead(head: Readonly<Record<string, unknown>>): Record<string, unknown> {
   return Object.fromEntries(
     Object.entries(head).map(([key, value]) => [
       key,

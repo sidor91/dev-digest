@@ -1,11 +1,21 @@
 # mcp suite — the local MCP server over the DevDigest API (devdigest-mcp).
-# Tests are hermetic (loopback only, no Docker, no keys). Uses npm
-# (package-lock.json).
+# Two jobs, both without any key. The package uses npm (package-lock.json).
+#
+#   tests      typecheck, build and `npm test`. Hermetic (loopback only, no Docker).
+#   api-smoke  `npm run test:api`: the built server against a real API on :3001
+#              over a migrated and seeded Postgres, booted as in e2e-web.yml. The
+#              suite ends with a review run, so it refuses to start it unless the
+#              API reports that it has no provider key and no GitHub token. Give
+#              this job none.
 #
 # server/src/** is in the path filter because the contract drift test loads the Zod
 # contracts under server/src/vendor/shared and checks them against the schemas here.
 # reviewer-core/src/** stays because it produces the findings the API returns. A change
 # in either can break this package without touching mcp/.
+# docker-compose.yml and the reviewer-core manifests are listed because the api-smoke
+# job boots Postgres from the compose file and installs reviewer-core's dependencies.
+# The server and reviewer-core tsconfig.json files are listed because they hold the
+# compiler settings and path mappings of those two source trees.
 name: mcp
 
 on:
@@ -16,7 +26,12 @@ on:
       - 'server/src/**'
       - 'server/package.json'
       - 'server/pnpm-lock.yaml'
+      - 'server/tsconfig.json'
       - 'reviewer-core/src/**'
+      - 'reviewer-core/package.json'
+      - 'reviewer-core/package-lock.json'
+      - 'reviewer-core/tsconfig.json'
+      - 'docker-compose.yml'
       - '.github/workflows/mcp.yml'
   pull_request:
     paths:
@@ -24,7 +39,12 @@ on:
       - 'server/src/**'
       - 'server/package.json'
       - 'server/pnpm-lock.yaml'
+      - 'server/tsconfig.json'
       - 'reviewer-core/src/**'
+      - 'reviewer-core/package.json'
+      - 'reviewer-core/package-lock.json'
+      - 'reviewer-core/tsconfig.json'
+      - 'docker-compose.yml'
       - '.github/workflows/mcp.yml'
 
 permissions:
@@ -57,3 +77,66 @@ jobs:
       - run: npm run build
 
       - run: npm test
+
+  api-smoke:
+    name: api smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: postgres://devdigest:devdigest@localhost:5432/devdigest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Start Postgres
+        run: |
+          docker compose up -d
+          echo "waiting for Postgres health…"
+          for i in $(seq 1 30); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' devdigest-postgres 2>/dev/null || echo starting)
+            [ "$status" = "healthy" ] && { echo "postgres healthy"; break; }
+            sleep 2
+          done
+          [ "$(docker inspect -f '{{.State.Health.Status}}' devdigest-postgres)" = "healthy" ]
+
+      - name: Install + migrate + seed (server)
+        working-directory: server
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm db:migrate
+          pnpm db:seed
+
+      # The API loads reviewer-core from source, so it needs that package's
+      # dependencies to boot.
+      - name: Install reviewer-core deps
+        working-directory: reviewer-core
+        run: npm ci
+
+      # tsx directly, as in e2e-web.yml: `pnpm start` would need a build first.
+      - name: Start API (:3001)
+        working-directory: server
+        run: |
+          nohup pnpm exec tsx src/server.ts > "$RUNNER_TEMP/api.log" 2>&1 &
+          echo "waiting for API /health/ready…"
+          for i in $(seq 1 30); do
+            curl -fsS --max-time 5 http://127.0.0.1:3001/health/ready >/dev/null 2>&1 && { echo "api ready"; break; }
+            sleep 2
+          done
+          curl -fsS --max-time 5 http://127.0.0.1:3001/health/ready || { echo "::error::API never became ready"; exit 1; }
+
+      - name: Run the API smoke suite
+        working-directory: mcp
+        run: |
+          npm ci
+          npm run test:api
+
+      - name: Print the API log
+        if: failure()
+        run: cat "$RUNNER_TEMP/api.log" || echo "the API was not started"
