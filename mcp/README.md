@@ -13,7 +13,7 @@ The command serves MCP over stdio with four tools, listed here in the order of `
 - `get_conventions` returns the accepted coding conventions of a repository (`GET /repos`, `GET /repos/:id/conventions`).
 - `get_blast_radius` is a stub. It always returns an error and sends no request.
 
-Not available yet: running a review. The tool for it, `run_agent_on_pr`, does not exist, although the server instructions and some tool texts already name it. Start a review in DevDigest Studio and read it with `get_findings`. The API operations that read one pull request and start a review exist in [`src/api/client.ts`](src/api/client.ts), but no tool receives them. The tools get read operations only ([`src/composition.ts`](src/composition.ts), [tests](test/unit/composition-ports.test.ts)), so no tool can start a run.
+**Not available yet: running a review.** The code of the tool for it, `run_agent_on_pr`, exists and is tested against a fake API, but the server [does not register it](#run_agent_on_pr-not-registered). No client can call it, although the server instructions and some tool texts already name it. Start a review in DevDigest Studio and read it with `get_findings`. The registered tools get read operations only, without the read of one pull request and without the start of a review ([`src/composition.ts`](src/composition.ts), [tests](test/unit/composition-ports.test.ts)), so nothing that the command wires can start a run.
 
 ## Command
 
@@ -72,7 +72,7 @@ The rules for each request are in [`src/api/client.ts`](src/api/client.ts):
 - A 2xx body over 16 MiB is refused. The limit counts the bytes as received.
 - The body of a non-2xx answer is not read.
 
-| Request | Time budget | Used by a tool |
+| Request | Time budget | Used by a registered tool |
 | --- | --- | --- |
 | `GET /agents` | 10 s | `list_agents`; `get_findings` with `agent` |
 | `GET /repos` | 10 s | `get_conventions`; `get_findings` without a cached pull request id |
@@ -80,10 +80,10 @@ The rules for each request are in [`src/api/client.ts`](src/api/client.ts):
 | `GET /repos/:id/pulls` | 60 s | `get_findings` without a cached pull request id |
 | `GET /pulls/:id/runs` | 10 s | `get_findings` |
 | `GET /pulls/:id/reviews` | 10 s | `get_findings` |
-| `GET /pulls/:id` | 30 s | Not yet |
-| `POST /pulls/:id/review` | 15 s | Not yet |
+| `GET /pulls/:id` | 30 s | None |
+| `POST /pulls/:id/review` | 15 s | None |
 
-The budgets above belong to one request. `get_findings` also has [limits for the whole call](#waiting-and-time-budgets), and the shorter limit applies.
+The budgets above belong to one request. `get_findings` also has [limits for the whole call](#waiting-and-time-budgets), and the shorter limit applies. The [unregistered `run_agent_on_pr`](#run_agent_on_pr-not-registered) uses every request in the table except `GET /repos/:id/conventions`, including the last two.
 
 ### Pull request id cache
 
@@ -246,7 +246,7 @@ Limits ([`src/tools/result.ts`](src/tools/result.ts)):
 #### Known limits
 
 - Without `run_id`, when there is an older review, a later run that failed, was cancelled, or finished without a saved review is not mentioned: the older review comes without any mark. With no review at all, a last run that finished without a saved review gives the refusal for no review. A status that this server does not know does not count as active either. Call with `run_id` to learn how a particular run ended.
-- There are no progress notifications yet. A client whose tool timeout is shorter than the wait cuts the call. Call `get_findings` again.
+- `get_findings` sends no progress notifications yet. A client whose tool timeout is shorter than the wait cuts the call. Call `get_findings` again.
 - The [pull request id cache](#pull-request-id-cache) lasts as long as the process, and a cache hit does not check whether the repository name has become ambiguous.
 - Saved reviews carry no commit SHA, so the result does not say that a review matches the current code.
 - The tool has been checked against a fake API only, not against a live DevDigest API or a live MCP client.
@@ -308,7 +308,38 @@ It takes `repo` and `pr` and returns an error result with this text:
 
 > get_blast_radius is not implemented yet. No impact data was computed; do not treat this as no impact. Continue with run_agent_on_pr or get_findings.
 
-(`run_agent_on_pr` does not exist yet.)
+(`run_agent_on_pr` is not available yet.)
+
+### `run_agent_on_pr` (not registered)
+
+**No client can call this tool, and starting a review is not available.** `createServer` does not register it, [`src/composition.ts`](src/composition.ts) builds no ports for it, and `tools/list` has the four tools above. Only tests run the use case ([`src/application/review-run.ts`](src/application/review-run.ts)) and the tool ([`src/tools/run-agent-on-pr.ts`](src/tools/run-agent-on-pr.ts)), with stub ports or through a [test server](test/support/run-agent.ts) against a fake API. They have not been checked against a live DevDigest API or a live MCP client. The use case holds the port that starts a run, so a tool gets only the bound function ([architecture rules](test/support/architecture-rules.ts)).
+
+It takes `repo`, `pr`, and `agent`, all required, where `agent` is an id from `list_agents`. One call does this ([tests](test/protocol/run-agent-on-pr-requests.test.ts)):
+
+1. It reads the agents. The agent must be listed and enabled.
+2. It resolves the pull request id as `get_findings` does, with a [cache](#pull-request-id-cache). It then always reads that pull request (`GET /pulls/:id`), so a cached id that is gone is noticed, and resolved once more, before anything starts. For this read the API tries to refresh from GitHub, and serves stored data if that fails ([pull routes](../server/src/modules/pulls/routes.ts)).
+3. It sends one `POST /pulls/:id/review`, and never repeats it.
+4. It waits for that run, polling as `get_findings` [does](#waiting-and-time-budgets).
+
+A finished run gives a short success ([tests](test/protocol/run-agent-on-pr.test.ts)): `status` `done`, `run_id`, `reuse` (always `none`), `agent`, `requested_head_sha`, `verdict`, `score`, `blockers`, `findings`, `total`, `omitted`, `dismissed`, `next`, and `note`. A finding has no `why` or `fix`, there is no `summary`, and `next` points to `get_findings` for them. The finding limits and [secret withholding](#secret-withholding) of `get_findings` apply. `requested_head_sha` is the head commit from step 2, not proof of which commit was reviewed.
+
+If the wait ends and the last read showed the run as `running`, the call succeeds with `status` `running`, `run_id`, `reuse`, and `next`, which says to call `get_findings` and not to start another run.
+
+The time limits are those of the [table for `get_findings`](#waiting-and-time-budgets), counted from the start of the call. The preparation limit covers steps 1 and 2, and its refusal says that no run was started. These limits do not cut the POST, which has only its own 15 s ([tests](test/unit/review-run-budget.test.ts)).
+
+After a successful POST, a run that failed, was cancelled, or was deleted (it is no longer listed, or its review is gone) is reported as such. Every other failure, including a wait that ends without the run seen as `running`, becomes the unknown-status text with the `run_id`, so that the caller does not start a second run ([tests](test/unit/review-run-started.test.ts)). A call that the client cancels is the exception.
+
+Progress is sent only to a request with a progress token (`0` counts). The messages are `Preparing PR` before the first request, `Run started` after the POST succeeds, and then `Waiting, N s` about every 10 s, where `N` counts the seconds since the start of the call. A notification that fails changes nothing ([tests](test/protocol/run-agent-on-pr-progress.test.ts)).
+
+It is not registered because it does not yet protect a paid run:
+
+- It does not look for an active run before it starts one. A second call, also after a `running` result, would start and pay for another run.
+- It has no locking, so calls made at the same time would each start a run.
+- It keeps no record of its runs, so it cannot recover a result that did not reach the client.
+- A cancelled call only stops the reads and the waiting. The POST takes no cancel signal, so a call cancelled while the POST is out can still start a run, and the client gets no `run_id`.
+- When the answer to the POST is lost, it only says that the run may have started and to check with `get_findings`. It does not look for the run itself.
+
+One known limit of the time budgets: with `DEVDIGEST_MCP_WAIT_SECONDS` below 20, a slow POST can make the call run longer than the wait plus 10 s, because preparation can take 75% of the wait and the POST 15 s more.
 
 ## Secret withholding
 
@@ -372,8 +403,8 @@ Refusals of `get_findings` only ([tests](test/protocol/get-findings-refusals.tes
 | `DevDigest does not have this pull request.` | The number is not in the pull request list, or the runs or reviews request answered 404. After a 404 for a cached id, the id is resolved once more before this refusal. | Find the number with `gh pr list --repo owner/name`. If it is right, check the GitHub token in DevDigest Studio. |
 | `This run_id does not belong to the pull request.` | `run_id` is not a UUID, or is not a run of this pull request. | Call without `run_id`. |
 | `This run_id belongs to another agent.` | The run of `run_id` was not made by `agent`. | Call with the same `run_id` and without `agent`. |
-| `This pull request has no review and no active run.` | Neither `run_id` nor `agent` was given and there is nothing to show. | Run a review in DevDigest Studio. The text names `run_agent_on_pr`, which does not exist yet. |
-| `This agent has no review and no active run on this pull request.` | `agent` was given without `run_id`, and that agent has nothing to show. | Call without `agent` to see the reviews of other agents, or run a review with this agent in DevDigest Studio. The text names `run_agent_on_pr`, which does not exist yet. |
+| `This pull request has no review and no active run.` | Neither `run_id` nor `agent` was given and there is nothing to show. | Run a review in DevDigest Studio. The text names `run_agent_on_pr`, which is not available yet. |
+| `This agent has no review and no active run on this pull request.` | `agent` was given without `run_id`, and that agent has nothing to show. | Call without `agent` to see the reviews of other agents, or run a review with this agent in DevDigest Studio. The text names `run_agent_on_pr`, which is not available yet. |
 | `The review run failed.` | The run of `run_id` failed. Without `run_id`: there is no review and no active run, and the last run failed. | Open DevDigest Studio for the details. A new run costs money. |
 | `The review run was cancelled.` | The run of `run_id` was cancelled. Without `run_id`: there is no review and no active run, and the last run was cancelled. | Ask the user before starting a new run. |
 | `The run finished, but its review was deleted` | The run of `run_id` is `done` without a saved review, or it disappeared while the call waited. | Tell the user, and ask before starting a new run. |

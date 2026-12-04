@@ -52,6 +52,8 @@ export interface FailureDetails {
   readonly knownRepos?: readonly string[];
   /** The call gave up before it asked for a run. */
   readonly beforeStart?: boolean;
+  /** `defectName` of the error that this failure stands in for. For the log only. */
+  readonly defect?: string;
 }
 
 /** An expected failure, classified so that tools can name the next step. */
@@ -65,4 +67,13 @@ export class Failure extends Error {
     this.kind = kind;
     this.details = details;
   }
+}
+
+/**
+ * The name of `error` when it is a defect and not an expected failure. The name
+ * only, because a message may quote API data.
+ */
+export function defectName(error: unknown): string | undefined {
+  if (error instanceof Failure) return error.kind === 'internal' ? error.name : undefined;
+  return error instanceof Error ? error.name : typeof error;
 }

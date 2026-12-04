@@ -1,5 +1,5 @@
 import type { CallToolResult } from '@modelcontextprotocol/server';
-import { Failure, type FailureDetails, type FailureKind } from '../application/failures.js';
+import { defectName, Failure, type FailureDetails, type FailureKind } from '../application/failures.js';
 import type { ConventionRecord, FindingRecord, Severity } from '../application/ports.js';
 import { REPO_NAME } from '../application/resolve.js';
 import { containsSecret, WITHHELD_FINDING_TITLE, WITHHELD_PATH, WITHHELD_TEXT } from '../application/secret-filter.js';
@@ -26,6 +26,8 @@ export interface ConventionsView {
 /** The `next` sentence of a list that left items out, except for findings. */
 export const REST_IN_STUDIO = 'Open DevDigest Studio for the rest.';
 const REST_OF_FINDINGS = 'Open the PR in Studio for the rest.';
+/** The `next` sentence of a success whose run has not finished. */
+export const STILL_RUNNING = 'Call get_findings with the same repo and pr and this run_id. Do not start another run.';
 
 // Text limits are in code points.
 const MAX_FINDINGS = 20;
@@ -268,15 +270,14 @@ export function errorResult(text: string): CallToolResult {
 
 /**
  * Anything that is not a `Failure` is a defect, and its message may quote API
- * data. A cancelled call is expected, so it leaves no log line.
+ * data, so only its name is logged, also when a `Failure` stands in for it. A
+ * cancelled call is expected, so it leaves no log line.
  */
 export function failureResult(error: unknown, signal: AbortSignal): CallToolResult {
   const failure = error instanceof Failure ? error : undefined;
   const kind = failure?.kind ?? 'internal';
-  if (kind === 'internal' && !signal.aborted) {
-    const name = error instanceof Error ? error.name : typeof error;
-    console.error(`devdigest-mcp: internal error (${name})`);
-  }
+  const defect = defectName(error) ?? failure?.details?.defect;
+  if (defect !== undefined && !signal.aborted) console.error(`devdigest-mcp: internal error (${defect})`);
   const text = FAILURE_TEXT[kind];
   return errorResult(typeof text === 'string' ? text : text(failure?.details ?? {}));
 }

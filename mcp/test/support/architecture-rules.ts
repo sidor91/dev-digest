@@ -55,6 +55,8 @@ const GLOBAL_OBJECTS = new Set(['globalThis', 'global', 'self', 'window']);
 const APPLICATION_GLOBALS = new Set(['process', 'console', 'Buffer', 'fetch']);
 /** The only files that may mention ReviewStarter. Tools and server.ts never do. */
 const REVIEW_STARTER_FILES = new Set(['application/ports.ts', 'application/review-run.ts', 'api/client.ts', 'composition.ts']);
+/** ReviewRunPorts holds the starter, so only its declaration and the wiring may mention it. */
+const REVIEW_RUN_PORTS_FILES = new Set(['application/review-run.ts', 'composition.ts']);
 
 const layerOf = (file: string): string => (file.includes('/') ? file.split('/')[0]! : '.');
 const isString = (n: ts.Node | undefined): n is ts.StringLiteralLike =>
@@ -265,6 +267,9 @@ function checkBanned(file: string, source: string, sf: ts.SourceFile, refs: Impo
     // Any mention, including `ports.ReviewStarter` and `ports['ReviewStarter']`.
     if (!REVIEW_STARTER_FILES.has(file) && ((ts.isIdentifier(n) && n.text === 'ReviewStarter') || (isString(n) && n.text === 'ReviewStarter'))) {
       fail('ReviewStarter may only be mentioned in ports.ts, review-run.ts, api/client.ts and composition.ts');
+    }
+    if (!REVIEW_RUN_PORTS_FILES.has(file) && (ts.isIdentifier(n) || isString(n)) && n.text === 'ReviewRunPorts') {
+      fail('ReviewRunPorts may only be mentioned in review-run.ts and composition.ts: a tool gets the bound use case');
     }
     // The one write: a member access, a binding or the name in a string.
     if ((loc === 'tools' || loc === 'server') && (ts.isIdentifier(n) || isString(n)) && n.text === 'startReview') {

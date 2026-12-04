@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { Failure } from '../application/failures.js';
 import { type FindingsOutcome, type FindingsPorts, type FindingsRequest, readFindings } from '../application/findings.js';
 import { REPO_NAME } from '../application/resolve.js';
-import { failureResult, findingsResult, successResult } from './result.js';
+import { failureResult, findingsResult, STILL_RUNNING, successResult } from './result.js';
 
 // Only type and length are checked here: a format error raised by the SDK would
 // replace the tool's own next step.
@@ -16,7 +16,6 @@ const inputSchema = z.object({
 
 const idFormat = z.guid();
 
-const STILL_RUNNING = 'Call get_findings with the same repo and pr and this run_id. Do not start another run.';
 const OTHER_RUN_ACTIVE =
   'Another run is still active, and this result is not from it. Call get_findings with the same repo and pr and run_id set to running_run_id.';
 
