@@ -41,7 +41,7 @@ describe('stderr and stdin edge cases', () => {
     const server = startNode({ DEVDIGEST_API_URL: api.url });
     server.send({ foo: 'CANARY-payload' });
     await server.initialize();
-    expect((await server.request('tools/list')).result.tools).toHaveLength(3);
+    expect((await server.request('tools/list')).result.tools).toHaveLength(4);
     expect(server.stderr).toMatch(/^devdigest-mcp: transport error \(\w+\)\n$/);
     expect(server.stderr).not.toContain('CANARY');
     expect(server.stdout).not.toContain('CANARY');
@@ -121,7 +121,10 @@ describe('configuration comes from the environment only', () => {
     expect(sink.requests.map((r) => `${r.method} http://${r.headers.host}${r.path}`)).toEqual([
       'GET http://127.0.0.1:3001/agents',
     ]);
-    expect([...new Set(entries.filter((e) => e.env).map((e) => e.env))]).toEqual(['DEVDIGEST_API_URL']);
+    expect([...new Set(entries.filter((e) => e.env).map((e) => e.env))].sort()).toEqual([
+      'DEVDIGEST_API_URL',
+      'DEVDIGEST_MCP_WAIT_SECONDS',
+    ]);
     expect(decoy.requests).toEqual([]);
   });
 });

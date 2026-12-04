@@ -97,6 +97,20 @@ export interface PullDirectory {
   getPull(pullId: string, signal: AbortSignal): Promise<PullSnapshot>;
 }
 
+/** The part of the pull request port a read tool gets: no single pull request. */
+export type PullList = Pick<PullDirectory, 'listPulls'>;
+
+/** Pull request ids that the process has resolved. */
+export type PullIdCache = Map<string, string>;
+
+/** Time as the application sees it. `sleep` is the only timer it may use. */
+export interface Clock {
+  /** Milliseconds, for measuring how long something has taken. */
+  now(): number;
+  /** Rejects when the signal aborts. */
+  sleep(ms: number, signal: AbortSignal): Promise<void>;
+}
+
 /** Read port for the runs and reviews of a pull request. */
 export interface ReviewHistory {
   listRuns(pullId: string, signal: AbortSignal): Promise<readonly RunRecord[]>;

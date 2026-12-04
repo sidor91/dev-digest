@@ -190,8 +190,42 @@ describe('loadConfig: ports', () => {
   });
 });
 
+describe('loadConfig: DEVDIGEST_MCP_WAIT_SECONDS', () => {
+  const wait = (value: string | undefined) =>
+    (loadConfig({ DEVDIGEST_MCP_WAIT_SECONDS: value }) as { waitSeconds?: number }).waitSeconds;
+
+  it.each([undefined, '', '   ', '\t\n'])('defaults to 100 for %j', (value) => {
+    expect(wait(value)).toBe(100);
+  });
+
+  it.each([
+    ['10', 10],
+    ['45', 45],
+    ['600', 600],
+    [' 30 ', 30],
+    ['\t120\n', 120],
+  ])('accepts %j as %i', (value, seconds) => {
+    expect(wait(value)).toBe(seconds);
+  });
+
+  it.each(['9', '601', '0', '-100', '10.5', 'abc', '100s', '100 200', 'NaN', 'Infinity'])('rejects %j', (value) => {
+    expect(() => wait(value)).toThrow('DEVDIGEST_MCP_WAIT_SECONDS');
+  });
+
+  it.each(['CANARY-wait', '98765', '12.75'])('does not repeat the rejected value %j', (value) => {
+    let message = '';
+    try {
+      wait(value);
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error);
+    }
+    expect(message).toContain('DEVDIGEST_MCP_WAIT_SECONDS');
+    expect(message).not.toContain(value);
+  });
+});
+
 describe('loadConfig: environment access', () => {
-  it('reads only DEVDIGEST_API_URL', () => {
+  it('reads only its two variables', () => {
     const reads: PropertyKey[] = [];
     const env = new Proxy({ DEVDIGEST_API_URL: 'http://localhost:4000' } as Record<string, string | undefined>, {
       get: (target, key) => (reads.push(key), target[key as string]),
@@ -200,6 +234,6 @@ describe('loadConfig: environment access', () => {
       getOwnPropertyDescriptor: (target, key) => (reads.push(key), Reflect.getOwnPropertyDescriptor(target, key)),
     });
     loadConfig(env);
-    expect(new Set(reads)).toEqual(new Set(['DEVDIGEST_API_URL']));
+    expect(new Set(reads)).toEqual(new Set(['DEVDIGEST_API_URL', 'DEVDIGEST_MCP_WAIT_SECONDS']));
   });
 });

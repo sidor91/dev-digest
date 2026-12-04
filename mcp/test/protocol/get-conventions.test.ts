@@ -77,10 +77,10 @@ const READS = ['GET /repos', `GET /repos/${TARGET_ID}/conventions`];
 
 describe.each(ERAS)('get_conventions over the %s protocol', (era) => {
   describe('tools/list', () => {
-    it('lists it between list_agents and get_blast_radius', async () => {
+    it('lists it between get_findings and get_blast_radius', async () => {
       const { client } = await open(era, await newFake([]));
       const { tools } = await client.listTools();
-      expect(tools.map((t) => t.name)).toEqual(['list_agents', 'get_conventions', 'get_blast_radius']);
+      expect(tools.map((t) => t.name)).toEqual(['list_agents', 'get_findings', 'get_conventions', 'get_blast_radius']);
     });
 
     it('declares the exact description and read-only annotations, without an output schema', async () => {

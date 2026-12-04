@@ -11,6 +11,8 @@
  * - `agent_disabled`: the agent exists but is switched off.
  * - `run_failed`, `run_cancelled`: how the review run ended.
  * - `run_not_in_pull`: the run belongs to another pull request, or to none.
+ * - `run_of_other_agent`: the run was made by another agent than the one asked for.
+ * - `no_agent_review`: the agent asked for has neither a review nor an active run.
  * - `review_deleted`: the run finished, but its review is gone.
  * - `no_review`: there is neither a review nor an active run.
  * - `preparation_timeout`: the pull request was not ready in time.
@@ -34,6 +36,8 @@ export type FailureKind =
   | 'run_failed'
   | 'run_cancelled'
   | 'run_not_in_pull'
+  | 'run_of_other_agent'
+  | 'no_agent_review'
   | 'review_deleted'
   | 'no_review'
   | 'preparation_timeout'

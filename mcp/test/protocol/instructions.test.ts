@@ -59,7 +59,7 @@ describe.each(ERAS)('server instructions over the %s protocol', (era) => {
       }
       expect(seen[0]!.instructions).toBe(INSTRUCTIONS);
       expect(seen[1]).toStrictEqual(seen[0]);
-      expect(seen[0]!.tools.map((t) => t.name)).toEqual(['list_agents', 'get_conventions', 'get_blast_radius']);
+      expect(seen[0]!.tools.map((t) => t.name)).toEqual(['list_agents', 'get_findings', 'get_conventions', 'get_blast_radius']);
       expect(fake.requests).toEqual([]);
     } finally {
       await fake.close();

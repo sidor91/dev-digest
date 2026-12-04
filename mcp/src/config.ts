@@ -1,6 +1,12 @@
 export interface Config {
   readonly apiUrl: string;
+  /** How long a call may wait for an active run. */
+  readonly waitSeconds: number;
 }
+
+export const DEFAULT_WAIT_SECONDS = 100;
+const MIN_WAIT_SECONDS = 10;
+const MAX_WAIT_SECONDS = 600;
 
 const DEFAULT_API_URL = 'http://127.0.0.1:3001';
 
@@ -31,5 +37,17 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
   }
   // `localhost` can resolve to ::1 while the API listens on 127.0.0.1 only.
   if (url.hostname === 'localhost') url.hostname = '127.0.0.1';
-  return { apiUrl: url.origin };
+  return { apiUrl: url.origin, waitSeconds: loadWaitSeconds(env) };
+}
+
+function loadWaitSeconds(env: Record<string, string | undefined>): number {
+  const value = env.DEVDIGEST_MCP_WAIT_SECONDS?.trim() || String(DEFAULT_WAIT_SECONDS);
+  // Plain digits only: Number also reads forms such as 1e2 and 0x64.
+  const seconds = /^\d+$/.test(value) ? Number(value) : Number.NaN;
+  if (!(seconds >= MIN_WAIT_SECONDS && seconds <= MAX_WAIT_SECONDS)) {
+    throw new Error(
+      `DEVDIGEST_MCP_WAIT_SECONDS must be a whole number of seconds from ${MIN_WAIT_SECONDS} to ${MAX_WAIT_SECONDS}.`,
+    );
+  }
+  return seconds;
 }

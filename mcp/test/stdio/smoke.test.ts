@@ -31,7 +31,7 @@ async function converse(server: RawServer, api: FakeApi): Promise<void> {
   expect(init.result.serverInfo.name).toBe('devdigest-mcp');
   expect(init.result.instructions).toBeTruthy();
   const list = await server.request('tools/list');
-  expect(list.result.tools.map((t: { name: string }) => t.name)).toEqual(['list_agents', 'get_conventions', 'get_blast_radius']);
+  expect(list.result.tools.map((t: { name: string }) => t.name)).toEqual(['list_agents', 'get_findings', 'get_conventions', 'get_blast_radius']);
   const agents = await server.callTool('list_agents');
   expect(agents.result.isError ?? false).toBe(false);
   expect(agents.result.structuredContent.agents.map((a: { id: string }) => a.id)).toHaveLength(apiAgents.length);
@@ -103,7 +103,7 @@ describe('the built command over stdio', () => {
     await dead.close();
     const server = startNode({ DEVDIGEST_API_URL: url });
     await server.initialize();
-    expect((await server.request('tools/list')).result.tools).toHaveLength(3);
+    expect((await server.request('tools/list')).result.tools).toHaveLength(4);
     const res = await server.callTool('list_agents');
     expect(res.result.isError).toBe(true);
     expect(text(res)).toContain('./scripts/dev.sh');
@@ -170,7 +170,7 @@ describe('the built command over stdio', () => {
     const server = startNode({ DEVDIGEST_API_URL: api.url });
     server.send('this is not json');
     await server.initialize();
-    expect((await server.request('tools/list')).result.tools).toHaveLength(3);
+    expect((await server.request('tools/list')).result.tools).toHaveLength(4);
     server.expectCleanStdout();
   });
 

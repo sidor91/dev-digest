@@ -1,15 +1,43 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { DevDigestApi } from './api/client.js';
-import type { AgentDirectory, ConventionDirectory, RepositoryDirectory } from './application/ports.js';
-import type { Config } from './config.js';
+import type {
+  AgentDirectory,
+  Clock,
+  ConventionDirectory,
+  PullIdCache,
+  PullList,
+  RepositoryDirectory,
+  ReviewHistory,
+} from './application/ports.js';
+import { type Config, DEFAULT_WAIT_SECONDS } from './config.js';
 import { createServer } from './server.js';
+
+const clock: Clock = {
+  // Monotonic, so a change of the system time cannot move a deadline.
+  now: () => performance.now(),
+  sleep: (ms, signal) =>
+    new Promise((resolve, reject) => {
+      if (signal.aborted) return reject(signal.reason);
+      const onAbort = (): void => {
+        clearTimeout(timer);
+        reject(signal.reason);
+      };
+      const timer = setTimeout(() => {
+        signal.removeEventListener('abort', onAbort);
+        resolve();
+      }, ms);
+      signal.addEventListener('abort', onAbort, { once: true });
+    }),
+};
 
 /**
  * Creates long-lived state once and returns a factory that only builds servers.
  * The stdio transport can call the factory more than once per connection, so
  * anything that must survive between calls is created outside it.
  */
-export function createServerFactory(config: Config): () => McpServer {
+export function createServerFactory(
+  config: Pick<Config, 'apiUrl'> & Partial<Pick<Config, 'waitSeconds'>>,
+): () => McpServer {
   const api = new DevDigestApi(config.apiUrl);
   // A tool gets functions only, so it cannot reach the write through its port.
   const agents: AgentDirectory = { listAgents: (signal) => api.listAgents(signal) };
@@ -17,5 +45,13 @@ export function createServerFactory(config: Config): () => McpServer {
   const conventions: ConventionDirectory = {
     listConventions: (repoId, signal) => api.listConventions(repoId, signal),
   };
-  return () => createServer({ agents, repositories, conventions });
+  const pulls: PullList = { listPulls: (repoId, signal) => api.listPulls(repoId, signal) };
+  const history: ReviewHistory = {
+    listRuns: (pullId, signal) => api.listRuns(pullId, signal),
+    listReviews: (pullId, signal) => api.listReviews(pullId, signal),
+  };
+  const pullIds: PullIdCache = new Map();
+  const waitSeconds = config.waitSeconds ?? DEFAULT_WAIT_SECONDS;
+  return () =>
+    createServer({ agents, repositories, conventions, pulls, history, pullIds, clock, waitSeconds });
 }

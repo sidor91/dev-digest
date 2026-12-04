@@ -45,8 +45,8 @@ const MAX_ERROR_TEXT = 600;
 const MAX_KNOWN_REPOS = 20;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const PREPARATION_TIMEOUT =
-  "DevDigest may still be importing this repository's pull requests. Wait about a minute and call run_agent_on_pr again. If this repeats, check the GitHub token and open the repository's PR list in Studio.";
+const preparationTimeout = (tool: string): string =>
+  `DevDigest may still be importing this repository's pull requests. Wait about a minute and call ${tool} again. If this repeats, check the GitHub token and open the repository's PR list in Studio.`;
 
 // Every text is fixed and names the next step. A string taken from the details
 // is added only after its shape is checked, because it can come from API data.
@@ -77,12 +77,16 @@ const FAILURE_TEXT: Record<FailureKind, string | ((details: FailureDetails) => s
     'The review run failed. Open DevDigest Studio for the details. Do not start it again automatically, because a new run costs money.',
   run_cancelled: 'The review run was cancelled. Ask the user before you start a new run.',
   run_not_in_pull: 'This run_id does not belong to the pull request. Call get_findings without run_id.',
+  run_of_other_agent: 'This run_id belongs to another agent. Call get_findings with the same run_id and without agent.',
+  no_agent_review:
+    'This agent has no review and no active run on this pull request. Call get_findings without agent to see reviews of other agents. To review it with this agent, call run_agent_on_pr. Each run costs money.',
   review_deleted:
     'The run finished, but its review was deleted from DevDigest. Tell the user, and ask before you start a new run, because it costs money.',
   no_review:
     'This pull request has no review and no active run. To review it, call list_agents and then run_agent_on_pr. Each run costs money.',
+  // Only the tool that starts a run gives up `beforeStart`. A read must not lead to a paid run.
   preparation_timeout: ({ beforeStart }) =>
-    beforeStart ? `No run was started. ${PREPARATION_TIMEOUT}` : PREPARATION_TIMEOUT,
+    beforeStart ? `No run was started. ${preparationTimeout('run_agent_on_pr')}` : preparationTimeout('get_findings'),
   start_unknown:
     'The run may have started, but DevDigest did not confirm it. Call get_findings to check. Do not call run_agent_on_pr again before that, because it could start another paid run.',
   status_unknown: ({ runId }) =>

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FakeApi } from '../fake-api.js';
 import { apiAgents } from '../fixtures/agents.js';
 import { ADAPTER_REQUESTS } from '../support/allowlist.js';
@@ -24,6 +24,9 @@ const { createServerFactory } = await import('../../src/composition.js');
 const READS: readonly string[] = Object.entries(ADAPTER_REQUESTS)
   .filter(([, request]) => request.startsWith('GET '))
   .map(([name]) => name);
+
+/** Long-lived state and settings among the deps. They are not ports to the API. */
+const STATE: readonly string[] = ['pullIds', 'clock', 'waitSeconds'];
 
 /** Every member a holder of `value` can reach, own or inherited. */
 function membersOf(value: object): string[] {
@@ -51,7 +54,7 @@ describe('what createServer is given', () => {
   });
 
   it('has no port with a member other than a read operation', () => {
-    const ports = Object.entries(portsFor('http://127.0.0.1:1'));
+    const ports = Object.entries(portsFor('http://127.0.0.1:1')).filter(([name]) => !STATE.includes(name));
     expect(ports.length).toBeGreaterThan(0);
     for (const [name, port] of ports) {
       const members = membersOf(port);
@@ -59,6 +62,24 @@ describe('what createServer is given', () => {
       // A field holding another object could lead back to the whole adapter.
       for (const member of members) expect(typeof port[member], `${name}.${member}`).toBe('function');
     }
+  });
+
+  it('has exactly the read ports of the tools, none with getPull or startReview', () => {
+    const deps = portsFor('http://127.0.0.1:1');
+    const ports = Object.keys(deps).filter((name) => !STATE.includes(name));
+    expect(ports.sort()).toEqual(['agents', 'conventions', 'history', 'pulls', 'repositories']);
+    expect(membersOf(deps.pulls)).toEqual(['listPulls']);
+    expect(membersOf(deps.history).sort()).toEqual(['listReviews', 'listRuns']);
+  });
+
+  it('has a pull id cache, a clock and the default wait beside the ports', () => {
+    const { pullIds, clock, waitSeconds } = portsFor('http://127.0.0.1:1');
+    expect(pullIds).toBeInstanceOf(Map);
+    expect(pullIds.size).toBe(0);
+    expect(membersOf(clock).sort()).toEqual(['now', 'sleep']);
+    expect(typeof clock.now()).toBe('number');
+    expect(typeof clock.sleep).toBe('function');
+    expect(waitSeconds).toBe(100);
   });
 
   it('is the same for every server of one factory', () => {
@@ -70,6 +91,23 @@ describe('what createServer is given', () => {
     for (const deps of given.deps) expect('startReview' in (deps as { agents: object }).agents).toBe(false);
   });
 
+  it('takes the wait it is given', () => {
+    given.deps.length = 0;
+    createServerFactory({ apiUrl: 'http://127.0.0.1:1', waitSeconds: 42 })();
+    expect((given.deps[0] as { waitSeconds: number }).waitSeconds).toBe(42);
+  });
+
+  it('shares one pull id cache between the servers of a factory, and not between factories', () => {
+    given.deps.length = 0;
+    const factory = createServerFactory({ apiUrl: 'http://127.0.0.1:1' });
+    factory();
+    factory();
+    createServerFactory({ apiUrl: 'http://127.0.0.1:1' })();
+    const [first, second, other] = given.deps as { pullIds: unknown }[];
+    expect(second!.pullIds).toBe(first!.pullIds);
+    expect(other!.pullIds).not.toBe(first!.pullIds);
+  });
+
   it('has an agents port that still reads the API', async () => {
     const fake = await new FakeApi().on('GET /agents', { json: apiAgents }).start();
     try {
@@ -79,5 +117,50 @@ describe('what createServer is given', () => {
     } finally {
       await fake.close();
     }
+  });
+});
+
+describe('the clock that createServer is given', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** The real clock, with the timers of the process under control. */
+  function clockAndSignal() {
+    const { clock } = portsFor('http://127.0.0.1:1');
+    vi.useFakeTimers();
+    return { clock, controller: new AbortController() };
+  }
+  /** Whether the promise has resolved, without waiting for it. */
+  const watch = (promise: Promise<void>) => {
+    const state = { resolved: false };
+    void promise.then(() => (state.resolved = true), () => undefined);
+    return state;
+  };
+
+  it('resolves a sleep after its time and leaves no timer', async () => {
+    const { clock, controller } = clockAndSignal();
+    const state = watch(clock.sleep(3000, controller.signal));
+    await vi.advanceTimersByTimeAsync(2999);
+    expect(state.resolved).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(state.resolved).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('rejects a sleep when its signal aborts, and clears the timer', async () => {
+    const { clock, controller } = clockAndSignal();
+    const sleeping = clock.sleep(60_000, controller.signal);
+    expect(vi.getTimerCount()).toBe(1);
+    controller.abort();
+    await expect(sleeping).rejects.toBeDefined();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('rejects at once for a signal that has aborted, without a timer', async () => {
+    const { clock, controller } = clockAndSignal();
+    controller.abort();
+    await expect(clock.sleep(60_000, controller.signal)).rejects.toBeDefined();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

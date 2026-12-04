@@ -27,10 +27,16 @@ export const AGENT_NOT_FOUND = 'Agent not found. Call list_agents and pass an id
 export const REPO_AMBIGUOUS =
   'More than one repository in DevDigest matches this name. Remove the duplicate in DevDigest Studio, then call the tool again.';
 
-const PREPARATION_TAIL =
-  "DevDigest may still be importing this repository's pull requests. Wait about a minute and call run_agent_on_pr again. If this repeats, check the GitHub token and open the repository's PR list in Studio.";
-export const PREPARATION_BEFORE_START = `No run was started. ${PREPARATION_TAIL}`;
-export const PREPARATION_READ = PREPARATION_TAIL;
+const preparation = (tool: string): string =>
+  `DevDigest may still be importing this repository's pull requests. Wait about a minute and call ${tool} again. If this repeats, check the GitHub token and open the repository's PR list in Studio.`;
+export const PREPARATION_BEFORE_START = `No run was started. ${preparation('run_agent_on_pr')}`;
+/** For a call that only read, so it must not lead to a paid run. */
+export const PREPARATION_READ = preparation('get_findings');
+
+export const RUN_OF_OTHER_AGENT =
+  'This run_id belongs to another agent. Call get_findings with the same run_id and without agent.';
+export const NO_AGENT_REVIEW =
+  'This agent has no review and no active run on this pull request. Call get_findings without agent to see reviews of other agents. To review it with this agent, call run_agent_on_pr. Each run costs money.';
 
 /** Claims that nothing was started, which must not be made when it cannot be known. */
 const CLAIMS_NOTHING_STARTED = /no run (was|has been) started|nothing was started|did not start/i;
@@ -65,6 +71,8 @@ export const FAILURE_ROWS: Record<FailureKind, FailureRow> = {
   run_not_in_pull: {
     contains: [/get_findings\b[^.]*\bwithout\b[^.]*run_id|without\b[^.]*run_id\b[^.]*get_findings/i],
   },
+  run_of_other_agent: { contains: [], exact: RUN_OF_OTHER_AGENT },
+  no_agent_review: { contains: [], exact: NO_AGENT_REVIEW },
   review_deleted: { contains: [/\bdeleted\b/i, /\bask\b/i, /\bnew\b[^.]*\brun\b/i, /costs? money|\bpaid\b/i] },
   no_review: { contains: ['list_agents', 'run_agent_on_pr'] },
   preparation_timeout: { details: { beforeStart: true }, contains: [], exact: PREPARATION_BEFORE_START },

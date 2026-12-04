@@ -2,10 +2,10 @@ import type { ServerResponse } from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createServerFactory } from '../../src/composition.js';
 import { DevDigestApi } from '../../src/api/client.js';
-import { ALLOWED_REQUESTS, violations } from '../support/allowlist.js';
+import { ALLOWED_REQUESTS, normalize, violations } from '../support/allowlist.js';
 import { FakeApi, type Scripted } from '../fake-api.js';
-import { apiAgents } from '../fixtures/agents.js';
-import { apiConventions, apiRepos } from '../fixtures/reads.js';
+import { apiAgents, SECURITY_ID } from '../fixtures/agents.js';
+import { apiConventions, apiPulls, apiRepos, apiReview, apiRun } from '../fixtures/reads.js';
 import { call, closeSessions, connect, ERAS, singleText, type Era, type ToolResult } from '../support/protocol.js';
 
 const NOT_IMPLEMENTED =
@@ -34,6 +34,25 @@ const CALLS: Record<string, ToolCalls> = {
       expect(result.isError ?? false).toBe(false);
       expect(result.structuredContent).toMatchObject({ total: apiAgents.length });
       expect(requests).toEqual(['GET /agents']);
+    },
+  },
+  // With `agent`, so that the valid call sends every read the tool may send.
+  get_findings: {
+    valid: { repo: 'acme/payments-api', pr: 482, agent: SECURITY_ID },
+    invalid: { repo: 7, pr: 482 },
+    reads: [
+      ['GET /agents', { json: apiAgents }],
+      ['GET /repos', { json: apiRepos }],
+      ['GET /repos/:id/pulls', { json: apiPulls }],
+      ['GET /pulls/:id/runs', { json: [apiRun] }],
+      ['GET /pulls/:id/reviews', { json: [apiReview] }],
+    ],
+    unreachable: ['./scripts/dev.sh', 'No run was started'],
+    onInvalid: (result, requests) => {
+      expect(result.isError).toBe(true);
+      expect(result).not.toHaveProperty('structuredContent');
+      expect(singleText(result)).toContain('repo');
+      expect(requests).toEqual([]);
     },
   },
   get_conventions: {
@@ -122,6 +141,36 @@ function readPoints(tool: string): { route: string; sent: number }[] {
   return reads.map(([route], index) => ({ route, sent: index + 1 }));
 }
 
+/**
+ * Reads that one call may spare another through the pull id cache. Which of
+ * parallel calls finds the cache filled depends on timing.
+ */
+const CACHED_READS: Readonly<Record<string, readonly string[]>> = {
+  get_findings: ['GET /repos', 'GET /repos/:id/pulls'],
+};
+const PARALLEL = 5;
+
+/**
+ * The reads of parallel calls that each get as far as `routes`: exactly those
+ * routes, each once per call. A cached read is sent at least once and at most
+ * once per call, unless `failed` is such a read, so that nothing can be cached.
+ */
+function expectParallelReads(tool: string, fake: FakeApi, routes: readonly string[], failed?: string): void {
+  const cached = CACHED_READS[tool] ?? [];
+  const cacheable = failed === undefined || !cached.includes(failed);
+  const sent = fake.requests.map(normalize);
+  expect([...new Set(sent)].sort()).toEqual([...routes].sort());
+  for (const route of routes) {
+    const count = sent.filter((one) => one === route).length;
+    if (cacheable && cached.includes(route)) {
+      expect(count, route).toBeGreaterThanOrEqual(1);
+      expect(count, route).toBeLessThanOrEqual(PARALLEL);
+    } else {
+      expect(count, route).toBe(PARALLEL);
+    }
+  }
+}
+
 const settle = (p: Promise<unknown>) => p.then(() => undefined, () => undefined);
 const expectedRequests = (tool: string) => ALLOWED_REQUESTS[tool]!.length;
 const attributed = (tool: string, calls: number, fake: FakeApi) => violations(tool, calls, fake.requests);
@@ -186,9 +235,9 @@ describe.each(ERAS)('requests caused by each tool over the %s protocol', (era: E
       it('5 parallel calls, API 500', async () => {
         const fake = (await succeeding(tool)).on(route, { status: 500, json: {} });
         const { client } = await connect(era, createServerFactory({ apiUrl: fake.url }));
-        await Promise.all(Array.from({ length: 5 }, () => settle(client.callTool({ name: tool, arguments: valid }))));
-        expect(attributed(tool, 5, fake)).toEqual([]);
-        expect(fake.requests).toHaveLength(5 * sent);
+        await Promise.all(Array.from({ length: PARALLEL }, () => settle(client.callTool({ name: tool, arguments: valid }))));
+        expect(attributed(tool, PARALLEL, fake)).toEqual([]);
+        expectParallelReads(tool, fake, ALLOWED_REQUESTS[tool]!.slice(0, sent), route);
       });
     });
 
@@ -213,10 +262,30 @@ describe.each(ERAS)('requests caused by each tool over the %s protocol', (era: E
     it('5 parallel calls, API success', async () => {
       const fake = await succeeding(tool);
       const { client } = await connect(era, createServerFactory({ apiUrl: fake.url }));
-      await Promise.all(Array.from({ length: 5 }, () => settle(client.callTool({ name: tool, arguments: valid }))));
-      expect(attributed(tool, 5, fake)).toEqual([]);
-      expect(fake.requests).toHaveLength(5 * expectedRequests(tool));
+      await Promise.all(Array.from({ length: PARALLEL }, () => settle(client.callTool({ name: tool, arguments: valid }))));
+      expect(attributed(tool, PARALLEL, fake)).toEqual([]);
+      expectParallelReads(tool, fake, ALLOWED_REQUESTS[tool]!);
     });
+  });
+
+  it('get_findings cancelled during the wait has sent only its reads', async () => {
+    const { valid, reads } = CALLS.get_findings!;
+    const fake = (await succeeding('get_findings'))
+      .on('GET /pulls/:id/runs', { json: [{ ...apiRun, status: 'running' }] })
+      .on('GET /pulls/:id/reviews', { json: [] });
+    const { client } = await connect(era, createServerFactory({ apiUrl: fake.url }));
+    const controller = new AbortController();
+    let settled = false;
+    const pending = settle(
+      client.callTool({ name: 'get_findings', arguments: { ...valid, run_id: apiRun.run_id } }, { signal: controller.signal }),
+    ).finally(() => (settled = true));
+    await vi.waitFor(() => expect(fake.requests).toHaveLength(reads.length), { timeout: 2000 });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(settled, 'the call was not waiting').toBe(false);
+    controller.abort();
+    await pending;
+    expect(attributed('get_findings', 1, fake)).toEqual([]);
+    expect(fake.requests).toHaveLength(reads.length);
   });
 
   const EVERY_READ = TOOLS.flatMap((tool) =>
