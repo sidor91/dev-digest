@@ -37,7 +37,8 @@ export function registerGetFindings(server: McpServer, ports: FindingsPorts): vo
       try {
         const request = { repo, pr, agent, runId };
         checkFormats(request);
-        return toResult(await readFindings(ports, request, ctx.mcpReq.signal));
+        // The use case builds the reply, so that only a reply that was built delivers a run.
+        return await readFindings(ports, request, ctx.mcpReq.signal, toResult);
       } catch (error) {
         return failureResult(error, ctx.mcpReq.signal);
       }

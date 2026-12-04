@@ -254,7 +254,11 @@ describe.each(ERAS)('run_agent_on_pr progress over the %s protocol', (era) => {
       ['a read before the POST fails', (fake) => fake.on('GET /pulls/:id', { status: 500, json: {} }), 0],
       [
         'the POST fails',
-        (fake) => fake.on('POST /pulls/:id/review', { status: 500, json: { error: READ_CANARY } }),
+        // A 500 leaves open whether a run was started, so no new run may be listed after it.
+        (fake) =>
+          fake
+            .on('POST /pulls/:id/review', { status: 500, json: { error: READ_CANARY } })
+            .on('GET /pulls/:id/runs', { json: [runRow({ run_id: OLD_RUN })] }),
         1,
       ],
     ])('says only that it is preparing when %s', async (_name, change, posts) => {

@@ -67,6 +67,27 @@ const runsAfterPost = (fake: FakeApi, row: () => Record<string, unknown> | undef
     return { body: current ? [old, runRow({ run_id: NEW_RUN, score: null, blockers: null, ...current })] : [old] };
   });
 
+/**
+ * `failing` as the answer to the reads of the runs after the POST number `post`.
+ * Until then the reads answer, so that the call gets as far as that POST.
+ */
+function failingRunsAfterPost(fake: FakeApi, failing: Scripted, post = 1): Scripted {
+  return {
+    handler: (_req, res) => {
+      const posts = postsOf(requestsOf(fake)).length;
+      if (posts >= post) {
+        res.writeHead(failing.status ?? 200, { 'content-type': 'application/json' });
+        res.end(failing.body ?? JSON.stringify(failing.json));
+        return;
+      }
+      // The runs of earlier POSTs have finished, so there is nothing to join.
+      const done = [NEW_RUN].slice(0, posts).map((run_id) => runRow({ run_id }));
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify([runRow({ run_id: OLD_RUN }), ...done]));
+    },
+  };
+}
+
 async function newFake(): Promise<FakeApi> {
   const fake = runFake();
   fakes.push(await fake.start());
@@ -155,7 +176,8 @@ describe.each(ERAS)('run_agent_on_pr waiting over the %s protocol', (era) => {
     });
 
     it('names the run when the polls keep failing with a server error', async () => {
-      const fake = (await newFake()).on('GET /pulls/:id/runs', { status: 500, json: { error: READ_CANARY } });
+      const fake = await newFake();
+      fake.on('GET /pulls/:id/runs', failingRunsAfterPost(fake, { status: 500, json: { error: READ_CANARY } }));
       expect(failureText(await ask(era, fake, { waitSeconds: 20 }))).toBe(STATUS_UNKNOWN);
       expectOneRunOnly(fake);
     });
@@ -191,7 +213,8 @@ describe.each(ERAS)('run_agent_on_pr waiting over the %s protocol', (era) => {
 
     /** The new run is done on the first poll, so that the reviews are read too. */
     async function failing(route: string, answer: Scripted): Promise<FakeApi> {
-      return (await fakeWithStatus('done')).on(route, answer);
+      const fake = await fakeWithStatus('done');
+      return fake.on(route, route.endsWith('/runs') ? failingRunsAfterPost(fake, answer) : answer);
     }
 
     it.each(cases)('with %s on %s names the run, not another call', async (_name, route, answer) => {
@@ -208,7 +231,7 @@ describe.each(ERAS)('run_agent_on_pr waiting over the %s protocol', (era) => {
       payloadOf(await run());
 
       const first = fake.requests.length;
-      fake.on('GET /pulls/:id/runs', { status: 404, json: {} });
+      fake.on('GET /pulls/:id/runs', failingRunsAfterPost(fake, { status: 404, json: {} }, 2));
       const result = await run();
       const requests = requestsOf(fake).slice(first);
       expect(postsOf(requests)).toEqual([postReviewOf()]);

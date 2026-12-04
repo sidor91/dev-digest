@@ -8,6 +8,16 @@ import type { RecordedRequest } from '../fake-api.js';
  */
 export const ALLOWED_REQUESTS: Readonly<Record<string, readonly string[]>> = {
   list_agents: ['GET /agents'],
+  // The one tool that writes: its POST starts a paid run.
+  run_agent_on_pr: [
+    'GET /agents',
+    'GET /repos',
+    'GET /repos/:id/pulls',
+    'GET /pulls/:id',
+    'GET /pulls/:id/runs',
+    'GET /pulls/:id/reviews',
+    'POST /pulls/:id/review',
+  ],
   // `GET /agents` is sent only with `agent`. Never `GET /pulls/:id`.
   get_findings: [
     'GET /agents',
@@ -46,6 +56,9 @@ export const ADAPTER_REQUESTS: Readonly<Record<keyof DevDigestApi, string>> = {
 /** Only the tool that starts a run may POST, and then at most once per call. */
 export const MAX_POSTS_PER_CALL: Readonly<Record<string, number>> = { run_agent_on_pr: 1 };
 
+/** The whole body of the one request that may carry one. */
+const AGENT_BODY = /^\{"agentId":"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"\}$/i;
+
 const ID = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d+)$/i;
 
 /** `GET /pulls/<uuid>/runs` becomes `GET /pulls/:id/runs`. The query string is kept. */
@@ -63,7 +76,9 @@ export function violations(tool: string, calls: number, requests: readonly Recor
   for (const request of requests) {
     const route = normalize(request);
     if (!allowed.includes(route)) problems.push(`${tool}: ${route} is not allowed`);
-    if (request.body !== '') problems.push(`${tool}: ${route} sent a body`);
+    if (tool === 'run_agent_on_pr' && route === 'POST /pulls/:id/review') {
+      if (!AGENT_BODY.test(request.body)) problems.push(`${tool}: ${route} body is not the agent id alone`);
+    } else if (request.body !== '') problems.push(`${tool}: ${route} sent a body`);
     if (request.path.includes('?')) problems.push(`${tool}: ${route} has a query string`);
     for (const header of ['origin', 'authorization', 'cookie']) {
       if (header in request.headers) problems.push(`${tool}: ${route} sent ${header}`);

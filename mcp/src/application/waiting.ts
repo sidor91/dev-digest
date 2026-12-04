@@ -111,28 +111,32 @@ export interface PolledRun {
 /**
  * Reads the run every few seconds until it has finished, or until the wait is
  * over. Then it returns nothing if the last read showed the run as running, and
- * fails with `status_unknown` otherwise. It never cancels the run.
+ * fails with `status_unknown` otherwise. It never cancels the run. With `atOnce`
+ * the first read does not wait, for a run that may have finished long ago.
  */
 export async function pollRun(
   ports: { readonly history: ReviewHistory; readonly clock: Clock },
   { pullId, runId, status }: PolledRun,
   { waitEnd, ceiling }: TimeBudget,
   signal: AbortSignal,
+  { atOnce = false }: { readonly atOnce?: boolean } = {},
 ): Promise<FinishedRun | undefined> {
   const read = <T>(work: (limited: AbortSignal) => Promise<T>): Promise<T> =>
     within(ports.clock, ceiling, signal, 'no_response', work);
   let running = status === 'running';
-  let pause = POLL_MS;
+  let pause = atOnce ? 0 : POLL_MS;
   for (;;) {
-    const left = waitEnd - ports.clock.now();
-    await ports.clock.sleep(Math.max(0, Math.min(pause, left)), signal);
-    // No further read fits before the end of the wait.
-    if (pause >= left) break;
+    if (pause > 0) {
+      const left = waitEnd - ports.clock.now();
+      await ports.clock.sleep(Math.max(0, Math.min(pause, left)), signal);
+      // No further read fits before the end of the wait.
+      if (pause >= left) break;
+    }
     pause = POLL_MS;
     try {
       const runs = await read((limited) => ports.history.listRuns(pullId, limited));
       const run = runs.find((record) => record.runId === runId);
-      // It was listed before, so it has been deleted since.
+      // A run is listed from the moment it is started, so it has been deleted since.
       if (!run) throw new Failure('review_deleted');
       const reviews = run.status === 'done' ? await read((limited) => ports.history.listReviews(pullId, limited)) : [];
       const review = reviewOf(run, reviews);

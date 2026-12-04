@@ -41,7 +41,7 @@ describe('stderr and stdin edge cases', () => {
     const server = startNode({ DEVDIGEST_API_URL: api.url });
     server.send({ foo: 'CANARY-payload' });
     await server.initialize();
-    expect((await server.request('tools/list')).result.tools).toHaveLength(4);
+    expect((await server.request('tools/list')).result.tools).toHaveLength(5);
     expect(server.stderr).toMatch(/^devdigest-mcp: transport error \(\w+\)\n$/);
     expect(server.stderr).not.toContain('CANARY');
     expect(server.stdout).not.toContain('CANARY');

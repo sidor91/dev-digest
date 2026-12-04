@@ -87,7 +87,11 @@ const CALLS: Record<string, ToolCalls> = {
     },
   },
 };
-const TOOLS = Object.keys(ALLOWED_REQUESTS);
+/**
+ * The tools that only read, which the matrix below covers. `run_agent_on_pr`
+ * polls and writes, so run-agent-on-pr-allowlist.test.ts covers it.
+ */
+const TOOLS = Object.keys(CALLS);
 
 /**
  * What one read of a tool answers in each failing scenario. Success is each
@@ -181,8 +185,8 @@ describe('the allowlist table', () => {
     const { client } = await connect(era, createServerFactory({ apiUrl: fake.url }));
     const names = (await client.listTools()).tools.map((t) => t.name).sort();
     expect(names).toEqual(Object.keys(ALLOWED_REQUESTS).sort());
-    expect(Object.keys(CALLS).sort()).toEqual(names);
-    for (const name of names) expect(CALLS[name]!.reads.map(([route]) => route), name).toEqual(ALLOWED_REQUESTS[name]);
+    expect([...Object.keys(CALLS), 'run_agent_on_pr'].sort()).toEqual(names);
+    for (const name of TOOLS) expect(CALLS[name]!.reads.map(([route]) => route), name).toEqual(ALLOWED_REQUESTS[name]);
   });
 
   it('flags what it must (self-check of the checker)', () => {
@@ -195,6 +199,16 @@ describe('the allowlist table', () => {
     expect(violations('list_agents', 1, [req('GET', '/agents', { headers: { origin: 'x' } })])).toHaveLength(1);
     expect(violations('get_blast_radius', 1, [req('GET', '/agents')])).toHaveLength(1);
     expect(violations('third_tool', 1, [])).toHaveLength(1);
+
+    const post = (body: string) => req('POST', `/pulls/${SECURITY_ID}/review`, { body });
+    const agentOnly = JSON.stringify({ agentId: SECURITY_ID });
+    expect(violations('run_agent_on_pr', 1, [post(agentOnly)])).toEqual([]);
+    for (const body of ['', JSON.stringify({ agentId: SECURITY_ID, all: true }), '{"all":true}']) {
+      expect(violations('run_agent_on_pr', 1, [post(body)]), body).toHaveLength(1);
+    }
+    expect(violations('run_agent_on_pr', 1, [post(agentOnly), post(agentOnly)])).toHaveLength(1);
+    expect(violations('run_agent_on_pr', 1, [req('GET', '/agents', { body: agentOnly })])).toHaveLength(1);
+    expect(violations('get_findings', 1, [post(agentOnly)]).length).toBeGreaterThan(0);
   });
 });
 

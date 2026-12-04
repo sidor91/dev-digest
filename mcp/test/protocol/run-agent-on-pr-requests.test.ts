@@ -30,7 +30,6 @@ import {
   runAgentServer,
   runFake,
   type RunScript,
-  withoutEarlyRunReads,
 } from '../support/run-agent.js';
 import { SECRETS, type Secret } from '../support/secrets.js';
 
@@ -99,6 +98,7 @@ const FIRST_CALL = [
   GET_REPOS,
   GET_PULLS,
   getPullOf(),
+  getRunsOf(),
   postReviewOf(),
   getRunsOf(),
   getRunsOf(),
@@ -174,7 +174,7 @@ describe.each(ERAS)('run_agent_on_pr requests over the %s protocol', (era) => {
     it('reads the agents and the pull request, sends one POST, then polls and reads the reviews', async () => {
       const { result, requests, fake } = await ask(era);
       expect(payloadOf(result)).toMatchObject({ status: 'done', run_id: NEW_RUN, requested_head_sha: HEAD_SHA });
-      expect(withoutEarlyRunReads(requests)).toEqual(FIRST_CALL);
+      expect(requests).toEqual(FIRST_CALL);
       expectAllowedRequests(fake.requests);
     });
 
@@ -194,7 +194,7 @@ describe.each(ERAS)('run_agent_on_pr requests over the %s protocol', (era) => {
       expect(payloadOf(first.result)).toMatchObject({ run_id: NEW_RUN });
       const second = await run();
       expect(payloadOf(second.result)).toMatchObject({ run_id: NEXT_RUN, reuse: 'none' });
-      expect(withoutEarlyRunReads(second.requests)).toEqual(CACHED_CALL);
+      expect(second.requests).toEqual(CACHED_CALL);
       expectAllowedRequests(fake.requests);
     });
 
@@ -213,12 +213,13 @@ describe.each(ERAS)('run_agent_on_pr requests over the %s protocol', (era) => {
       );
       const second = await run();
       expect(payloadOf(second.result)).toMatchObject({ run_id: NEXT_RUN, requested_head_sha: HEAD_SHA });
-      expect(withoutEarlyRunReads(second.requests)).toEqual([
+      expect(second.requests).toEqual([
         GET_AGENTS,
         getPullOf(),
         GET_REPOS,
         GET_PULLS,
         getPullOf(NEW_PULL_ID),
+        getRunsOf(NEW_PULL_ID),
         postReviewOf(NEW_PULL_ID),
         getRunsOf(NEW_PULL_ID),
         getRunsOf(NEW_PULL_ID),
@@ -234,32 +235,31 @@ describe.each(ERAS)('run_agent_on_pr requests over the %s protocol', (era) => {
       ...(headers && { headers }),
       json: { error: { code: 'error', message: `${READ_CANARY} ${SECRETS.url.text}` } },
     });
-    const FAILURES: [string, Scripted, string][] = [
-      ['404', failing(404), PULL_NOT_FOUND],
-      ['429', failing(429, { 'retry-after': '17' }), RATE_LIMITED],
-      ['500', failing(500), START_UNKNOWN],
-      ['an unreadable 200', { body: `{"runs":[${READ_CANARY}` }, START_UNKNOWN],
+    // After an unknown outcome, and only then, the runs are read once more.
+    const FAILURES: [string, Scripted, string, string[]][] = [
+      ['404', failing(404), PULL_NOT_FOUND, []],
+      ['429', failing(429, { 'retry-after': '17' }), RATE_LIMITED, []],
+      ['500', failing(500), START_UNKNOWN, [getRunsOf()]],
+      ['an unreadable 200', { body: `{"runs":[${READ_CANARY}` }, START_UNKNOWN, [getRunsOf()]],
     ];
 
-    it.each(FAILURES)('with %s is sent once, with no polling', async (_name, scripted, text) => {
+    it.each(FAILURES)('with %s is sent once, with no polling', async (_name, scripted, text, after) => {
       const fake = (await newFake()).on('POST /pulls/:id/review', scripted);
       const { result, requests } = await caller(era, fake)();
       expect(refusal(result, SECRETS.url)).toBe(text);
-      expect(withoutEarlyRunReads(requests)).toEqual(FIRST_CALL.slice(0, 5));
-      expect(requests.at(-1)).toBe(postReviewOf());
+      expect(requests).toEqual([...FIRST_CALL.slice(0, 6), ...after]);
       expectAllowedRequests(fake.requests);
     });
 
     // The cached id is the case in which a retry of the resolution could send a second POST.
-    it.each(FAILURES)('with %s and a cached id is not sent a second time', async (_name, scripted, text) => {
+    it.each(FAILURES)('with %s and a cached id is not sent a second time', async (_name, scripted, text, after) => {
       const fake = await newFake();
       const run = caller(era, fake);
       payloadOf((await run()).result);
       fake.on('POST /pulls/:id/review', scripted);
       const { result, requests } = await run();
       expect(refusal(result, SECRETS.url)).toBe(text);
-      expect(withoutEarlyRunReads(requests)).toEqual([GET_AGENTS, getPullOf(), postReviewOf()]);
-      expect(requests.at(-1)).toBe(postReviewOf());
+      expect(requests).toEqual([GET_AGENTS, getPullOf(), getRunsOf(), postReviewOf(), ...after]);
       expectAllowedRequests(fake.requests);
     });
   });

@@ -26,7 +26,7 @@ const READS: readonly string[] = Object.entries(ADAPTER_REQUESTS)
   .map(([name]) => name);
 
 /** Long-lived state and settings among the deps. They are not ports to the API. */
-const STATE: readonly string[] = ['pullIds', 'clock', 'waitSeconds'];
+const STATE: readonly string[] = ['pullIds', 'ledger', 'clock', 'waitSeconds'];
 
 /** Every member a holder of `value` can reach, own or inherited. */
 function membersOf(value: object): string[] {
@@ -36,6 +36,10 @@ function membersOf(value: object): string[] {
   }
   return [...names];
 }
+
+/** The deps that are API ports: not state, and not the bound use case of the one tool that writes. */
+const portsAmong = (deps: Record<string, any>): [string, any][] =>
+  Object.entries(deps).filter(([name, value]) => !STATE.includes(name) && typeof value !== 'function');
 
 /** The ports of one server built by the real composition. */
 function portsFor(apiUrl: string): Record<string, any> {
@@ -54,7 +58,7 @@ describe('what createServer is given', () => {
   });
 
   it('has no port with a member other than a read operation', () => {
-    const ports = Object.entries(portsFor('http://127.0.0.1:1')).filter(([name]) => !STATE.includes(name));
+    const ports = portsAmong(portsFor('http://127.0.0.1:1'));
     expect(ports.length).toBeGreaterThan(0);
     for (const [name, port] of ports) {
       const members = membersOf(port);
@@ -66,10 +70,38 @@ describe('what createServer is given', () => {
 
   it('has exactly the read ports of the tools, none with getPull or startReview', () => {
     const deps = portsFor('http://127.0.0.1:1');
-    const ports = Object.keys(deps).filter((name) => !STATE.includes(name));
+    const ports = portsAmong(deps).map(([name]) => name);
     expect(ports.sort()).toEqual(['agents', 'conventions', 'history', 'pulls', 'repositories']);
     expect(membersOf(deps.pulls)).toEqual(['listPulls']);
     expect(membersOf(deps.history).sort()).toEqual(['listReviews', 'listRuns']);
+  });
+
+  // The bound `runAgentOnPull`: the only way from a server to the write.
+  it('has one bound function for the run tool, with nothing reachable through it', () => {
+    const deps = portsFor('http://127.0.0.1:1');
+    const functions = Object.entries(deps).filter(([, value]) => typeof value === 'function');
+    expect(functions.map(([name]) => name), 'functions among the deps').toHaveLength(1);
+    const [, run] = functions[0] as [string, object];
+    expect(Reflect.ownKeys(run).map(String).filter((key) => !['length', 'name', 'prototype'].includes(key))).toEqual([]);
+  });
+
+  it('is given no dep that has the starter or the single pull request read', () => {
+    const deps = portsFor('http://127.0.0.1:1');
+    for (const [name, value] of Object.entries(deps)) {
+      expect(name).not.toMatch(/starter|startReview/i);
+      if (typeof value !== 'object') continue;
+      const members = membersOf(value);
+      expect(members, name).not.toContain('startReview');
+      expect(members, name).not.toContain('starter');
+      expect(members, name).not.toContain('getPull');
+    }
+  });
+
+  // The read tool marks deliveries and needs nothing else of what the run tool remembers.
+  it('is given a ledger on which only a delivery can be marked', () => {
+    const { ledger } = portsFor('http://127.0.0.1:1');
+    expect(membersOf(ledger)).toEqual(['markDelivered']);
+    expect(typeof ledger.markDelivered).toBe('function');
   });
 
   it('has a pull id cache, a clock and the default wait beside the ports', () => {
@@ -106,6 +138,18 @@ describe('what createServer is given', () => {
     const [first, second, other] = given.deps as { pullIds: unknown }[];
     expect(second!.pullIds).toBe(first!.pullIds);
     expect(other!.pullIds).not.toBe(first!.pullIds);
+  });
+
+  it('shares one run ledger between the servers of a factory, and not between factories', () => {
+    given.deps.length = 0;
+    const factory = createServerFactory({ apiUrl: 'http://127.0.0.1:1' });
+    factory();
+    factory();
+    createServerFactory({ apiUrl: 'http://127.0.0.1:1' })();
+    const [first, second, other] = given.deps as { ledger: unknown }[];
+    expect(first!.ledger).toBeDefined();
+    expect(second!.ledger).toBe(first!.ledger);
+    expect(other!.ledger).not.toBe(first!.ledger);
   });
 
   it('has an agents port that still reads the API', async () => {

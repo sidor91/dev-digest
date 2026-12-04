@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { Failure, type FailureDetails, type FailureKind } from '../../src/application/failures.js';
 import { type FindingsOutcome, type FindingsRequest, readFindings } from '../../src/application/findings.js';
 import type { Clock, ReviewRecord, RunRecord, RunStatus } from '../../src/application/ports.js';
+import { createRunLedger } from '../../src/application/run-ledger.js';
 import { SECURITY_ID } from '../fixtures/agents.js';
 import { REPO_ID, reviewRecord, RUN_ID, runRecord } from '../fixtures/reads.js';
 
@@ -162,6 +163,7 @@ function stubs(script: Script, waitSeconds: number) {
         read('listReviews', signal, isDone ? next(reviews, reviewReads++) : (script.early ?? [])),
     },
     pullIds: new Map<string, string>(),
+    ledger: createRunLedger(),
     clock,
     waitSeconds,
   };

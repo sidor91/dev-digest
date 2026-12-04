@@ -55,10 +55,10 @@ async function ask(era: Era, history: History = {}, args: Record<string, unknown
 
 describe.each(ERAS)('get_findings over the %s protocol', (era) => {
   describe('tools/list', () => {
-    it('lists it second, before get_conventions and get_blast_radius', async () => {
+    it('lists it third, before get_conventions and get_blast_radius', async () => {
       const { client } = await open(era, await started(historyFake()));
       const { tools } = await client.listTools();
-      expect(tools.map((t) => t.name)).toEqual(['list_agents', 'get_findings', 'get_conventions', 'get_blast_radius']);
+      expect(tools.map((t) => t.name)).toEqual(['list_agents', 'run_agent_on_pr', 'get_findings', 'get_conventions', 'get_blast_radius']);
     });
 
     it('declares the exact description and read-only annotations, without an output schema', async () => {

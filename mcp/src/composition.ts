@@ -9,6 +9,8 @@ import type {
   RepositoryDirectory,
   ReviewHistory,
 } from './application/ports.js';
+import { type ReviewRun, type ReviewRunPorts, runAgentOnPull } from './application/review-run.js';
+import { createRunLedger, type DeliveryMark } from './application/run-ledger.js';
 import { type Config, DEFAULT_WAIT_SECONDS } from './config.js';
 import { createServer } from './server.js';
 
@@ -51,7 +53,38 @@ export function createServerFactory(
     listReviews: (pullId, signal) => api.listReviews(pullId, signal),
   };
   const pullIds: PullIdCache = new Map();
+  const ledger = createRunLedger();
+  // A read tool may only mark a delivery, so the server gets that member alone.
+  const deliveries: DeliveryMark = {
+    markDelivered: (runId, caller, now) => ledger.markDelivered(runId, caller, now),
+  };
   const waitSeconds = config.waitSeconds ?? DEFAULT_WAIT_SECONDS;
+  // The run use case has the only ports that can start a run. It shares the pull
+  // id cache and the run ledger with the read tools, and the server gets it bound.
+  const reviewRunPorts: ReviewRunPorts = {
+    agents,
+    repositories,
+    pulls: { ...pulls, getPull: (pullId, signal) => api.getPull(pullId, signal) },
+    history,
+    starter: { startReview: (pullId, agentId) => api.startReview(pullId, agentId) },
+    pullIds,
+    ledger,
+    clock,
+    waitSeconds,
+  };
+  const runReview: ReviewRun = (request, signal, report, present) =>
+    runAgentOnPull(reviewRunPorts, request, signal, report, present);
   return () =>
-    createServer({ agents, repositories, conventions, pulls, history, pullIds, clock, waitSeconds });
+    createServer({
+      agents,
+      repositories,
+      conventions,
+      pulls,
+      history,
+      pullIds,
+      ledger: deliveries,
+      clock,
+      waitSeconds,
+      runReview,
+    });
 }

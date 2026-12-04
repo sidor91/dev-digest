@@ -91,7 +91,7 @@ describe('with a proxy configured in the environment', () => {
     server.expectCleanStdout();
   });
 
-  // No tool can start a review yet, so the built adapter is called directly.
+  // The built adapter is called directly, so that only the one write is sent through the proxy settings.
   it('startReview of the built adapter reaches the API and the proxy gets nothing', async () => {
     const api = await fakeApi('POST /pulls/:id/review', {
       pr_id: f.PULL_ID,

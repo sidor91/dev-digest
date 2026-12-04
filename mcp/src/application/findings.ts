@@ -1,4 +1,4 @@
-import { Failure } from './failures.js';
+import { Failure, isRunEnding } from './failures.js';
 import type {
   AgentDirectory,
   Clock,
@@ -10,6 +10,7 @@ import type {
   RunRecord,
 } from './ports.js';
 import { withPullId } from './resolve.js';
+import type { DeliveryMark } from './run-ledger.js';
 import { pollRun, reviewOf, type TimeBudget, timeBudget, within } from './waiting.js';
 
 export interface FindingsPorts {
@@ -18,6 +19,7 @@ export interface FindingsPorts {
   readonly pulls: PullList;
   readonly history: ReviewHistory;
   readonly pullIds: PullIdCache;
+  readonly ledger: DeliveryMark;
   readonly clock: Clock;
   readonly waitSeconds: number;
 }
@@ -44,14 +46,26 @@ export type FindingsOutcome =
  * The saved review of the run `runId`, which it waits for while the run is
  * active, or without it the latest saved review of the pull request, with no
  * waiting. `agent` narrows both. It starts nothing and cancels nothing.
+ *
+ * `present` builds the reply, and its answer is the answer of the call. A reply
+ * with the review of a run, or a failure that says how a run ended, can count as
+ * the delivery of that run's result.
  */
-export async function readFindings(
+export async function readFindings<T = FindingsOutcome>(
   ports: FindingsPorts,
   request: FindingsRequest,
   signal: AbortSignal,
-): Promise<FindingsOutcome> {
+  // Without it the outcome is the reply, and `T` is its default.
+  present: (outcome: FindingsOutcome) => T = (outcome) => outcome as T,
+): Promise<T> {
+  const caller = { entered: ports.clock.now(), signal };
+  const delivered = (runId: string): void => ports.ledger.markDelivered(runId, caller, ports.clock.now());
   try {
-    return await find(ports, request, signal);
+    const outcome = await find(ports, request, signal, caller.entered, delivered);
+    const reply = present(outcome);
+    // A `running_run_id` beside the review is not the result of that run.
+    if (outcome.status === 'done' && outcome.review.runId !== null) delivered(outcome.review.runId);
+    return reply;
   } catch (error) {
     // Whatever the abort interrupted, the caller gets one shape.
     if (signal.aborted) throw new DOMException('The operation was aborted.', 'AbortError');
@@ -63,8 +77,11 @@ async function find(
   ports: FindingsPorts,
   { repo, pr, agent, runId }: FindingsRequest,
   signal: AbortSignal,
+  entered: number,
+  /** Hears of a run when the failure of this call says how it ended. */
+  ended: (runId: string) => void,
 ): Promise<FindingsOutcome> {
-  const budget = timeBudget(ports.clock.now(), ports.waitSeconds);
+  const budget = timeBudget(entered, ports.waitSeconds);
   const prepare = <T>(work: (limited: AbortSignal) => Promise<T>): Promise<T> =>
     within(ports.clock, budget.preparationEnd, signal, 'preparation_timeout', work);
   const read = <T>(work: (limited: AbortSignal) => Promise<T>): Promise<T> =>
@@ -92,13 +109,18 @@ async function find(
     return { pullId, runs, reviews };
   });
 
-  if (runId === undefined) return latestOutcome(runs, reviews, agentId);
+  if (runId === undefined) return latestOutcome(runs, reviews, agentId, ended);
   // Only this run answers, never another one.
   const wanted = runId.toLowerCase();
   const run = runs.find((record) => record.runId === wanted);
   if (!run) throw new Failure('run_not_in_pull');
   if (agentId !== undefined && run.agentId !== agentId) throw new Failure('run_of_other_agent');
-  return runOutcome(ports, pullId, run, reviews, budget, signal);
+  try {
+    return await runOutcome(ports, pullId, run, reviews, budget, signal);
+  } catch (error) {
+    if (isRunEnding(error)) ended(run.runId);
+    throw error;
+  }
 }
 
 /** What became of `run`, waiting for it while it is active. */
@@ -122,6 +144,7 @@ function latestOutcome(
   runs: readonly RunRecord[],
   reviews: readonly ReviewRecord[],
   agentId: string | undefined,
+  ended: (runId: string) => void,
 ): FindingsOutcome {
   // Only this kind of review is the result of a run.
   const saved = reviews.filter((record) => record.kind === 'review');
@@ -138,9 +161,11 @@ function latestOutcome(
   }
   if (active) return { status: 'running', runId: active.runId };
   // Nothing to show. A last run that ended badly is named, so that it is not paid for again unawares.
-  const ended = latestFirst[0]?.status;
-  if (ended === 'failed') throw new Failure('run_failed');
-  if (ended === 'cancelled') throw new Failure('run_cancelled');
+  const [last] = latestFirst;
+  if (last?.status === 'failed' || last?.status === 'cancelled') {
+    ended(last.runId);
+    throw new Failure(last.status === 'failed' ? 'run_failed' : 'run_cancelled');
+  }
   throw new Failure(agentId === undefined ? 'no_review' : 'no_agent_review');
 }
 

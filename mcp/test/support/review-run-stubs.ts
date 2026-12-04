@@ -13,6 +13,7 @@ import {
   type ReviewRunProgress,
   runAgentOnPull,
 } from '../../src/application/review-run.js';
+import { createRunLedger } from '../../src/application/run-ledger.js';
 import { runUuid } from '../fixtures/history.js';
 import { REPO_ID, reviewRecord, runRecord } from '../fixtures/reads.js';
 
@@ -116,7 +117,7 @@ export interface Script {
   pull?: readonly Read[];
   /** The POST, which takes no signal. */
   post?: Step<'ok'>;
-  /** The reads of the runs since the last POST. */
+  /** The reads of the runs that follow the POST of the call. */
   runs?: readonly Poll[];
   /** The reads of the reviews. */
   reviews?: readonly Reviews[];
@@ -158,6 +159,9 @@ function stubs(script: Script, waitSeconds: number) {
   const counts = new Map<PortName, number>();
   const started: string[] = [];
   let polls = 0;
+  /** How many runs had been started when the current call began. */
+  let startedBefore = 0;
+  const beginCall = (): void => void (startedBefore = started.length);
 
   const record = (port: PortName, signal: AbortSignal): number => {
     calls.push({ port, at: clock.time, signal });
@@ -221,9 +225,10 @@ function stubs(script: Script, waitSeconds: number) {
       listRuns: async (_pullId, signal) => {
         record('listRuns', signal);
         const old = run(OLD_RUN, 'done');
-        const current = started.at(-1);
-        // Nothing is active before the POST, so there is no run to join.
-        if (current === undefined) return [old];
+        // Nothing is active before the POST of a call, so there is no run to join. That
+        // read takes no step of the script: the runs of earlier calls have finished.
+        if (started.length === startedBefore) return [old, ...started.map((runId) => run(runId, 'done'))];
+        const current = started.at(-1)!;
         const status = await play(nth(script.runs ?? POLLS, polls++), signal);
         return status === 'gone' ? [old] : [old, run(current, status)];
       },
@@ -245,10 +250,11 @@ function stubs(script: Script, waitSeconds: number) {
       },
     },
     pullIds: new Map(),
+    ledger: createRunLedger(),
     clock,
     waitSeconds,
   };
-  return { ports, clock, calls, started };
+  return { ports, clock, calls, started, beginCall };
 }
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
@@ -285,6 +291,7 @@ export function newProcess(script: Script = {}, waitSeconds = 100) {
     const first = stub.calls.length;
     const from = stub.clock.time;
     const runsBefore = stub.started.length;
+    stub.beginCall();
     const reports: Reported[] = [];
     const report = (progress: ReviewRunProgress): void => {
       reports.push({
@@ -314,8 +321,9 @@ export function newProcess(script: Script = {}, waitSeconds = 100) {
 
     const all = stub.calls.slice(first).map((one) => ({ ...one, at: one.at - from }));
     const post = all.findIndex((one) => one.port === 'startReview');
-    // A read of the runs before the POST belongs to joining an active run, which comes later.
-    const calls = all.filter((one, i) => !(one.port === 'listRuns' && (post < 0 || i < post)));
+    // These tests are about the polls, so the read of the runs before the POST is left
+    // out here. review-run.test.ts and review-run-join.test.ts require it.
+    const calls = all.filter((one, i) => !(one.port === 'listRuns' && i < post));
     return {
       ...settled!,
       calls,

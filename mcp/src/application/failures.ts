@@ -77,3 +77,9 @@ export function defectName(error: unknown): string | undefined {
   if (error instanceof Failure) return error.kind === 'internal' ? error.name : undefined;
   return error instanceof Error ? error.name : typeof error;
 }
+
+/** How a run can end without a result. Each says what to do about it. */
+const RUN_ENDINGS: ReadonlySet<FailureKind> = new Set(['run_failed', 'run_cancelled', 'review_deleted']);
+
+/** Whether `error` says how a run ended, which is as much its result as a review. */
+export const isRunEnding = (error: unknown): boolean => error instanceof Failure && RUN_ENDINGS.has(error.kind);

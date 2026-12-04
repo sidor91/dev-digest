@@ -16,8 +16,16 @@ const inputSchema = z.object({
 const idFormat = z.guid();
 
 const DETAILS = 'Call get_findings with the same repo and pr and this run_id for the summary, reasons and fixes.';
+/** For a joined run made elsewhere. */
+const FOREIGN_WARNING =
+  'This run was started outside this session and may cover an earlier commit. Compare with the PR head before relying on it.';
+// A finished run is no longer joined, so the next call would pay for one.
+const DONE_FOREIGN_WARNING = `${FOREIGN_WARNING} Calling run_agent_on_pr again will start a new paid run.`;
+/** For a recovered run, after the usual next step. */
+const EARLIER_RESULT =
+  'This is an earlier result for the same commit. Call run_agent_on_pr again only if the user wants a new paid run.';
 
-/** Not registered by `createServer` yet. */
+/** The one tool that writes. It gets the bound use case, and so never the starter. */
 export function registerRunAgentOnPr(server: McpServer, run: ReviewRun): void {
   server.registerTool(
     'run_agent_on_pr',
@@ -35,7 +43,8 @@ export function registerRunAgentOnPr(server: McpServer, run: ReviewRun): void {
     async (request, ctx) => {
       try {
         checkFormats(request);
-        return toResult(await run(request, ctx.mcpReq.signal, progressNotifier(ctx)));
+        // The use case builds the reply, so that only a reply that was built delivers the run.
+        return await run(request, ctx.mcpReq.signal, progressNotifier(ctx), toResult);
       } catch (error) {
         return failureResult(error, ctx.mcpReq.signal);
       }
@@ -78,23 +87,36 @@ function checkFormats({ repo, agent }: ReviewRunRequest): void {
 
 /** Short on purpose: get_findings gives the summary, reasons and fixes. */
 function toResult(outcome: ReviewRunOutcome): CallToolResult {
+  const { runId, reuse, requestedHeadSha, startedAt } = outcome;
+  // No head means that the run was made elsewhere.
+  const foreign = requestedHeadSha === null;
+  const recovered = reuse === 'recovered';
   if (outcome.status === 'running') {
-    return successResult({ status: 'running', run_id: outcome.runId, reuse: 'none', next: STILL_RUNNING });
+    return successResult({
+      status: 'running',
+      run_id: runId,
+      reuse,
+      ...(foreign && { requested_head_sha: null, warning: FOREIGN_WARNING }),
+      ...(recovered && { started_at: startedAt }),
+      next: STILL_RUNNING,
+    });
   }
-  const { runId, review, agentName, blockers, requestedHeadSha } = outcome;
+  const { review, agentName, blockers } = outcome;
   return findingsResult({
     head: {
       status: 'done',
       run_id: runId,
-      reuse: 'none',
+      reuse,
       agent: agentName,
       requested_head_sha: requestedHeadSha,
+      ...(foreign && { warning: DONE_FOREIGN_WARNING }),
+      ...(recovered && { started_at: startedAt }),
       verdict: review.verdict,
       score: review.score,
       blockers,
     },
     findings: review.findings,
     detail: false,
-    next: DETAILS,
+    next: recovered ? `${DETAILS} ${EARLIER_RESULT}` : DETAILS,
   });
 }

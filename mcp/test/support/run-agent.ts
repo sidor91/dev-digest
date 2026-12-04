@@ -1,13 +1,23 @@
 /**
- * `run_agent_on_pr` is not registered by `createServer` yet, so its tests build
- * their own server: the real API adapter against the fake API, and a clock that
- * runs fast. Routes and the allowlist row come from plan section 3.
+ * A server with `run_agent_on_pr` and ports that a test can replace, and with a
+ * clock that runs fast: the real API adapter against the fake API. Routes and
+ * the allowlist row come from plan section 3. The composed server is covered in
+ * run-agent-on-pr-composed.test.ts and run-agent-on-pr-allowlist.test.ts.
  */
 import { McpServer } from '@modelcontextprotocol/server';
 import { expect } from 'vitest';
 import { DevDigestApi } from '../../src/api/client.js';
 import type { Clock } from '../../src/application/ports.js';
-import { type ReviewRunPorts, runAgentOnPull } from '../../src/application/review-run.js';
+import {
+  type ReviewRun,
+  type ReviewRunOutcome,
+  type ReviewRunPorts,
+  type ReviewRunProgress,
+  type ReviewRunRequest,
+  runAgentOnPull,
+} from '../../src/application/review-run.js';
+import { createRunLedger } from '../../src/application/run-ledger.js';
+import { registerGetFindings } from '../../src/tools/get-findings.js';
 import { registerRunAgentOnPr } from '../../src/tools/run-agent-on-pr.js';
 import { FakeApi, type RecordedRequest, type Scripted } from '../fake-api.js';
 import { apiAgents, SECURITY_ID, securityReviewer } from '../fixtures/agents.js';
@@ -36,15 +46,34 @@ export const fastClock = (): Clock => ({
     }),
 });
 
+type Present = (outcome: ReviewRunOutcome) => unknown;
+
+const runWith = runAgentOnPull as unknown as (
+  ports: ReviewRunPorts,
+  request: ReviewRunRequest,
+  signal: AbortSignal,
+  report: (progress: ReviewRunProgress) => void,
+  present?: Present,
+) => Promise<unknown>;
+
+/** The use case with its ports bound, as composition binds it: the last argument goes through. */
+const bind = (ports: ReviewRunPorts): ReviewRun =>
+  ((request: ReviewRunRequest, signal: AbortSignal, report: (p: ReviewRunProgress) => void, present?: Present) =>
+    present
+      ? runWith(ports, request, signal, report, present)
+      : runWith(ports, request, signal, report)) as unknown as ReviewRun;
+
 /**
- * A server with this tool only. The ports, and with them the cache, outlive each
- * instance. `over` replaces ports or the wait of 100 s. `prepare` sees each
- * instance before the tool is registered on it.
+ * A server with this tool only. The ports, and with them the cache and the run
+ * ledger, outlive each instance. `over` replaces ports or the wait of 100 s. `prepare` sees each
+ * instance before the tool is registered on it. With `findings` the server also
+ * has `get_findings`, over the same ports, cache and ledger.
  */
 export function runAgentServer(
   apiUrl: string,
   over: Partial<ReviewRunPorts> = {},
   prepare: (server: McpServer) => void = () => {},
+  { findings = false }: { findings?: boolean } = {},
 ): () => McpServer {
   const api = new DevDigestApi(apiUrl);
   const ports: ReviewRunPorts = {
@@ -60,6 +89,7 @@ export function runAgentServer(
     },
     starter: { startReview: (pullId, agentId) => api.startReview(pullId, agentId) },
     pullIds: new Map(),
+    ledger: createRunLedger(),
     clock: fastClock(),
     waitSeconds: 100,
     ...over,
@@ -67,7 +97,20 @@ export function runAgentServer(
   return () => {
     const server = new McpServer({ name: 'devdigest-mcp', version: '0.1.0' });
     prepare(server);
-    registerRunAgentOnPr(server, (request, signal, report) => runAgentOnPull(ports, request, signal, report));
+    registerRunAgentOnPr(server, bind(ports));
+    if (findings) {
+      const { agents, repositories, pulls, history, pullIds, ledger, clock, waitSeconds } = ports;
+      registerGetFindings(server, {
+        agents,
+        repositories,
+        pulls: { listPulls: pulls.listPulls },
+        history,
+        pullIds,
+        ledger,
+        clock,
+        waitSeconds,
+      });
+    }
     return server;
   };
 }
@@ -215,12 +258,3 @@ export function expectAllowedRequests(requests: readonly RecordedRequest[], agen
 }
 
 export const postsOf = (requests: readonly string[]): string[] => requests.filter((r) => r.startsWith('POST '));
-
-/**
- * The requests without the reads of the runs that precede the first POST. Joining
- * an active run will need such a read, so it is neither required nor refused here.
- */
-export function withoutEarlyRunReads(requests: readonly string[]): string[] {
-  const post = requests.findIndex((r) => r.startsWith('POST '));
-  return requests.filter((r, i) => !(i < post && /^GET \/pulls\/[^/]+\/runs$/.test(r)));
-}

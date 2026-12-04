@@ -32,7 +32,15 @@ const TOLERATED: [FailureKind, Failure][] = [
   ['rate_limited', new Failure('rate_limited', { retryAfterSeconds: 1 })],
 ];
 
-const RUNNING = { status: 'running', runId: NEW_RUN };
+/**
+ * The running outcome of a run that this call started, and nothing else in it.
+ * The head of the stubs is `head`; a running outcome may carry it or leave it out.
+ */
+function expectRunningOutcome(value: object | undefined): void {
+  const { requestedHeadSha, ...rest } = { ...value } as { requestedHeadSha?: unknown };
+  expect(rest).toStrictEqual({ status: 'running', runId: NEW_RUN, reuse: 'none' });
+  expect([undefined, 'head']).toContain(requestedHeadSha);
+}
 
 /** A call that gave up before the POST, at `limit`, with the read in progress stopped. */
 async function expectPreparationTimeout(script: Script, waitSeconds: number, limit: number) {
@@ -120,7 +128,7 @@ describe('runAgentOnPull preparing within its limit', () => {
 describe('runAgentOnPull when the wait runs out on a running run', () => {
   it('gives the running outcome with the run id, and asks for nothing but reads', async () => {
     const { value, at, names, timesOf } = await askOnce({ runs: ['running'] });
-    expect(value).toStrictEqual(RUNNING);
+    expectRunningOutcome(value);
     expect(at).toBeGreaterThanOrEqual(97_000);
     expect(at).toBeLessThanOrEqual(100_000);
     const polls = timesOf('listRuns');
@@ -132,7 +140,7 @@ describe('runAgentOnPull when the wait runs out on a running run', () => {
 
   it('counts the wait from the start of the call, preparation included', async () => {
     const { value, at, timesOf } = await askOnce({ pulls: [after(5000, 'ok')], runs: ['running'] }, 10);
-    expect(value).toStrictEqual(RUNNING);
+    expectRunningOutcome(value);
     expect(timesOf('listRuns')[0]).toBe(8000);
     expect(at).toBeLessThanOrEqual(10_000);
   });
@@ -144,19 +152,19 @@ describe('runAgentOnPull when the wait runs out on a running run', () => {
   ])('gives it for a POST that answers %s', async (_name, preparation, post) => {
     const script: Script = { agents: [after(preparation, 'ok')], post: after(post, 'ok'), runs: ['running'] };
     const { value, names } = await askOnce(script, 10);
-    expect(value).toStrictEqual(RUNNING);
+    expectRunningOutcome(value);
     expect(names.filter((name) => name === 'startReview')).toHaveLength(1);
   });
 
   it('gives it when the last read, begun in time, answers after the wait', async () => {
     const { value, at } = await askOnce({ runs: ['running', 'running', after(8000, 'running')] }, 10);
-    expect(value).toStrictEqual(RUNNING);
+    expectRunningOutcome(value);
     expect(at).toBeLessThanOrEqual(20_000);
   });
 
   it.each(TOLERATED)('gives it when a poll that failed with %s was followed by one showing running', async (_kind, failure) => {
     const { value } = await askOnce({ runs: ['running', failure, 'running'] }, 10);
-    expect(value).toStrictEqual(RUNNING);
+    expectRunningOutcome(value);
   });
 });
 

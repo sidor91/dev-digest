@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { Failure, type FailureKind } from '../../src/application/failures.js';
 import type { AgentRecord, Clock, PullSnapshot, ReviewRecord, RunRecord } from '../../src/application/ports.js';
 import { type ReviewRunOutcome, type ReviewRunRequest, runAgentOnPull } from '../../src/application/review-run.js';
+import { createRunLedger } from '../../src/application/run-ledger.js';
 import { runUuid } from '../fixtures/history.js';
 import { REPO_ID, reviewRecord, runRecord } from '../fixtures/reads.js';
 
@@ -181,6 +182,7 @@ function stubs(script: Script = {}) {
       },
     },
     pullIds: new Map<string, string>(),
+    ledger: createRunLedger(),
     clock,
     waitSeconds: 100,
   };
@@ -207,10 +209,7 @@ async function ask(stub: Stubs, over: Partial<ReviewRunRequest> = {}) {
   expect(settled, 'the call neither ended nor waits on the clock').toBeDefined();
   expect(stub.clock.pending, 'sleeps left behind').toBe(0);
 
-  const all = stub.calls.slice(first).map((one) => ({ ...one, at: one.at - from }));
-  const post = all.findIndex((one) => one.port === 'startReview');
-  // A read of the runs before the POST belongs to joining an active run, which comes later.
-  const calls = all.filter((one, i) => !(one.port === 'listRuns' && i < post));
+  const calls = stub.calls.slice(first).map((one) => ({ ...one, at: one.at - from }));
   const names = calls.map((one) => one.port);
   const argsOf = (port: string) => calls.filter((one) => one.port === port).map((one) => one.args);
   const timesOf = (port: string) => calls.filter((one) => one.port === port).map((one) => one.at);
@@ -227,6 +226,7 @@ const FIRST_CALL = [
   'listRepos',
   'listPulls',
   'getPull',
+  'listRuns',
   'startReview',
   'listRuns',
   'listRuns',
@@ -269,6 +269,7 @@ describe('runAgentOnPull on the main path', () => {
       'listRepos',
       'listPulls',
       'getPull',
+      'listRuns',
       'startReview',
       'listRuns',
       'listRuns',
@@ -278,17 +279,17 @@ describe('runAgentOnPull on the main path', () => {
     expect(argsOf('listPulls')).toEqual([[REPO_ID]]);
     expect(argsOf('getPull')).toEqual([[PULL]]);
     expect(argsOf('startReview')).toEqual([[PULL, AGENT_ID]]);
-    expect(argsOf('listRuns')).toEqual([[PULL], [PULL], [PULL]]);
+    expect(argsOf('listRuns')).toEqual([[PULL], [PULL], [PULL], [PULL]]);
     expect(argsOf('listReviews')).toEqual([[PULL]]);
     expect(timesOf('startReview')).toEqual([0]);
-    expect(timesOf('listRuns')).toEqual([3000, 6000, 9000]);
+    expect(timesOf('listRuns')).toEqual([0, 3000, 6000, 9000]);
     expect(timesOf('listReviews')).toEqual([9000]);
   });
 
   it('waits 3 s before the first read even when the run is done by then', async () => {
     const { value, timesOf } = await ask(stubs({ polls: ['done'] }));
     expect(value).toMatchObject({ status: 'done', runId: NEW_RUN });
-    expect(timesOf('listRuns')).toEqual([3000]);
+    expect(timesOf('listRuns')).toEqual([0, 3000]);
   });
 
   it.each([AGENT_ID.toLowerCase(), AGENT_ID.toUpperCase()])(
@@ -322,6 +323,7 @@ describe('runAgentOnPull on the main path', () => {
       'listRepos',
       'listPulls',
       'getPull',
+      'listRuns',
       'startReview',
       'listRuns',
       'listRuns',
@@ -329,7 +331,7 @@ describe('runAgentOnPull on the main path', () => {
     ]);
     expect(second.argsOf('getPull')).toEqual([[PULL], ['pull-new']]);
     expect(second.argsOf('startReview')).toEqual([['pull-new', AGENT_ID]]);
-    expect(second.argsOf('listRuns')).toEqual([['pull-new'], ['pull-new']]);
+    expect(second.argsOf('listRuns')).toEqual([['pull-new'], ['pull-new'], ['pull-new']]);
     expect(second.argsOf('listReviews')).toEqual([['pull-new']]);
   });
 
@@ -349,14 +351,13 @@ describe('runAgentOnPull when the POST fails', () => {
     ['pull_not_found', new Failure('pull_not_found')],
     ['unavailable', new Failure('unavailable')],
     ['rate_limited', new Failure('rate_limited', { retryAfterSeconds: 7 })],
-    ['start_unknown', new Failure('start_unknown')],
   ];
 
   it.each(FAILURES)('passes %s on unchanged, after one POST and no polling', async (_kind, failure) => {
     const { error, names, argsOf } = await ask(stubs({ startFails: failure }));
     expect(error).toBe(failure);
     expect(argsOf('startReview')).toHaveLength(1);
-    expect(names).toEqual(['listAgents', 'listRepos', 'listPulls', 'getPull', 'startReview']);
+    expect(names).toEqual(['listAgents', 'listRepos', 'listPulls', 'getPull', 'listRuns', 'startReview']);
   });
 
   // The cached id is the case in which a retry of the resolution could send a second POST.
@@ -368,7 +369,20 @@ describe('runAgentOnPull when the POST fails', () => {
     const second = await ask(stub);
     expect(second.error).toBe(failure);
     expect(second.argsOf('startReview')).toEqual([[PULL, AGENT_ID]]);
-    expect(second.names).toEqual(['listAgents', 'getPull', 'startReview']);
+    expect(second.names).toEqual(['listAgents', 'getPull', 'listRuns', 'startReview']);
+  });
+
+  // The one failure that leaves open whether a run was started: the runs are read once more.
+  it.each([false, true])('on start_unknown reads the runs once and sends no second POST (cached id: %s)', async (cached) => {
+    const script: Script = {};
+    const stub = stubs(script);
+    if (cached) await ask(stub);
+    script.startFails = new Failure('start_unknown');
+    const { error, names, argsOf } = await ask(stub);
+    expectKind(error, 'start_unknown');
+    expect(argsOf('startReview')).toEqual([[PULL, AGENT_ID]]);
+    const before = cached ? ['listAgents', 'getPull'] : ['listAgents', 'listRepos', 'listPulls', 'getPull'];
+    expect(names).toEqual([...before, 'listRuns', 'startReview', 'listRuns']);
   });
 });
 
@@ -386,6 +400,7 @@ describe('runAgentOnPull result', () => {
     expect(value).toStrictEqual({
       status: 'done',
       runId: NEW_RUN,
+      reuse: 'none',
       review: wanted,
       agentName: 'Name on the review',
       blockers: 2,
