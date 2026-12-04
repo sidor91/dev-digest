@@ -96,6 +96,14 @@ export class RepoService {
     if (existing) return { repo: toRepoDto(existing), created: false };
 
     const row = await this.repo.insert({ workspaceId, owner, name, fullName, createdBy: userId });
+    if (!row) {
+      // Another add stored it after our lookup; that add owns the clone job.
+      const winner = await this.repo.findByFullName(workspaceId, fullName);
+      if (!winner) {
+        throw new AppError('repo_conflict', `Repo '${fullName}' changed during add; try again`, 409);
+      }
+      return { repo: toRepoDto(winner), created: false };
+    }
     await this.container.jobs.enqueue(workspaceId, CLONE_JOB_KIND, {
       repoId: row.id,
       owner,

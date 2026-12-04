@@ -51,6 +51,8 @@ Record verified lessons from server work. Describe the symptom, cause, and reusa
 
 - 2026-11-29 — The live PR detail response preserves the order of the GitHub files array. The local fallback reads file rows without an explicit sort, and `pr_files` has no position column. A UI that promises the original GitHub order offline needs to persist a file position at import. Evidence in `server/src/adapters/github/octokit.ts` (`getPullRequest`), `server/src/modules/pulls/infrastructure/import-pull.ts` (`detail` and `readLocalDetail`), and `server/src/db/schema/pulls.ts` (`prFiles`).
 
+- 2026-12-04 — GitHub repository names ignore case, so uniqueness is on `(workspace_id, lower(full_name))`, and every lookup by name, including the seed, compares `lower(full_name)`. Migration `0020_repo_name_case.sql` refuses to upgrade while rows differ only in case and deletes nothing. A conflicting insert in `RepoService.add` is an existing repository and enqueues no clone. Evidence in `server/test/repos.it.test.ts` (concurrent adds, refused upgrade, seed).
+
 ## Tool & Library Notes
 
 - 2026-11-26 — The Codex local test environment can supply multiple `GIT_CONFIG_KEY_n` and `GIT_CONFIG_VALUE_n` pairs. `gitAt` allows the count and slot 0 through simple-git, so a subprocess with a larger inherited count fails before reading `origin` with `missing config key GIT_CONFIG_KEY_1`. `scrubRemote` catches the read error and leaves the fixture URL in place. A temporary Git repo confirmed that the same local read and rewrite work with an explicit subprocess environment. Evidence: `server/src/adapters/git/simple-git.ts` (`gitAt`, `scrubRemote`) and `npm test -- test/git-adapter-safety.test.ts -t 'scrubs a PAT'` from `server/`.
@@ -58,6 +60,8 @@ Record verified lessons from server work. Describe the symptom, cause, and reusa
 - 2026-11-26 — Drizzle's PostgreSQL `text(..., { enum })` narrows TypeScript types only. Add an explicit `check()` to the schema when the database must enforce those values. `drizzle-kit export --config=drizzle.config.ts --sql` from `server/` emitted plain `text` for both `cost_source` columns in `server/src/db/schema/runs.ts`. Direct inserts of `unexpected` succeeded in both tables after applying migration `0010_pr_review_cost.sql`. See [Drizzle PostgreSQL text](https://orm.drizzle.team/docs/column-types#text).
 - 2026-11-26 — dependency-cruiser 17 resolves TypeScript paths relative to the working directory when the package tsconfig omits `baseUrl`. Scan from each package directory with the repository as `baseDir` to resolve aliases and keep reported paths stable. The library API also requires `validate: true` to apply a supplied rule set. Evidence: `server/architecture/check.mjs` (`scan`) and `server/architecture/check.test.mjs` (aliased type imports and the reviewer provider re-export).
 - 2026-11-27 — Before the explicit Git subprocess environment fix above, the legacy origin scrub test failed with inherited `GIT_CONFIG_*` values. When checking older revisions, isolate that failure by unsetting `GIT_CONFIG_COUNT`. Running `env -u GIT_CONFIG_COUNT ./node_modules/.bin/vitest run --no-cache --exclude '**/*.it.test.ts'` from `server/` changed the unit-suite result from 174/175 to 175/175. Evidence in `server/src/adapters/git/simple-git.ts` (`gitAt`, `scrubRemote`) and `server/test/git-adapter-safety.test.ts` (legacy PAT scrub).
+
+- 2026-12-04 — Drizzle query and migrator failures wrap the PostgreSQL error. Read SQLSTATE and a raised message from `error.cause`. In `pnpm db:migrate` output the message follows the whole failed statement. Evidence in `server/test/repos.it.test.ts` and a CLI run of `0020_repo_name_case.sql` against a database with duplicates.
 
 ## Recurring Errors & Fixes
 
@@ -69,6 +73,10 @@ Record verified lessons from server work. Describe the symptom, cause, and reusa
 
 - 2026-11-29 — Gathering linked issues before classification exposed a live unauthenticated GitHub GraphQL request in an Intent fixture that omitted its GitHub adapter. GraphQL linked-issue discovery now uses the authenticated adapter. Inject `MockGitHubClient` in `server/test/intent.it.test.ts` even when the test exercises a self-contained PR description. The targeted Docker/PostgreSQL run passed after the fixture supplied the mock.
 
+- 2026-12-04 — A test that adds a repository starts a background clone job and its follow-up jobs. Closing the database before they finish leaves unhandled `CONNECTION_ENDED` rejections that fail the run. Await `app.container.jobs.onIdle()` before closing. Evidence in `server/test/repos.it.test.ts` (`afterAll`) and `server/src/platform/jobs.ts` (`onIdle`).
+
 ## Session Notes
 
 ## Open Questions
+
+- 2026-12-04 — `parseRepoUrl` accepts `git@github.com:owner/repo`, but `POST /repos` returns 422 for it because `RepoInput` requires `z.string().url()` first. Should the API accept the SSH form? Observed with an injected request; evidence in `server/src/vendor/shared/contracts/platform.ts` (`RepoInput`) and `server/src/modules/repos/helpers.ts` (`parseRepoUrl`).
