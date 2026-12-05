@@ -13,7 +13,7 @@ TypeScript review engine that turns a diff and repository context into grounded 
 - Before changing an export or a contract used by the server, read the [public API](README.md#public-api).
 - Before editing reviewer prompt content, read the [reviewer prompt guide](../docs/agent-prompts/README.md).
 - Before changing an internal mechanism, look for its description in [docs/](docs/).
-- Before changing behavior, look for its specification in [specs/](specs/).
+- Before changing behavior, look for its specification in [docs/specs/](../docs/specs/README.md).
 - When diagnosing a regression or revisiting an area, read [INSIGHTS.md](INSIGHTS.md).
 
 ## Local conventions
