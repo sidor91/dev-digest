@@ -235,6 +235,28 @@ it("shows the no-callers sentence instead of a tree when nothing is downstream a
   expect(within(card).queryAllByRole("link")).toHaveLength(0);
 });
 
+const degradedReasons = ["flag_off", "index_failed", "index_partial", "repo_too_large", "no_data"] as const;
+
+it.each(degradedReasons)(
+  "shows a degraded marker with the %s reason instead of the no-callers sentence",
+  async (reason) => {
+    const degraded = {
+      changed_symbols: [{ name: "rateLimit", file: "src/rate.ts", kind: "function" }],
+      downstream: [],
+      summary: "server summary that the card must not rely on",
+      degraded: true,
+      reason,
+    };
+    vi.stubGlobal("fetch", vi.fn(async (_url: string) => Response.json(degraded)));
+    renderCard();
+
+    // DOM contract: an element with role="note" named "Incomplete blast radius" holding the reason text.
+    const marker = await screen.findByRole("note", { name: messages.degraded.label });
+    expect(marker).toHaveTextContent(messages.degraded.reason[reason]);
+    expect(screen.queryByText(/no downstream callers found/)).not.toBeInTheDocument();
+  },
+);
+
 it("shows the direct-callers-only note", async () => {
   vi.stubGlobal("fetch", vi.fn(async (_url: string) => Response.json(blastFixture)));
   renderCard();

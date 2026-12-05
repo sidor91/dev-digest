@@ -31,6 +31,17 @@
   color: var(--text-muted);
 }
 .statCount { color: var(--text-primary); font-weight: 600; }
+.degraded {
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent);
+  border-radius: 6px;
+  background: var(--warn-bg);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.degradedLabel { display: block; color: var(--warn); font-weight: 600; }
+.degradedReason { margin: 2px 0 0; color: var(--text-secondary); }
 .rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
 .row { border-bottom: 1px solid var(--border); }
 .rowToggle {

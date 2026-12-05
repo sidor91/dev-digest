@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Icon } from "@devdigest/ui";
-import type { BlastCaller, BlastRadius, ChangedSymbol, DownstreamImpact } from "@devdigest/shared";
+import type { BlastCaller, BlastDegradedReason, BlastRadius, ChangedSymbol, DownstreamImpact } from "@devdigest/shared";
 import { usePullBlast } from "@/lib/hooks/blast";
 import { githubBlobUrl } from "@/lib/github-urls";
 import { blastCounts, type BlastCounts } from "./blastCounts";
@@ -109,6 +109,18 @@ function BlastRow({ impact, callable, repoFullName, linkSha }: BlastRowProps) {
   );
 }
 
+/** Says the map may be missing callers, and why; a degraded map without a reason reads as `no_data`. */
+function DegradedMarker({ reason }: { reason: BlastDegradedReason | undefined }) {
+  const t = useTranslations("blast");
+  const label = t("degraded.label");
+  return (
+    <div role="note" aria-label={label} className={styles.degraded}>
+      <strong className={styles.degradedLabel}>{label}</strong>
+      <p className={styles.degradedReason}>{t(`degraded.reason.${reason ?? "no_data"}`)}</p>
+    </div>
+  );
+}
+
 function isCallable(changedSymbols: ChangedSymbol[], symbol: string): boolean {
   const match = changedSymbols.find((changed) => changed.name === symbol);
   return match != null && CALLABLE_KINDS.has(match.kind);
@@ -120,11 +132,12 @@ function BlastBody({ blast, headSha, repoFullName }: { blast: BlastRadius; headS
   const linkSha = blast.link_sha ?? headSha;
   const hasDownstream = blast.downstream.length > 0;
   const isDegraded = blast.degraded === true;
-  // An empty map is trustworthy only when the index was complete; the degraded case is ticket 04.
+  // An empty map is trustworthy only when the index was complete; a degraded map shows the marker instead.
   const showNoCallers = !hasDownstream && !isDegraded;
   return (
     <>
       <BlastStats counts={blastCounts(blast)} />
+      {isDegraded && <DegradedMarker reason={blast.reason} />}
       {showNoCallers && <p className={styles.message}>{t("noDownstream", { count: blast.changed_symbols.length })}</p>}
       {hasDownstream && (
         <ul className={styles.rows}>
