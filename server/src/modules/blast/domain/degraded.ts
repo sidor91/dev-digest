@@ -6,6 +6,8 @@ export interface DegradedInput {
   repoIntelEnabled: boolean;
   /** The stored index state for the pull's repository. */
   indexState: Pick<IndexState, 'status' | 'reason' | 'degraded' | 'degradedReason'>;
+  /** How many changed files were read from the stored diff; 0 when that diff is stale. */
+  changedFileCount: number;
 }
 
 export type DegradedVerdict = { degraded: false } | { degraded: true; reason: DegradedReason };
@@ -24,5 +26,7 @@ export function degradedFor(input: DegradedInput): DegradedVerdict {
   }
   // The facade synthesises a degraded `no_data` state when no index row exists.
   if (state.status === 'degraded' || state.degraded === true) return { degraded: true, reason: 'no_data' };
+  // A stale stored diff reads back no changed files, so there is nothing to look up.
+  if (input.changedFileCount === 0) return { degraded: true, reason: 'no_data' };
   return { degraded: false };
 }

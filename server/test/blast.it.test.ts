@@ -101,13 +101,13 @@ d('Blast radius HTTP route', () => {
     } finally { await app.close(); }
   });
 
-  async function seedPull(name: string, headSha: string) {
+  async function seedPull(name: string, headSha: string, detailHeadSha: string = headSha) {
     const db = pg.handle.db;
     const [workspace] = await db.select().from(t.workspaces);
     const [repo] = await db.insert(t.repos).values({ workspaceId: workspace!.id, owner: 'blast', name, fullName: `blast/${name}` }).returning();
     const [pr] = await db.insert(t.pullRequests).values({
       number: 8, title: 'Link sha', author: 'reviewer', branch: 'feature', base: 'main',
-      headSha, baseSha: 'base', detailHeadSha: headSha, detailBaseSha: 'base',
+      headSha, baseSha: 'base', detailHeadSha, detailBaseSha: 'base',
       workspaceId: workspace!.id, repoId: repo!.id,
     }).returning();
     await db.insert(t.prFiles).values([{ prId: pr!.id, path: 'src/rate.ts', additions: 4, deletions: 2 }]);
@@ -210,6 +210,23 @@ d('Blast radius HTTP route', () => {
         expect(body.reason, c.name).toBe('no_data');
       } finally { await app.close(); }
     }
+  });
+
+  it('reports no_data as degraded when the stored diff is stale and the changed files read back empty', async () => {
+    const pr = await seedPull('degraded-stale-diff', 'new-head-sha', 'old-head-sha');
+    const { stub, blastCalls } = stubRepoIntel('indexed-sha', {
+      blast: { changedSymbols: [], callers: [], impactedEndpoints: [], factsByFile: {}, degraded: false },
+    });
+    const config = loadConfig({ ...process.env, NODE_ENV: 'test', REPO_INTEL_ENABLED: 'true' } as NodeJS.ProcessEnv);
+    const app = await buildApp({ config, db: pg.handle.db, overrides: { secrets: new MockSecretsProvider(), repoIntel: stub } });
+    try {
+      const res = await app.inject({ method: 'GET', url: `/pulls/${pr.id}/blast` });
+      expect(res.statusCode).toBe(200);
+      const body = BlastRadius.parse(res.json());
+      expect(body.degraded).toBe(true);
+      expect(body.reason).toBe('no_data');
+      expect(blastCalls.map((c) => c.changedFiles)).toEqual([[]]);
+    } finally { await app.close(); }
   });
 
   it('answers 404 for a pull of another workspace and 422 for a malformed id without reading the index', async () => {
