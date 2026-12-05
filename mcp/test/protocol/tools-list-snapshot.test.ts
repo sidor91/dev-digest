@@ -73,7 +73,7 @@ const TOOLS = [
   },
   {
     name: 'get_blast_radius',
-    description: 'Not implemented yet. Will return the impact map of a pull request.',
+    description: 'Get what a pull request can break: direct callers of its changed symbols, with the endpoints and crons they reach. Call before reviewing or changing its code.',
     inputSchema: { type: 'object', $schema: DRAFT, properties: { repo: TEXT, pr: PR }, required: ['repo', 'pr'] },
     annotations: READ_ONLY_LOCAL,
   },

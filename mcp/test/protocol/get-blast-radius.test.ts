@@ -7,7 +7,7 @@ import { call, closeSessions, connect, ERAS, getTool, singleText } from '../supp
 import { agentsOnly } from '../support/deps.js';
 import * as f from '../fixtures/reads.js';
 
-const DESCRIPTION = 'Not implemented yet. Will return the impact map of a pull request.';
+const DESCRIPTION = 'Get what a pull request can break: direct callers of its changed symbols, with the endpoints and crons they reach. Call before reviewing or changing its code.';
 
 afterEach(closeSessions);
 
@@ -19,7 +19,7 @@ const untouchedPort = () => {
 };
 
 describe.each(ERAS)('get_blast_radius over the %s protocol', (era) => {
-  it('declares the stub description, annotations and a flat repo and pr schema', async () => {
+  it('declares the description, annotations and a flat repo and pr schema', async () => {
     const tool = await getTool(await connect(era, () => createServer(agentsOnly(untouchedPort().agents))), 'get_blast_radius');
     expect(tool.description).toBe(DESCRIPTION);
     expect(tool.annotations).toStrictEqual({

@@ -15,7 +15,8 @@ export function registerGetBlastRadius(server: McpServer, ports: BlastRadiusPort
   server.registerTool(
     'get_blast_radius',
     {
-      description: 'Not implemented yet. Will return the impact map of a pull request.',
+      description:
+        'Get what a pull request can break: direct callers of its changed symbols, with the endpoints and crons they reach. Call before reviewing or changing its code.',
       inputSchema,
       annotations: {
         readOnlyHint: true,
