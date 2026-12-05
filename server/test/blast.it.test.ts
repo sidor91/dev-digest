@@ -254,6 +254,26 @@ d('Blast radius HTTP route', () => {
     } finally { await app.close(); }
   });
 
+  it('passes the facade degraded reason through, and falls back to no_data when the facade gives none', async () => {
+    const cases: { name: string; blast: Partial<BlastResult>; reason: string }[] = [
+      { name: 'degraded-facade-reason', blast: { degraded: true, reason: 'index_partial' }, reason: 'index_partial' },
+      { name: 'degraded-facade-no-reason', blast: { degraded: true, reason: undefined }, reason: 'no_data' },
+    ];
+    for (const c of cases) {
+      const pr = await seedPull(c.name, 'pr-head-sha');
+      const { stub } = stubRepoIntel('indexed-sha', { blast: c.blast });
+      const config = loadConfig({ ...process.env, NODE_ENV: 'test', REPO_INTEL_ENABLED: 'true' } as NodeJS.ProcessEnv);
+      const app = await buildApp({ config, db: pg.handle.db, overrides: { secrets: new MockSecretsProvider(), repoIntel: stub } });
+      try {
+        const res = await app.inject({ method: 'GET', url: `/pulls/${pr.id}/blast` });
+        expect(res.statusCode, c.name).toBe(200);
+        const body = BlastRadius.parse(res.json());
+        expect(body.degraded, c.name).toBe(true);
+        expect(body.reason, c.name).toBe(c.reason);
+      } finally { await app.close(); }
+    }
+  });
+
   it('answers 404 for a pull of another workspace and 422 for a malformed id without reading the index', async () => {
     const db = pg.handle.db;
     const [foreignWorkspace] = await db.insert(t.workspaces).values({ name: 'Foreign Blast' }).returning();

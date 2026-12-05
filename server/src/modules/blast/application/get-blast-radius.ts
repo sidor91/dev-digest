@@ -49,6 +49,7 @@ export function createGetBlastRadius(ports: BlastPorts, options: BlastOptions) {
       repoIntelEnabled: options.repoIntelEnabled,
       indexState: state,
       changedFileCount: pull.changedFiles.length,
+      answer: result,
     });
     return {
       radius: { ...map, ...verdict, link_sha: linkShaFor(state.lastIndexedSha, pull.headSha) },
