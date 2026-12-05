@@ -341,3 +341,40 @@ it("does not show the resync button when the map is not degraded", async () => {
   await within(card).findByRole("list", { name: "Blast radius counts" });
   expect(within(card).queryByRole("button", { name: /resync/i })).not.toBeInTheDocument();
 });
+
+it("pluralizes the caller count on each row: one caller, two callers", async () => {
+  const plural = {
+    changed_symbols: [
+      { name: "soloSymbol", file: "src/solo.ts", kind: "function" },
+      { name: "pairSymbol", file: "src/pair.ts", kind: "function" },
+    ],
+    downstream: [
+      {
+        symbol: "soloSymbol",
+        callers: [{ name: "onlyCaller", file: "src/a.ts", line: 1 }],
+        endpoints_affected: [],
+        crons_affected: [],
+      },
+      {
+        symbol: "pairSymbol",
+        callers: [
+          { name: "firstCaller", file: "src/b.ts", line: 2 },
+          { name: "secondCaller", file: "src/c.ts", line: 3 },
+        ],
+        endpoints_affected: [],
+        crons_affected: [],
+      },
+    ],
+    summary: "server summary that the card must not rely on",
+    degraded: false,
+    link_sha: "indexed-sha",
+  };
+  vi.stubGlobal("fetch", vi.fn(async (_url: string) => Response.json(plural)));
+  renderCard();
+
+  await screen.findByRole("list", { name: "Blast radius counts" });
+  const [solo, pair] = screen.getAllByRole("button", { expanded: false }) as [HTMLElement, HTMLElement];
+  // Exact string matches, so "1 callers" cannot satisfy the first assertion.
+  expect(within(solo).getByText("1 caller")).toBeInTheDocument();
+  expect(within(pair).getByText("2 callers")).toBeInTheDocument();
+});
