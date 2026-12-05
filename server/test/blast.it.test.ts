@@ -167,6 +167,22 @@ d('Blast radius HTTP route', () => {
     } finally { await app.close(); }
   });
 
+  it('reports repo_too_large as degraded when the flag is on and the index state carries it', async () => {
+    const pr = await seedPull('degraded-repo-too-large', 'pr-head-sha');
+    const { stub } = stubRepoIntel('indexed-sha', {
+      indexState: { status: 'degraded', degraded: true, degradedReason: 'repo_too_large', reason: 'repo_too_large' },
+    });
+    const config = loadConfig({ ...process.env, NODE_ENV: 'test', REPO_INTEL_ENABLED: 'true' } as NodeJS.ProcessEnv);
+    const app = await buildApp({ config, db: pg.handle.db, overrides: { secrets: new MockSecretsProvider(), repoIntel: stub } });
+    try {
+      const res = await app.inject({ method: 'GET', url: `/pulls/${pr.id}/blast` });
+      expect(res.statusCode).toBe(200);
+      const body = BlastRadius.parse(res.json());
+      expect(body.degraded).toBe(true);
+      expect(body.reason).toBe('repo_too_large');
+    } finally { await app.close(); }
+  });
+
   it('answers 404 for a pull of another workspace and 422 for a malformed id without reading the index', async () => {
     const db = pg.handle.db;
     const [foreignWorkspace] = await db.insert(t.workspaces).values({ name: 'Foreign Blast' }).returning();

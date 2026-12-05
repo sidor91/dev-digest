@@ -45,7 +45,7 @@ export function createGetBlastRadius(ports: BlastPorts, options: BlastOptions) {
       ports.getBlastRadius(pull.repoId, pull.changedFiles),
     ]);
     const map = mapBlastRadius(result);
-    const verdict = degradedFor({ repoIntelEnabled: options.repoIntelEnabled, indexStatus: state.status });
+    const verdict = degradedFor({ repoIntelEnabled: options.repoIntelEnabled, indexState: state });
     return {
       radius: { ...map, ...verdict, link_sha: linkShaFor(state.lastIndexedSha, pull.headSha) },
       index: { status: state.status, lastIndexedSha: state.lastIndexedSha },

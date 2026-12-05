@@ -1,11 +1,11 @@
-import type { DegradedReason, IndexStatus } from '../../repo-intel/types.js';
+import type { DegradedReason, IndexState } from '../../repo-intel/types.js';
 
 /** What the blast radius decision reads to tell whether a map is incomplete. */
 export interface DegradedInput {
   /** The `REPO_INTEL_ENABLED` setting. */
   repoIntelEnabled: boolean;
-  /** The stored index state's status for the pull's repository. */
-  indexStatus: IndexStatus;
+  /** The stored index state for the pull's repository. */
+  indexState: Pick<IndexState, 'status' | 'reason' | 'degraded' | 'degradedReason'>;
 }
 
 export type DegradedVerdict = { degraded: false } | { degraded: true; reason: DegradedReason };
@@ -16,7 +16,11 @@ export type DegradedVerdict = { degraded: false } | { degraded: true; reason: De
  * in order and the first match wins.
  */
 export function degradedFor(input: DegradedInput): DegradedVerdict {
+  const state = input.indexState;
   if (!input.repoIntelEnabled) return { degraded: true, reason: 'flag_off' };
-  if (input.indexStatus === 'failed') return { degraded: true, reason: 'index_failed' };
+  if (state.status === 'failed') return { degraded: true, reason: 'index_failed' };
+  if (state.degradedReason === 'repo_too_large' || state.reason === 'repo_too_large') {
+    return { degraded: true, reason: 'repo_too_large' };
+  }
   return { degraded: false };
 }
