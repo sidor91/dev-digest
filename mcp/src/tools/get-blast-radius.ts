@@ -1,8 +1,8 @@
-import type { CallToolResult, McpServer } from '@modelcontextprotocol/server';
+import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { type BlastRadiusPorts, readBlastRadius } from '../application/blast-radius.js';
 import type { BlastDegradedReason, BlastRadiusRecord } from '../application/ports.js';
-import { failureResult } from './result.js';
+import { blastResult, failureResult } from './result.js';
 
 // Only type and length are checked here: a format error raised by the SDK would
 // replace the tool's own next step.
@@ -27,7 +27,7 @@ export function registerGetBlastRadius(server: McpServer, ports: BlastRadiusPort
     },
     async ({ repo, pr }, ctx) => {
       try {
-        return toResult(await readBlastRadius(ports, repo, pr, ctx.mcpReq.signal));
+        return blastResult(await readBlastRadius(ports, repo, pr, ctx.mcpReq.signal), toText);
       } catch (error) {
         return failureResult(error, ctx.mcpReq.signal);
       }
@@ -47,16 +47,10 @@ const DEGRADED_FALLBACK = 'The map is incomplete.';
 const NOT_EMPTY_WARNING = 'Do not read this as "nothing is affected".';
 
 /**
- * The map as structured content, and only its summary as text, so that the text
- * stays short. A degraded map adds why it is incomplete.
+ * Only the summary, so that the text stays short. A degraded map adds why it is
+ * incomplete. `map` is already checked for secrets.
  */
-function toResult(map: BlastRadiusRecord): CallToolResult {
-  const text =
-    map.degraded === true
-      ? `${map.summary} ${map.reason === undefined ? DEGRADED_FALLBACK : DEGRADED_TEXT[map.reason]} ${NOT_EMPTY_WARNING}`
-      : map.summary;
-  return {
-    content: [{ type: 'text', text }],
-    structuredContent: { ...map },
-  };
+function toText(map: BlastRadiusRecord): string {
+  if (map.degraded !== true) return map.summary;
+  return `${map.summary} ${map.reason === undefined ? DEGRADED_FALLBACK : DEGRADED_TEXT[map.reason]} ${NOT_EMPTY_WARNING}`;
 }

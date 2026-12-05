@@ -1,6 +1,6 @@
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import { defectName, Failure, type FailureDetails, type FailureKind } from '../application/failures.js';
-import type { ConventionRecord, FindingRecord, Severity } from '../application/ports.js';
+import type { BlastRadiusRecord, ConventionRecord, FindingRecord, Severity } from '../application/ports.js';
 import { REPO_NAME } from '../application/resolve.js';
 import { containsSecret, WITHHELD_FINDING_TITLE, WITHHELD_PATH, WITHHELD_TEXT } from '../application/secret-filter.js';
 
@@ -258,6 +258,43 @@ function conventionItem(convention: ConventionRecord): Record<string, unknown> {
   if (containsSecret(evidencePath)) return { ...item, evidence: WITHHELD_PATH };
   const lines = start === null || end === null ? '' : `:${start}-${end}`;
   return { ...item, evidence: `${limitText(evidencePath, MAX_PATH)}${lines}` };
+}
+
+/**
+ * The map with every API string checked, as structured content, and the text that
+ * `toText` makes of the same checked map, so that both forms show the same values.
+ */
+export function blastResult(
+  map: BlastRadiusRecord,
+  toText: (map: BlastRadiusRecord) => string,
+): CallToolResult {
+  const safe = safeBlastMap(map);
+  return { content: [{ type: 'text', text: toText(safe) }], structuredContent: { ...safe } };
+}
+
+function safeBlastMap(map: BlastRadiusRecord): BlastRadiusRecord {
+  const { changed_symbols, downstream, summary, degraded, reason, link_sha } = map;
+  return {
+    changed_symbols: changed_symbols.map(({ name, file, kind }) => ({
+      name: safeText(name),
+      file: safeText(file, MAX_PATH, WITHHELD_PATH),
+      kind: safeText(kind),
+    })),
+    downstream: downstream.map(({ symbol, callers, endpoints_affected, crons_affected }) => ({
+      symbol: safeText(symbol),
+      callers: callers.map(({ name, file, line }) => ({
+        name: safeText(name),
+        file: safeText(file, MAX_PATH, WITHHELD_PATH),
+        line,
+      })),
+      endpoints_affected: endpoints_affected.map((endpoint) => safeText(endpoint)),
+      crons_affected: crons_affected.map((cron) => safeText(cron)),
+    })),
+    summary: safeText(summary, MAX_SUMMARY),
+    ...(degraded === undefined ? {} : { degraded }),
+    ...(reason === undefined ? {} : { reason }),
+    ...(link_sha === undefined ? {} : { link_sha: safeText(link_sha) }),
+  };
 }
 
 /**
