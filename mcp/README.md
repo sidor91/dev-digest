@@ -18,7 +18,7 @@ The command serves MCP over stdio with five tools, listed here in the order of `
 
 Only the `run_agent_on_pr` use case can start a run. `createServer` gets it as one bound function. The other tools get read operations, and `get_findings` also gets the means to [note a delivery](#delivery-and-recovered-results) ([`src/composition.ts`](src/composition.ts), [tests](test/unit/composition-ports.test.ts), [architecture rules](test/support/architecture-rules.ts)).
 
-The tools are checked by tests against stub ports and a fake API, and have had a first [live acceptance](#live-acceptance) with MCP Inspector, Claude Code, and a real DevDigest API, including [one successful paid review](#paid-runs). [Not verified yet](#not-verified-yet) lists the open checks.
+The tools are checked by tests against stub ports and a fake API, and have had [live checks](#live-acceptance) with MCP Inspector, Claude Code, a scratch MCP SDK client, and a real DevDigest API, including [successful paid reviews](#paid-runs). [Not verified yet](#not-verified-yet) lists the open checks.
 
 ## Product decisions
 
@@ -178,7 +178,7 @@ It reviews a pull request with one agent, waits, and returns the verdict with sh
 
 > Review a GitHub pull request with one agent and wait for findings. Each run costs money, so call only with an agent the user named or confirmed; otherwise ask first. After a timeout, call get_findings first.
 
-This is an instruction to the model, not a check in the server. The annotations (`readOnlyHint: false`, `idempotentHint: false`, `openWorldHint: true`) tell a client that the call is not a read, and the client's permission settings are the other guard. [Live acceptance](#checked-with-a-live-client) has a small sample of both. An interactive permission prompt has not been observed.
+This is an instruction to the model, not a check in the server. The annotations (`readOnlyHint: false`, `idempotentHint: false`, `openWorldHint: true`) tell a client that the call is not a read, and the client's permission settings are the other guard. [Live acceptance](#checked-with-a-live-client) has a small sample of both. In the desktop Code tab, the user [reported an interactive permission prompt](#desktop-code-tab) for a request to run a review, and allowed it. Denying it was not tried.
 
 | Argument | Rule |
 | --- | --- |
@@ -679,11 +679,15 @@ A new process remembers no runs (see [Known limitations](#known-limitations)), s
 
 <!-- live-acceptance:start -->
 
-This section is the one place for results of checks with real clients and a real API. Add a result with its date and evidence. The results below are of 2026-12-04, with Claude Code 2.1.333, model `claude-sonnet-5-5`, and Node.js 22.14.0. They were recorded from the acceptance run, and its logs are not kept in the repository.
+This section is the one place for results of checks with real clients and a real API. Add a result with its date and evidence. The results below are of 2026-12-04 and 2026-12-05, and each says which. The checks ran on Node.js 22.14.0. The terminal sessions used Claude Code 2.1.333, on 2026-12-04 with model `claude-sonnet-5-5`. The results were recorded from the acceptance runs. Their logs, scratch scripts, and session transcripts are not kept in the repository.
+
+### Package checks
+
+On 2026-12-05 the typecheck and `npm test` passed, with `DEVDIGEST_MCP_TEST_NODE` pointing at Node.js 24.23.0 (see [Checks](#checks)): 74 test files passed and 1 was skipped, and 4125 tests passed and 6 were skipped.
 
 ### MCP Inspector and a real API
 
-MCP Inspector 1.0.7 in CLI mode, from `registry.npmjs.org`, ran against the built server:
+On 2026-12-04, MCP Inspector 1.0.7 in CLI mode, from `registry.npmjs.org`, ran against the built server:
 
 - `tools/list` gave the five tools in order, with flat scalar inputs, the annotations, and no `outputSchema`.
 - `get_blast_radius` gave its error text.
@@ -695,6 +699,18 @@ It then ran against a real local DevDigest API, with the database migrated to `0
 - `get_findings` for a saved review, with a structured result;
 - the refusals for a pull request without a review, an unknown repository, an unknown pull request, and an unknown `run_id`;
 - `get_blast_radius`.
+
+### Read tools and a real API
+
+On 2026-12-05 a scratch MCP SDK client ran the built server against the real local API, behind a loopback forwarder that passes only `GET`:
+
+- `list_agents` returned 5 agents.
+- `get_findings` for pull request 8 matched the raw reviews answer of the API: `approve`, score 94, and two suggestions with the same files and lines.
+- `get_conventions` returned the 22 accepted of 25 stored conventions, and left out the 3 pending ones.
+- `get_blast_radius` gave its error.
+- An unknown pull request, an unknown repository, an agent given by name, and an unknown agent id were refused.
+
+There were 11 requests, none other than `GET`.
 
 ### Checked with a live client
 
@@ -718,17 +734,27 @@ Further fresh `claude -p` sessions with `--strict-mcp-config` and the stand-in A
 
 Without pre-approval of `run_agent_on_pr`, the client denied the call in print mode, and no `POST` was sent.
 
+On 2026-12-05 a `claude -p` session of Claude Code 2.1.333, in an empty folder outside this repository, used the user-scope server entry, with `run_agent_on_pr` in `--disallowedTools`. It loaded the tools with `ToolSearch`, called `list_agents` and `get_findings`, and named both saved findings correctly. No new run was made.
+
 ### Start request
 
-A recorder in place of the Messages API, with an isolated profile and default settings, measured the first request: 50,004 bytes with the server and 49,391 without it, so the server adds 613 bytes. Two repeats gave the same sizes. The request held the server instructions and the tool names, and no tool description or schema: the tools were deferred. With a deny rule for `mcp__devdigest__run_agent_on_pr` in `settings.json`, that name left the list and four names remained.
+On 2026-12-04 a recorder in place of the Messages API, with an isolated profile and default settings, measured the first request: 50,004 bytes with the server and 49,391 without it, so the server adds 613 bytes. Two repeats gave the same sizes. The request held the server instructions and the tool names, and no tool description or schema: the tools were deferred. With a deny rule for `mcp__devdigest__run_agent_on_pr` in `settings.json`, that name left the list and four names remained.
 
 ### Desktop Code tab
 
-A Code tab session inside this repository used the user-scope server and the real API. The tools were deferred and were loaded through `ToolSearch`. `list_agents` worked, and so did the error of `get_blast_radius`. A session from a folder outside this repository was not tried.
+On 2026-12-04 a Code tab session inside this repository used the user-scope server and the real API. The tools were deferred and were loaded through `ToolSearch`. `list_agents` worked, and so did the error of `get_blast_radius`.
+
+On 2026-12-05 the user ran a Code tab session in an empty folder outside this repository:
+
+- The session listed the five agents through `list_agents`.
+- Then, with the API stopped, it was asked to run the Security Reviewer on pull request 8. The user reported an interactive permission prompt and allowed it. The call failed because DevDigest was unavailable, and the database got no run.
+- Denying the prompt in the app was not tried.
+
+**A stopped API did not prevent a paid run.** The same request, sent on 2026-12-05 in a desktop session inside this repository while the API was down, ended in a paid run. The model started the API itself with `pnpm dev` in `server/` and then ran the review: `approve`, score 100, no findings, cost $0.0015. Whether a permission prompt appeared in that session is not known. The lesson is in [INSIGHTS.md](INSIGHTS.md) (2026-12-05).
 
 ### Paid runs
 
-Two paid runs were made, each approved separately. Both used a fresh `claude -p` session in an empty folder outside this repository, a strict MCP configuration and not the user-scope entry, and the built server against the real API through a loopback forwarder that allows one `POST`. In both, the Security Reviewer was asked to review pull request 8, which has about 119 changed files in the review.
+On 2026-12-04 two paid runs were made, each approved separately. Both used a fresh `claude -p` session in an empty folder outside this repository, a strict MCP configuration and not the user-scope entry, and the built server against the real API through a loopback forwarder that allows one `POST`. In both, the Security Reviewer was asked to review pull request 8, which has about 119 changed files in the review.
 
 **The first run failed** after about 1 s, with about 100,000 estimated prompt tokens.
 
@@ -744,11 +770,27 @@ Two paid runs were made, each approved separately. Both used a fresh `claude -p`
 - The server sent exactly one `POST`, and the number of runs in the database went up by exactly one.
 - The verdict was `approve`, with score 94, no blockers, and two findings, both `SUGGESTION` in the `security` category, so none was critical. Grounding was 2/2.
 - The answer named both findings. Compared with the saved review in the database, files, line ranges, and severities matched for both. The titles were translated, which counts as a match by the rule above.
-- DevDigest Studio was not opened.
+- DevDigest Studio was not opened that day. It was [checked on 2026-12-05](#devdigest-studio).
+
+**Cancel and rejoin worked** on 2026-12-05, in one paid run that the user approved. A scratch MCP SDK client, not a Claude client, used the real API through a forwarder that lets at most one `POST` through. The agent was the Security Reviewer.
+
+- The first `run_agent_on_pr` call was aborted after 25 s.
+- The same call 3 s later returned `done` with `reuse` `active` and the same run, with one `POST` in all.
+- The run took 50 s and cost $0.0059: `comment`, score 70, four findings, no blockers.
+- A third call, made after that result had been delivered, tried a second `POST`, as the [delivery rule](#delivery-and-recovered-results) says it should. The forwarder blocked it with 403, so the error that this call returned came from the forwarder.
+
+Another paid run of 2026-12-05 came from a [desktop session](#desktop-code-tab) that started the stopped API itself.
+
+### DevDigest Studio
+
+On 2026-12-05 the "Agent runs" tab of pull request 8 showed the two paid runs of 2026-12-04:
+
+- The successful run, made through this server, had the same verdict, score, and two findings as recorded under [Paid runs](#paid-runs), and a cost of $0.0088.
+- The earlier failed run showed only `Review failed`.
 
 ### Timing
 
-The repository had 9 pull requests, of which 8 were already imported, so this does not measure the first import of a new repository.
+These measurements are of 2026-12-04. The repository had 9 pull requests, of which 8 were already imported, so this does not measure the first import of a new repository.
 
 - `GET /repos/:id/pulls` took 2.2 s on the first read and 0.7 s on the second.
 - Preparation, from the first agents read to the `POST`:
@@ -758,19 +800,18 @@ The repository had 9 pull requests, of which 8 were already imported, so this do
 | Failed | about 4.8 s | 0.7 s | 2.5 s | 16 ms |
 | Succeeded | about 3.9 s | 0.7 s | 1.6 s | 10 ms |
 
-- The successful review took 121 s (`agent_runs.duration_ms` 121,458), with 112,236 tokens in, 12,790 out, and a reported cost of $0.0088. The whole client session took 133 s.
+- The successful review of that day took 121 s (`agent_runs.duration_ms` 121,458), with 112,236 tokens in, 12,790 out, and a reported cost of $0.0088. The whole client session took 133 s.
 
-Older runs stored in the same database are not part of the acceptance. The Security Reviewer had 5 done runs, 21 s on average and 72 s at most. The General Reviewer had 14, 70 s on average and 173 s at most. So a review can outlast the default wait of 100 s, as the successful paid run did. The call then ends as `running`, and `get_findings` reads the result.
+Older runs stored in the same database are not part of the acceptance. The Security Reviewer had 5 done runs, 21 s on average and 72 s at most. The General Reviewer had 14, 70 s on average and 173 s at most. So a review can outlast the default wait of 100 s, as the successful paid run of 2026-12-04 did. The call then ends as `running`, and `get_findings` reads the result.
 
 ### Not verified yet
 
 | Check | Result |
 | --- | --- |
 | The first import of a new repository | Not measured |
-| DevDigest Studio's view of a run made through this server | Not checked |
-| An interactive permission prompt for `run_agent_on_pr` | Not observed |
-| A live client timeout or cancel against the five-tool server | Not verified |
-| The desktop Code tab from a folder outside this repository | Not verified |
+| Denying the permission prompt in the desktop app | Not tried |
+| An interactive permission prompt for `run_agent_on_pr` in the terminal | Not observed |
+| Stop or a client timeout in a live Claude client against the five-tool server | Not verified |
 | The VS Code extension | Not verified |
 | Codex: connection, tool search, permission prompt, timeout, cancellation, and `disabled_tools` | Not verified |
 | `npm link` | Not tried, because it was not requested |
