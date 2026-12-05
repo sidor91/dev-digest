@@ -2,11 +2,12 @@
 
 Use the TOML definitions below to see the full instructions for each project role.
 
-Each role has a Claude Code mirror in [`.claude/agents/<role>.md`](../../.claude/agents/) with the same instructions. Change both files in the same commit. The Claude mirrors set their access in frontmatter: `researcher`, `implementation-planner`, `architecture-reviewer`, and `plan-verifier` cannot edit files. See the [Claude Code section](../../CLAUDE.md#claude-code) for launching them.
+Each role has a Claude Code mirror in [`.claude/agents/<role>.md`](../../.claude/agents/) with the same instructions. Change both files in the same commit. The Claude mirrors set their access in frontmatter: `researcher`, `implementation-planner`, `architecture-reviewer`, and `plan-verifier` cannot edit files. `spec-creator` writes only in `docs/prd/`, `docs/specs/`, and `docs/adr/`, enforced by a PreToolUse hook in Claude Code. See the [Claude Code section](../../CLAUDE.md#claude-code) for launching them.
 
 | Agent | Responsibility | Model and reasoning effort | Input | Output |
 | --- | --- | --- | --- | --- |
 | [`researcher`](researcher.toml) | Investigates DevDigest or an external question and checks its evidence. | `gpt-6.1-terra`, effort resolved at launch | A concrete question with scope and a revision, version, or date range where relevant. | An evidence report in chat with conclusions, citations, and open questions. |
+| [`spec-creator`](spec-creator.toml) | Writes draft PRDs, feature specs with EARS acceptance criteria, and ADRs, and returns questions and proposals for the user. | `gpt-6.1-sol`, `high` | The request, any `researcher` findings, design file paths, and the creation date. | Draft documents in `docs/prd/`, `docs/specs/`, and `docs/adr/`, with questions and proposals in chat. |
 | [`implementation-planner`](implementation-planner.toml) | Reviews the supplied requirements, asks the user's questions and the execution mode, recommends improvements, and turns the requirements into an implementable plan. Writes no specifications. | `gpt-6.1-sol`, `high` | A specification, ticket, or task with acceptance criteria, any answers from the user, and the relevant checkout. | A requirements review with questions and recommendations, then a Markdown Development Plan in chat with cited acceptance criteria, ordered steps, skill paths, execution, and verification. |
 | [`implementer`](implementer.toml) | Executes the supplied plan across the affected packages and verifies its own changes. | `gpt-6.1-terra`, `high` | The Development Plan and the checkout it applies to. | A workspace diff and a Markdown implementation report with applied skills, check results, deviations, and blockers. |
 | [`test-writer`](test-writer.toml) | Writes focused UI and backend tests using the existing package setup. | Resolved at launch | A behavior or acceptance criterion, the public interface to exercise, and authorized test paths. | Test changes and a RED report with the failing assertion, applied skills, and rerun command. |
@@ -19,6 +20,7 @@ Each role has a Claude Code mirror in [`.claude/agents/<role>.md`](../../.claude
 Codex subagents inherit the parent session's sandbox and approval policy. Set the sandbox in the parent before delegation. [Codex sandbox and approval controls](https://learn.chatgpt.com/docs/agent-configuration/subagents#approvals-and-sandbox-controls)
 
 - Use a `read-only` parent session for `researcher`, `implementation-planner`, `architecture-reviewer`, and `plan-verifier`. Set `--ask-for-approval never` in CLI reviews. For `architecture-reviewer`, configure inherited external tools for read access or leave them disabled. Its role disables permission requests, apps, and plugins. [MCP tool permissions](https://learn.chatgpt.com/docs/extend/mcp?surface=cli#configuration-reference)
+- Use a `workspace-write` parent session for `spec-creator`. Codex cannot restrict a custom agent to paths, so its write limits are in its instructions only. Check `git status` after each run and revert anything outside `docs/prd/`, `docs/specs/`, and `docs/adr/`.
 - Use a `workspace-write` parent session for `implementer`, `test-writer`, and `doc-writer` when making authorized edits and running local checks. Commits, pushes, PR operations, and deployment require separate authorization.
 
 ## Launch a named role
@@ -38,24 +40,31 @@ codex --ask-for-approval never exec --sandbox read-only --model gpt-6.1-sol \
 
 ## Handoffs
 
-1. Send the requirements and any `researcher` findings to
-   `implementation-planner`. It reviews the requirements and returns questions
-   for the user, including whether to run multi-agent or single-agent. Ask the
-   user and send the answers back. The Development Plan identifies the public
-   interfaces, expected behavior, and verification steps. In single-agent mode
-   the parent session executes the plan itself instead of steps 2 to 5 and
-   then runs the completion review.
-2. For each behavior, give `test-writer` the criterion, the interface to
+1. Send the request, any `researcher` findings, the design file paths, and the
+   creation date to `spec-creator`. It returns draft documents with questions
+   and proposals for the user. Ask the user, send the answers back, and repeat
+   until no blocking question remains. Ask the user to approve each draft
+   explicitly and pass the approval to `spec-creator`, which then sets
+   `approved` (`accepted` for an ADR). Skip this step for small changes with no
+   new user-visible behavior or module contract.
+2. Send the approved spec (or, for a small change, the ticket or task) and any
+   `researcher` findings to `implementation-planner`. It reviews the
+   requirements and returns questions for the user, including whether to run
+   multi-agent or single-agent. Ask the user and send the answers back. The
+   Development Plan identifies the public interfaces, expected behavior, and
+   verification steps. In single-agent mode the parent session executes the
+   plan itself instead of steps 3 to 6 and then runs the completion review.
+3. For each behavior, give `test-writer` the criterion, the interface to
    exercise, and the authorized test paths. The handoff to `implementer`
    includes the test, its rerun command and the observed RED assertion failure.
-3. Give `implementer` the same criterion and RED evidence. Implement the
+4. Give `implementer` the same criterion and RED evidence. Implement the
    smallest change for that scenario and rerun the same test for GREEN before
    taking the next scenario.
-4. Give `architecture-reviewer` the reviewed snapshot and
+5. Give `architecture-reviewer` the reviewed snapshot and
    `plan-verifier` the snapshot, complete plan, requirements, and check
    results. Use the findings and item statuses to resolve gaps. The caller
    coordinates independent security review.
-5. Give `doc-writer` the verified behavior or proposed material and the
+6. Give `doc-writer` the verified behavior or proposed material and the
    documentation scope. The caller runs the completion review.
    [PR Self Review](../../.claude/skills/pr-self-review/SKILL.md)
 
@@ -64,6 +73,7 @@ codex --ask-for-approval never exec --sandbox read-only --model gpt-6.1-sol \
 | Role | Rule in the agent definition | Sources |
 | --- | --- | --- |
 | Shared guidance | Use the root and affected package guidance, read local insights, and open the project skills applicable to the task. | [DevDigest instructions](../../AGENTS.md), [Engineering Insights](../../.claude/skills/engineering-insights/SKILL.md), [DevDigest skill catalog](../../.claude/skills/README.md#catalog), [OpenAI Build skills](https://learn.chatgpt.com/docs/build-skills) |
+| `spec-creator` | Write drafts in the three document folders from the supplied request, with EARS acceptance criteria, provenance tags, and open questions instead of assumptions. | [Spec guide](../../docs/specs/README.md), [EARS](https://alistairmavin.com/ears/), [Mavin et al., "Easy Approach to Requirements Syntax (EARS)", RE'09](https://doi.org/10.1109/RE.2009.9), [Nygard, "Documenting Architecture Decisions"](https://www.cognitect.com/blog/2011/11/15/documenting-architecture-decisions), [Claude Code hooks](https://code.claude.com/docs/en/hooks), [Claude Code sub-agents](https://code.claude.com/docs/en/sub-agents), [Codex subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents) |
 | `implementation-planner` | Plan against the supplied requirements without writing them. Raise ambiguous or conflicting requirements as questions for the user. Trace module and contract ownership and describe how to verify each cited acceptance criterion. | [DevDigest architecture](../../README.md#architecture), [OpenAI Cookbook on staged development](https://developers.openai.com/cookbook/examples/codex/iterating-development-workflows-with-codex) |
 | `implementer` | Execute the supplied scope, record observed checks and any gaps, then hand off for independent review. | [DevDigest testing strategy](../../TESTING.md), [PR Self Review](../../.claude/skills/pr-self-review/SKILL.md), [OpenAI Cookbook on verification and handoff](https://developers.openai.com/cookbook/examples/codex/iterating-development-workflows-with-codex) |
 | `test-writer` | Use the package test setup and capture a behavior failure before implementation. | [Testing strategy](../../TESTING.md), [React Testing Library](../../.claude/skills/react-testing-library/SKILL.md), [Onion Architecture](../../.claude/skills/onion-architecture/SKILL.md) |

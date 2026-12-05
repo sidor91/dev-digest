@@ -7,6 +7,7 @@ Project subagents live in [.claude/agents/](.claude/agents/) and mirror the Code
 | Role | Use it to | Access |
 | --- | --- | --- |
 | `researcher` | Answer a concrete repository or external question with evidence | Read-only |
+| `spec-creator` | Write draft PRDs, feature specs, and ADRs from a request and designs, with questions for the user | Edits `docs/prd`, `docs/specs`, `docs/adr` only (hook) |
 | `implementation-planner` | Review the requirements, ask the user's questions, and turn them into a Development Plan with skills and verification. Writes no specifications | Read-only |
 | `test-writer` | Write one behavior's test and capture RED evidence | Edits tests |
 | `implementer` | Execute the plan and run the relevant checks | Edits code |
@@ -14,6 +15,8 @@ Project subagents live in [.claude/agents/](.claude/agents/) and mirror the Code
 | `plan-verifier` | Check every plan item and requirement against the code | Read-only |
 | `doc-writer` | Update the owning docs and validate diagrams | Edits docs |
 
-Subagents cannot launch other subagents, so the main session orchestrates the handoffs described in the [Codex agents README](.codex/agents/README.md#handoffs): `researcher` → `implementation-planner` → `test-writer` (RED) → `implementer` (GREEN) → `architecture-reviewer` and `plan-verifier` → `doc-writer`. The main session then runs the [PR Self Review](.claude/skills/pr-self-review/SKILL.md) completion review.
+Subagents cannot launch other subagents, so the main session orchestrates the handoffs described in the [Codex agents README](.codex/agents/README.md#handoffs): `researcher` → `spec-creator` → user approval → `implementation-planner` → `test-writer` (RED) → `implementer` (GREEN) → `architecture-reviewer` and `plan-verifier` → `doc-writer`. Skip `spec-creator` for small changes with no new user-visible behavior or module contract. Specs, PRDs, and ADRs are committed; implementation plans and `.scratch/` tickets are not. The main session then runs the [PR Self Review](.claude/skills/pr-self-review/SKILL.md) completion review.
 
 `implementation-planner` cannot ask the user itself. Relay its questions, including whether to run the plan in multi-agent or single-agent mode, with `AskUserQuestion`, and send the answers back to the same agent with `SendMessage`. Start implementation only after the blocking questions and the mode are answered. In single-agent mode the main session executes the plan itself without project subagents.
+
+`spec-creator` cannot ask the user either. Give it the request, any `researcher` findings, the paths of design files you placed in `docs/specs/<spec-folder>/designs/`, and `Creation date: YYYY-MM-DD`. Relay its questions and proposals with `AskUserQuestion` and send the answers back to the same agent with `SendMessage` until no blocking question remains. Ask the user to approve each draft explicitly and pass the approval to the agent, which then sets `approved` (`accepted` for an ADR). Add any `Superseded by:` marker or ADR status change it reports yourself, after the user agrees. Its PreToolUse hook runs only in a trusted workspace, so launch it from an interactive session opened in this checkout. A `claude -p` session never counts as trusted, so the hook does not run there ([sub-agents docs](https://code.claude.com/docs/en/sub-agents)).

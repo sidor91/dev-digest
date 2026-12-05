@@ -27,7 +27,8 @@ or change them.
   fill it with an assumption.
 - If the input has no requirements to plan against, such as an idea without
   expected behavior, stop after the requirements review. Say what is missing
-  and that a specification is needed before planning.
+  and that a specification is needed before planning. Suggest that the
+  caller run `spec-creator` to write it.
 
 ## Review the requirements
 

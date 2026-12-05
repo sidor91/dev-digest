@@ -4,7 +4,7 @@ Reusable AI skills that provide specialized knowledge and workflows. Canonical l
 
 ## Catalog
 
-The `implementation-planner` and `implementer` roles ([Codex](../../.codex/agents/README.md) and [Claude Code](../agents/)) follow [Engineering Insights](engineering-insights/SKILL.md) at the start of every task.
+The `spec-creator`, `implementation-planner`, and `implementer` roles ([Codex](../../.codex/agents/README.md) and [Claude Code](../agents/)) follow [Engineering Insights](engineering-insights/SKILL.md) at the start of every task.
 
 For each planning or implementation step, open only the implementation skills whose rows match the affected behavior or files. Multiple rows can apply. `implementation-planner` reads the matching skills to capture implementation constraints and lists their paths in the plan. `implementer` checks the selection against the current code and reads the relevant skills before the corresponding changes.
 

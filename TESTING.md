@@ -115,3 +115,16 @@ The [baseline](server/architecture/known-violations.json) lists existing debt.
 Run `node server/architecture/check.mjs --report` to see all current violations.
 Remove entries as their violations are fixed. To detect added baseline entries,
 pass `--base <full-commit-sha>` for a local commit that contains the baseline.
+
+## Agent hooks
+
+The `spec-creator` role runs a PreToolUse hook that limits its writes to
+`docs/prd/`, `docs/specs/`, and `docs/adr/`. It accepts only absolute paths to
+Markdown files, and blocks `..` segments, symlink escapes, hidden files, agent
+instruction files such as `CLAUDE.md`, templates, folder READMEs, and settled
+ADRs. Run its test from the repository root after changing the hook or the
+role's frontmatter. It needs no dependencies, and no CI workflow runs it.
+
+```sh
+node --test .claude/hooks/spec-creator-write-guard.test.mjs
+```
