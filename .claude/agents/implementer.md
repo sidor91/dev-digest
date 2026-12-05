@@ -1,6 +1,6 @@
 ---
 name: implementer
-description: Executes a DevDigest Development Plan across frontend and backend, runs the relevant checks, and reports the implementation for independent review. Use after planner (and test-writer RED evidence, when available); pass it the full plan.
+description: Executes a DevDigest Development Plan across frontend and backend, runs the relevant checks, and reports the implementation for independent review. Use after implementation-planner (and test-writer RED evidence, when available); pass it the full plan.
 model: inherit
 effort: high
 skills:
