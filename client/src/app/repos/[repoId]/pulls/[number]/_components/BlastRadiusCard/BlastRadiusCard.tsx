@@ -4,14 +4,14 @@ import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Icon } from "@devdigest/ui";
 import type { BlastCaller, BlastDegradedReason, BlastRadius, ChangedSymbol, DownstreamImpact } from "@devdigest/shared";
-import { usePullBlast } from "@/lib/hooks/blast";
+import { usePullBlast, useResyncRepoIntel } from "@/lib/hooks";
 import { githubBlobUrl } from "@/lib/github-urls";
 import { blastCounts, type BlastCounts } from "./blastCounts";
 import styles from "./BlastRadiusCard.module.css";
 
 export interface BlastRadiusCardProps {
   prId: string | null;
-  /** Used by the resync action (ticket 04). */
+  /** Repository the degraded marker's resync action reindexes. */
   repoId: string;
   headSha: string;
   repoFullName: string | null;
@@ -109,14 +109,19 @@ function BlastRow({ impact, callable, repoFullName, linkSha }: BlastRowProps) {
   );
 }
 
-/** Says the map may be missing callers, and why; a degraded map without a reason reads as `no_data`. */
-function DegradedMarker({ reason }: { reason: BlastDegradedReason | undefined }) {
+/** Says the map may be missing callers, and why; a degraded map without a reason reads as `no_data`.
+    The resync button only queues a reindex of the repository; it does not refresh this map. */
+function DegradedMarker({ reason, repoId }: { reason: BlastDegradedReason | undefined; repoId: string }) {
   const t = useTranslations("blast");
+  const resync = useResyncRepoIntel(repoId);
   const label = t("degraded.label");
   return (
     <div role="note" aria-label={label} className={styles.degraded}>
       <strong className={styles.degradedLabel}>{label}</strong>
       <p className={styles.degradedReason}>{t(`degraded.reason.${reason ?? "no_data"}`)}</p>
+      <button type="button" className={styles.resync} disabled={resync.isPending} onClick={() => resync.mutate()}>
+        {resync.isPending ? t("resyncing") : t("resync")}
+      </button>
     </div>
   );
 }
@@ -126,7 +131,14 @@ function isCallable(changedSymbols: ChangedSymbol[], symbol: string): boolean {
   return match != null && CALLABLE_KINDS.has(match.kind);
 }
 
-function BlastBody({ blast, headSha, repoFullName }: { blast: BlastRadius; headSha: string; repoFullName: string | null }) {
+interface BlastBodyProps {
+  blast: BlastRadius;
+  repoId: string;
+  headSha: string;
+  repoFullName: string | null;
+}
+
+function BlastBody({ blast, repoId, headSha, repoFullName }: BlastBodyProps) {
   const t = useTranslations("blast");
   // Caller lines refer to the indexed commit; fall back to the PR head when the server did not say.
   const linkSha = blast.link_sha ?? headSha;
@@ -137,7 +149,7 @@ function BlastBody({ blast, headSha, repoFullName }: { blast: BlastRadius; headS
   return (
     <>
       <BlastStats counts={blastCounts(blast)} />
-      {isDegraded && <DegradedMarker reason={blast.reason} />}
+      {isDegraded && <DegradedMarker reason={blast.reason} repoId={repoId} />}
       {showNoCallers && <p className={styles.message}>{t("noDownstream", { count: blast.changed_symbols.length })}</p>}
       {hasDownstream && (
         <ul className={styles.rows}>
@@ -157,7 +169,7 @@ function BlastBody({ blast, headSha, repoFullName }: { blast: BlastRadius; headS
   );
 }
 
-export function BlastRadiusCard({ prId, headSha, repoFullName }: BlastRadiusCardProps) {
+export function BlastRadiusCard({ prId, repoId, headSha, repoFullName }: BlastRadiusCardProps) {
   const t = useTranslations("blast");
   const blast = usePullBlast(prId);
   return (
@@ -168,7 +180,7 @@ export function BlastRadiusCard({ prId, headSha, repoFullName }: BlastRadiusCard
       ) : blast.isError ? (
         <p role="alert" className={styles.message}>{t("error")}</p>
       ) : (
-        <BlastBody blast={blast.data} headSha={headSha} repoFullName={repoFullName} />
+        <BlastBody blast={blast.data} repoId={repoId} headSha={headSha} repoFullName={repoFullName} />
       )}
     </section>
   );

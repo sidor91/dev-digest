@@ -42,6 +42,19 @@
 }
 .degradedLabel { display: block; color: var(--warn); font-weight: 600; }
 .degradedReason { margin: 2px 0 0; color: var(--text-secondary); }
+.resync {
+  margin-top: 8px;
+  padding: 3px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.resync:hover:not(:disabled) { background: var(--bg-hover); }
+.resync:disabled { cursor: default; opacity: .6; }
 .rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
 .row { border-bottom: 1px solid var(--border); }
 .rowToggle {

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, expect, it, vi } from "vitest";
@@ -290,4 +290,54 @@ it("shows the direct-callers-only note", async () => {
   const card = await screen.findByRole("region", { name: "Blast radius" });
   await within(card).findByRole("list", { name: "Blast radius counts" });
   expect(within(card).getByText("Direct callers only. Transitive impact is not checked.")).toBeInTheDocument();
+});
+
+it("posts a resync from the degraded marker, shows a pending state while it runs", async () => {
+  const degraded = {
+    changed_symbols: [{ name: "rateLimit", file: "src/rate.ts", kind: "function" }],
+    downstream: [],
+    summary: "server summary that the card must not rely on",
+    degraded: true,
+    reason: "index_failed",
+  };
+  let finishResync: (response: Response) => void = () => {};
+  const resync = new Promise<Response>((resolve) => {
+    finishResync = resolve;
+  });
+  const fetch = vi.fn(async (url: string, _init?: RequestInit) => {
+    if (url.includes("/repos/repo-1/resync")) return resync;
+    return Response.json(degraded);
+  });
+  vi.stubGlobal("fetch", fetch);
+  renderCard();
+
+  const marker = await screen.findByRole("note", { name: messages.degraded.label });
+  const button = within(marker).getByRole("button", { name: "Resync index" });
+  expect(button).toBeEnabled();
+
+  fireEvent.click(button);
+
+  await waitFor(() => {
+    const call = fetch.mock.calls.find(([url]) => String(url).includes("/repos/repo-1/resync"));
+    expect(call).toBeDefined();
+    expect(call?.[1]?.method).toBe("POST");
+  });
+  const pending = within(marker).getByRole("button", { name: "Resyncing…" });
+  expect(pending).toBeDisabled();
+  expect(within(marker).queryByRole("button", { name: "Resync index" })).not.toBeInTheDocument();
+
+  await act(async () => {
+    finishResync(Response.json({ status: "queued" }));
+  });
+  await waitFor(() => expect(within(marker).getByRole("button", { name: "Resync index" })).toBeEnabled());
+  expect(within(marker).queryByRole("button", { name: "Resyncing…" })).not.toBeInTheDocument();
+});
+
+it("does not show the resync button when the map is not degraded", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (_url: string) => Response.json(blastFixture)));
+  renderCard();
+
+  const card = await screen.findByRole("region", { name: "Blast radius" });
+  await within(card).findByRole("list", { name: "Blast radius counts" });
+  expect(within(card).queryByRole("button", { name: /resync/i })).not.toBeInTheDocument();
 });
