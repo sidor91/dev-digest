@@ -1,4 +1,8 @@
 {
+  "title": "Blast radius",
+  "directOnly": "Direct callers only. Transitive impact is not checked.",
+  "loading": "Loading blast radius…",
+  "error": "Could not load the blast radius.",
   "stat": {
     "symbols": "symbols",
     "callers": "callers",
