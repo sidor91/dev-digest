@@ -114,6 +114,96 @@ describe.each(ERAS)('get_blast_radius over the %s protocol', (era) => {
     });
   });
 
+  describe('a pull request, repository or repo value that is not there', () => {
+    const PULL_NOT_FOUND = 'DevDigest does not have this pull request.';
+    const REPO_NOT_FOUND = 'This repository is not in DevDigest.';
+    const INVALID_REPO = 'The repo value is not a repository name.';
+    const NOT_FOUND = { status: 404, json: { error: { code: 'not_found', message: 'no' } } };
+    const paths = (fake: FakeApi) => fake.requests.map((r) => `${r.method} ${r.path}`);
+    const READ_BLAST = `GET /pulls/${f.PULL_ID}/blast`;
+
+    const known = () =>
+      new FakeApi()
+        .on('GET /repos', { json: f.apiRepos })
+        .on(`GET /repos/${f.REPO_ID}/pulls`, { json: f.apiPulls })
+        .on(READ_BLAST, { json: f.apiBlastRadius });
+
+    const expectFailure = (result: Awaited<ReturnType<typeof call>>, start: string) => {
+      expect(result.isError).toBe(true);
+      expect(result).not.toHaveProperty('structuredContent');
+      expect(singleText(result).startsWith(start)).toBe(true);
+    };
+
+    it('says pull_not_found for an unknown pr and never asks for its map', async () => {
+      const fake = await known().start();
+      try {
+        const result = await call(await connect(era, createServerFactory({ apiUrl: fake.url })), 'get_blast_radius', {
+          repo: 'acme/payments-api', pr: 9999,
+        });
+        expectFailure(result, PULL_NOT_FOUND);
+        expect(paths(fake)).toEqual(['GET /repos', `GET /repos/${f.REPO_ID}/pulls`]);
+      } finally {
+        await fake.close();
+      }
+    });
+
+    it('says pull_not_found when the map route answers 404 for the resolved pull', async () => {
+      const fake = await known().on(READ_BLAST, NOT_FOUND).start();
+      try {
+        const result = await call(await connect(era, createServerFactory({ apiUrl: fake.url })), 'get_blast_radius', {
+          repo: 'acme/payments-api', pr: 482,
+        });
+        expectFailure(result, PULL_NOT_FOUND);
+        expect(paths(fake)).toEqual(['GET /repos', `GET /repos/${f.REPO_ID}/pulls`, READ_BLAST]);
+      } finally {
+        await fake.close();
+      }
+    });
+
+    it('resolves a cached id again before it calls the pull request unknown', async () => {
+      const fake = await known().start();
+      try {
+        const session = await connect(era, createServerFactory({ apiUrl: fake.url }));
+        const args = { repo: 'acme/payments-api', pr: 482 };
+        expect((await call(session, 'get_blast_radius', args)).isError ?? false).toBe(false);
+        fake.on(READ_BLAST, NOT_FOUND);
+        const before = fake.requests.length;
+        expectFailure(await call(session, 'get_blast_radius', args), PULL_NOT_FOUND);
+        expect(paths(fake).slice(before)).toEqual([
+          READ_BLAST, 'GET /repos', `GET /repos/${f.REPO_ID}/pulls`, READ_BLAST,
+        ]);
+      } finally {
+        await fake.close();
+      }
+    });
+
+    it('says repo_not_found for an unknown repository, as get_findings does, and reads no pulls', async () => {
+      const fake = await known().start();
+      try {
+        const result = await call(await connect(era, createServerFactory({ apiUrl: fake.url })), 'get_blast_radius', {
+          repo: 'acme/unknown-repo', pr: 482,
+        });
+        expectFailure(result, REPO_NOT_FOUND);
+        expect(paths(fake)).toEqual(['GET /repos']);
+      } finally {
+        await fake.close();
+      }
+    });
+
+    it('says invalid_repo for a malformed repo, before any request', async () => {
+      const fake = await known().start();
+      try {
+        const result = await call(await connect(era, createServerFactory({ apiUrl: fake.url })), 'get_blast_radius', {
+          repo: 'not a repo', pr: 482,
+        });
+        expectFailure(result, INVALID_REPO);
+        expect(fake.requests).toEqual([]);
+      } finally {
+        await fake.close();
+      }
+    });
+  });
+
   describe('schema violations', () => {
     it.each([
       ['repo missing', { pr: 1 }, 'repo'],
