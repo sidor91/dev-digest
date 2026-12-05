@@ -58,3 +58,5 @@ Record verified lessons from client work. Describe the symptom, cause, and reusa
 ## Session Notes
 
 ## Open Questions
+
+- 2026-12-05 — After a successful resync from the blast radius degraded marker, the card keeps showing the old degraded map. `useResyncRepoIntel` invalidates only `["repo-intel-state", repoId]`, the PR page does not observe that query, and the `["blast", prId]` query has the default 30 s `staleTime` with no focus refetch, while the POST only queues a reindex. Should the card refresh the map once the index state's `lastIndexedSha` advances (poll `useRepoIntelStatus` and invalidate `["blast", prId]` in the hooks layer)? Next check: resync a degraded repository in the browser and time when the marker clears. Evidence: `client/src/lib/hooks/repo-intel.ts` (`useResyncRepoIntel`), `client/src/lib/providers.tsx` (query defaults) and `client/src/app/repos/[repoId]/pulls/[number]/_components/BlastRadiusCard/BlastRadiusCard.tsx` (`DegradedMarker`).
