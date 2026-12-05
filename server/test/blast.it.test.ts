@@ -183,6 +183,35 @@ d('Blast radius HTTP route', () => {
     } finally { await app.close(); }
   });
 
+  it('reports no_data as degraded when the flag is on and the index state is missing or degraded', async () => {
+    const cases: { name: string; indexState: Partial<IndexState> }[] = [
+      {
+        name: 'degraded-no-index-state',
+        indexState: {
+          status: 'degraded', filesIndexed: 0, filesSkipped: 0, durationMs: 0, reason: 'no_data',
+          lastIndexedSha: '', degraded: true, degradedReason: 'no_data',
+        },
+      },
+      {
+        name: 'degraded-stored-degraded',
+        indexState: { status: 'degraded', degraded: true, degradedReason: 'index_failed' },
+      },
+    ];
+    for (const c of cases) {
+      const pr = await seedPull(c.name, 'pr-head-sha');
+      const { stub } = stubRepoIntel('indexed-sha', { indexState: c.indexState });
+      const config = loadConfig({ ...process.env, NODE_ENV: 'test', REPO_INTEL_ENABLED: 'true' } as NodeJS.ProcessEnv);
+      const app = await buildApp({ config, db: pg.handle.db, overrides: { secrets: new MockSecretsProvider(), repoIntel: stub } });
+      try {
+        const res = await app.inject({ method: 'GET', url: `/pulls/${pr.id}/blast` });
+        expect(res.statusCode, c.name).toBe(200);
+        const body = BlastRadius.parse(res.json());
+        expect(body.degraded, c.name).toBe(true);
+        expect(body.reason, c.name).toBe('no_data');
+      } finally { await app.close(); }
+    }
+  });
+
   it('answers 404 for a pull of another workspace and 422 for a malformed id without reading the index', async () => {
     const db = pg.handle.db;
     const [foreignWorkspace] = await db.insert(t.workspaces).values({ name: 'Foreign Blast' }).returning();

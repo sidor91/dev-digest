@@ -22,5 +22,7 @@ export function degradedFor(input: DegradedInput): DegradedVerdict {
   if (state.degradedReason === 'repo_too_large' || state.reason === 'repo_too_large') {
     return { degraded: true, reason: 'repo_too_large' };
   }
+  // The facade synthesises a degraded `no_data` state when no index row exists.
+  if (state.status === 'degraded' || state.degraded === true) return { degraded: true, reason: 'no_data' };
   return { degraded: false };
 }
