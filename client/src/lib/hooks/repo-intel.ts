@@ -25,7 +25,7 @@ export interface RepoIntelState {
 
 /** GET /repos/:id/index-state → current repo-intel index state.
     While `poll` is true, refetch on an interval so a running resync's result
-    becomes visible. The caller (ProjectContextView) owns when to stop polling
+    becomes visible. The caller (useBlastResync in hooks/blast.ts) owns when to stop polling
     (the status enum is terminal-only, so completion is detected by watching
     `lastIndexedSha`/`updatedAt` advance, not by status). */
 export function useRepoIntelStatus(repoId: string | null | undefined, poll = false) {

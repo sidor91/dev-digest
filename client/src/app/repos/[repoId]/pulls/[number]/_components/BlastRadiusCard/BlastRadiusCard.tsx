@@ -4,7 +4,7 @@ import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Icon } from "@devdigest/ui";
 import type { BlastCaller, BlastDegradedReason, BlastRadius, ChangedSymbol, DownstreamImpact } from "@devdigest/shared";
-import { usePullBlast, useResyncRepoIntel } from "@/lib/hooks";
+import { useBlastResync, usePullBlast } from "@/lib/hooks";
 import { githubBlobUrl } from "@/lib/github-urls";
 import { blastCounts, type BlastCounts } from "./blastCounts";
 import styles from "./BlastRadiusCard.module.css";
@@ -110,17 +110,17 @@ function BlastRow({ impact, callable, repoFullName, linkSha }: BlastRowProps) {
 }
 
 /** Says the map may be missing callers, and why; a degraded map without a reason reads as `no_data`.
-    The resync button only queues a reindex of the repository; it does not refresh this map. */
+    The resync button queues a reindex of the repository and stays busy while the card polls the index state. */
 function DegradedMarker({ reason, repoId }: { reason: BlastDegradedReason | undefined; repoId: string }) {
   const t = useTranslations("blast");
-  const resync = useResyncRepoIntel(repoId);
+  const resync = useBlastResync(repoId);
   const label = t("degraded.label");
   return (
     <div role="note" aria-label={label} className={styles.degraded}>
       <strong className={styles.degradedLabel}>{label}</strong>
       <p className={styles.degradedReason}>{t(`degraded.reason.${reason ?? "no_data"}`)}</p>
-      <button type="button" className={styles.resync} disabled={resync.isPending} onClick={() => resync.mutate()}>
-        {resync.isPending ? t("resyncing") : t("resync")}
+      <button type="button" className={styles.resync} disabled={resync.isWorking} onClick={resync.start}>
+        {resync.isWorking ? t("resyncing") : t("resync")}
       </button>
     </div>
   );

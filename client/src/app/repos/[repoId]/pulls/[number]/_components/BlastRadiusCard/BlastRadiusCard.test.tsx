@@ -7,6 +7,7 @@ import { BlastRadiusCard } from "./BlastRadiusCard";
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -320,7 +321,8 @@ it("shows the direct-callers-only note", async () => {
   expect(within(card).getByText("Direct callers only. Transitive impact is not checked.")).toBeInTheDocument();
 });
 
-it("posts a resync from the degraded marker, shows a pending state while it runs", async () => {
+it("posts a resync from the degraded marker and keeps polling the index state with the button disabled", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
   const degraded = {
     changed_symbols: [{ name: "rateLimit", file: "src/rate.ts", kind: "function" }],
     downstream: [],
@@ -332,10 +334,20 @@ it("posts a resync from the degraded marker, shows a pending state while it runs
   const resync = new Promise<Response>((resolve) => {
     finishResync = resolve;
   });
+  // The index state never advances: the same updatedAt on every answer.
+  const indexState = {
+    status: "full",
+    filesIndexed: 1,
+    filesSkipped: 0,
+    lastIndexedSha: "sha-1",
+    updatedAt: "2026-12-05T10:00:00.000Z",
+  };
   const fetch = vi.fn(async (url: string, _init?: RequestInit) => {
     if (url.includes("/repos/repo-1/resync")) return resync;
+    if (url.includes("/repos/repo-1/index-state")) return Response.json(indexState);
     return Response.json(degraded);
   });
+  const indexStateCalls = () => fetch.mock.calls.filter(([url]) => String(url).includes("/repos/repo-1/index-state")).length;
   vi.stubGlobal("fetch", fetch);
   renderCard();
 
@@ -357,8 +369,14 @@ it("posts a resync from the degraded marker, shows a pending state while it runs
   await act(async () => {
     finishResync(Response.json({ status: "queued" }));
   });
-  await waitFor(() => expect(within(marker).getByRole("button", { name: "Resync index" })).toBeEnabled());
-  expect(within(marker).queryByRole("button", { name: "Resyncing…" })).not.toBeInTheDocument();
+  // The POST resolved: the card now polls the index state (every 1.5 s) and stays pending.
+  const callsAfterPost = indexStateCalls();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(3000);
+  });
+  expect(indexStateCalls()).toBeGreaterThan(callsAfterPost);
+  expect(within(marker).getByRole("button", { name: "Resyncing…" })).toBeDisabled();
+  expect(within(marker).queryByRole("button", { name: "Resync index" })).not.toBeInTheDocument();
 });
 
 it("does not show the resync button when the map is not degraded", async () => {
