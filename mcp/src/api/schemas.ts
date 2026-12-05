@@ -78,3 +78,20 @@ export const conventionListSchema = z.array(
     evidence_end_line: z.int().nullable(),
   }),
 );
+
+// `GET /pulls/:id/blast` keeps the route's field names, because the tool returns the map as it is.
+export const blastRadiusSchema = z.object({
+  changed_symbols: z.array(z.object({ name: z.string(), file: z.string(), kind: z.string() })),
+  downstream: z.array(
+    z.object({
+      symbol: z.string(),
+      callers: z.array(z.object({ name: z.string(), file: z.string(), line: z.int() })),
+      endpoints_affected: z.array(z.string()),
+      crons_affected: z.array(z.string()),
+    }),
+  ),
+  summary: z.string(),
+  degraded: z.boolean().optional(),
+  reason: z.enum(['flag_off', 'index_failed', 'index_partial', 'repo_too_large', 'no_data']).optional(),
+  link_sha: z.string().optional(),
+});

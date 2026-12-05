@@ -39,6 +39,7 @@ export const ADAPTER_READS: readonly string[] = [
   'GET /pulls/:id/runs',
   'GET /pulls/:id/reviews',
   'GET /repos/:id/conventions',
+  'GET /pulls/:id/blast',
 ];
 
 /** The one request of each adapter operation. A new operation needs a row. */
@@ -50,6 +51,7 @@ export const ADAPTER_REQUESTS: Readonly<Record<keyof DevDigestApi, string>> = {
   listRuns: 'GET /pulls/:id/runs',
   listReviews: 'GET /pulls/:id/reviews',
   listConventions: 'GET /repos/:id/conventions',
+  getBlastRadius: 'GET /pulls/:id/blast',
   startReview: 'POST /pulls/:id/review',
 };
 

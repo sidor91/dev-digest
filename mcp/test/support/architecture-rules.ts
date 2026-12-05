@@ -26,6 +26,7 @@ export const ALLOWED_CLIENT_OPERATIONS: Readonly<Record<string, readonly string[
   listRuns: ['pullId', 'signal'],
   listReviews: ['pullId', 'signal'],
   listConventions: ['repoId', 'signal'],
+  getBlastRadius: ['pullId', 'signal'],
   startReview: ['pullId', 'agentId'],
 };
 

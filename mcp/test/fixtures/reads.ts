@@ -273,3 +273,40 @@ export const conventionRecords = [
   },
   { ...conventionRecord, rule: 'Use tabs.', status: 'rejected' },
 ];
+
+/**
+ * `GET /pulls/:id/blast` (server/src/modules/blast/http/routes.ts), the route's own
+ * field names. The canary sits in a field the MCP server does not consume.
+ */
+export const apiBlastRadius = {
+  changed_symbols: [
+    { name: 'rateLimit', file: 'src/rate.ts', kind: 'function' },
+    { name: 'unusedHelper', file: 'src/util.ts', kind: 'function' },
+  ],
+  downstream: [
+    {
+      symbol: 'rateLimit',
+      callers: [
+        { name: 'runNightly', file: 'src/jobs/nightly.ts', line: 7 },
+        { name: 'publicRouter', file: 'src/routes/public.ts', line: 23 },
+      ],
+      endpoints_affected: ['GET /public'],
+      crons_affected: ['0 * * * *'],
+    },
+  ],
+  summary: '2 symbols \u00b7 2 callers \u00b7 1 endpoint \u00b7 1 cron',
+  degraded: false,
+  link_sha: 'a1b2c3d4e5f6',
+};
+export const blastRadiusRecord = structuredClone(apiBlastRadius);
+
+/** A degraded map: nothing downstream, and the reason why. */
+export const apiBlastRadiusDegraded = {
+  changed_symbols: [],
+  downstream: [],
+  summary: '0 symbols \u00b7 0 callers \u00b7 0 endpoints \u00b7 0 crons',
+  degraded: true,
+  reason: 'index_partial',
+  link_sha: 'a1b2c3d4e5f6',
+};
+export const blastRadiusDegradedRecord = structuredClone(apiBlastRadiusDegraded);

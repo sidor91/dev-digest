@@ -4,6 +4,8 @@ import { Failure, type FailureKind } from '../application/failures.js';
 import type {
   AgentDirectory,
   AgentRecord,
+  BlastRadiusReader,
+  BlastRadiusRecord,
   ConventionDirectory,
   ConventionRecord,
   PullDirectory,
@@ -19,6 +21,7 @@ import type {
 } from '../application/ports.js';
 import {
   agentListSchema,
+  blastRadiusSchema,
   conventionListSchema,
   idSchema,
   pullDetailSchema,
@@ -56,7 +59,14 @@ const NOT_CONNECTED_CODES: ReadonlySet<unknown> = new Set([
  * only, so a caller cannot choose a method or a path.
  */
 export class DevDigestApi
-  implements AgentDirectory, RepositoryDirectory, PullDirectory, ReviewHistory, ConventionDirectory, ReviewStarter
+  implements
+    AgentDirectory,
+    RepositoryDirectory,
+    PullDirectory,
+    ReviewHistory,
+    ConventionDirectory,
+    BlastRadiusReader,
+    ReviewStarter
 {
   readonly #apiUrl: string;
 
@@ -149,6 +159,12 @@ export class DevDigestApi
       evidenceStartLine: convention.evidence_start_line,
       evidenceEndLine: convention.evidence_end_line,
     }));
+  }
+
+  async getBlastRadius(pullId: string, signal: AbortSignal): Promise<BlastRadiusRecord> {
+    const path = `/pulls/${checkedId(pullId)}/blast`;
+    // The schema keeps exactly the record's fields, and leaves out the optional ones the API left out.
+    return this.#get(path, blastRadiusSchema, signal, READ_TIMEOUT_MS, 'pull_not_found');
   }
 
   /** The one write. It starts a paid run. */

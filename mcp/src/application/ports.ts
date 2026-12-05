@@ -86,6 +86,26 @@ export interface ConventionRecord {
   readonly evidenceEndLine: number | null;
 }
 
+/** Why a blast radius map is incomplete. */
+export type BlastDegradedReason = 'flag_off' | 'index_failed' | 'index_partial' | 'repo_too_large' | 'no_data';
+
+/** The blast radius of a pull request, with the route's own field names. */
+export interface BlastRadiusRecord {
+  readonly changed_symbols: readonly { readonly name: string; readonly file: string; readonly kind: string }[];
+  readonly downstream: readonly {
+    readonly symbol: string;
+    readonly callers: readonly { readonly name: string; readonly file: string; readonly line: number }[];
+    readonly endpoints_affected: readonly string[];
+    readonly crons_affected: readonly string[];
+  }[];
+  readonly summary: string;
+  /** True when the map is incomplete; then `reason` says why. Absent when the API leaves it out. */
+  readonly degraded?: boolean;
+  readonly reason?: BlastDegradedReason;
+  /** Commit that the caller line numbers refer to. */
+  readonly link_sha?: string;
+}
+
 /** Read port for the repositories known to DevDigest. */
 export interface RepositoryDirectory {
   listRepos(signal: AbortSignal): Promise<readonly RepoRecord[]>;
@@ -120,6 +140,11 @@ export interface ReviewHistory {
 /** Read port for the coding conventions of a repository. */
 export interface ConventionDirectory {
   listConventions(repoId: string, signal: AbortSignal): Promise<readonly ConventionRecord[]>;
+}
+
+/** Read port for the blast radius of a pull request. */
+export interface BlastRadiusReader {
+  getBlastRadius(pullId: string, signal: AbortSignal): Promise<BlastRadiusRecord>;
 }
 
 /**

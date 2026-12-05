@@ -14,6 +14,7 @@ export const OPERATIONS: Record<keyof DevDigestApi, { call: (api: DevDigestApi) 
   listRuns: { call: (api) => api.listRuns(f.PULL_ID, signal), body: f.apiRuns },
   listReviews: { call: (api) => api.listReviews(f.PULL_ID, signal), body: [f.apiReview] },
   listConventions: { call: (api) => api.listConventions(f.REPO_ID, signal), body: f.apiConventions },
+  getBlastRadius: { call: (api) => api.getBlastRadius(f.PULL_ID, signal), body: f.apiBlastRadius },
   startReview: {
     call: (api) => api.startReview(f.PULL_ID, AGENT_ID),
     body: { pr_id: f.PULL_ID, runs: [{ run_id: f.RUN_ID, agent_id: AGENT_ID, agent_name: 'A' }], reviews: [] },

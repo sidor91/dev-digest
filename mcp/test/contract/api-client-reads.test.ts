@@ -82,6 +82,16 @@ const OPERATIONS: Operation[] = [
     body: f.apiConventions,
     expected: f.conventionRecords,
   },
+  {
+    name: 'getBlastRadius',
+    route: (id) => `/pulls/${id}/blast`,
+    id: f.PULL_ID,
+    call: (api, signal, id) => api.getBlastRadius(id, signal),
+    budgetMs: 10_000,
+    notFound: 'pull_not_found',
+    body: f.apiBlastRadius,
+    expected: f.blastRadiusRecord,
+  },
 ];
 const op = (name: string): Operation => OPERATIONS.find((o) => o.name === name)!;
 
@@ -376,6 +386,22 @@ const FIELDS: Record<string, Field[]> = {
     { path: '0.evidence_start_line', wrong: '12', whenNull: nulled('0.evidenceStartLine') },
     { path: '0.evidence_end_line', wrong: '18', whenNull: nulled('0.evidenceEndLine') },
   ],
+  getBlastRadius: [
+    { path: 'changed_symbols', wrong: {} },
+    { path: 'changed_symbols.0.name', wrong: 7 },
+    { path: 'changed_symbols.0.file', wrong: 7 },
+    { path: 'downstream', wrong: {} },
+    { path: 'downstream.0.symbol', wrong: 7 },
+    { path: 'downstream.0.callers', wrong: {} },
+    { path: 'downstream.0.callers.0.name', wrong: 7 },
+    { path: 'downstream.0.callers.0.file', wrong: 7 },
+    { path: 'downstream.0.callers.0.line', wrong: '7' },
+    { path: 'downstream.0.endpoints_affected', wrong: 'GET /public' },
+    { path: 'downstream.0.crons_affected', wrong: 'nightly' },
+    { path: 'summary', wrong: 7 },
+    { path: 'degraded', wrong: 'no', optional: true },
+    { path: 'link_sha', wrong: 7, optional: true },
+  ],
 };
 
 describe.each(Object.entries(FIELDS))('%s response shape', (name, fields) => {
@@ -453,6 +479,26 @@ describe('empty lists', () => {
 
   it('listReviews accepts a review without findings', async () => {
     await expectRecords(op('listReviews'), [{ ...f.apiReview, findings: [] }], [{ ...f.reviewRecord, findings: [] }]);
+  });
+});
+
+describe('blast radius values', () => {
+  it('keeps a degraded map with its reason', async () => {
+    await expectRecords(op('getBlastRadius'), f.apiBlastRadiusDegraded, f.blastRadiusDegradedRecord);
+  });
+
+  it.each(['flag_off', 'index_failed', 'index_partial', 'repo_too_large', 'no_data'])('keeps reason %s', async (reason) => {
+    await expectRecords(op('getBlastRadius'), { ...f.apiBlastRadiusDegraded, reason }, { ...f.blastRadiusDegradedRecord, reason });
+  });
+
+  it.each(['unknown', '', 'FLAG_OFF', 'constructor', null, 7])('is incompatible for reason %j', async (reason) => {
+    await expectIncompatible(op('getBlastRadius'), { ...f.apiBlastRadiusDegraded, reason });
+  });
+
+  it('accepts a map without degraded, reason and link_sha', async () => {
+    const { degraded: _d, link_sha: _l, ...bare } = f.apiBlastRadius;
+    const { degraded: _d2, link_sha: _l2, ...expected } = f.blastRadiusRecord;
+    await expectRecords(op('getBlastRadius'), bare, expected);
   });
 });
 
@@ -539,7 +585,7 @@ describe.each(RESPONSE_IDS)('%s response id %s', (name, path, recordPath) => {
 });
 
 describe('the adapter over all its reads', () => {
-  it('sends the seven GET routes of the plan and nothing else', async () => {
+  it('sends the eight GET routes of the plan and nothing else', async () => {
     fake.on('GET /agents', { json: apiAgents });
     for (const operation of OPERATIONS) script(operation, { json: operation.body });
     const api = new DevDigestApi(fake.url);
@@ -548,8 +594,8 @@ describe('the adapter over all its reads', () => {
       api.listAgents(signal),
       ...OPERATIONS.map((operation) => operation.call(api, signal, operation.id ?? '')),
     ]);
-    expect(results.map((r) => r.status)).toEqual(Array.from({ length: 7 }, () => 'fulfilled'));
-    expect(fake.requests).toHaveLength(7);
+    expect(results.map((r) => r.status)).toEqual(Array.from({ length: 8 }, () => 'fulfilled'));
+    expect(fake.requests).toHaveLength(8);
     expect(fake.requests.map(normalize).sort()).toEqual([...ADAPTER_READS].sort());
     for (const request of fake.requests) {
       expect(request.body).toBe('');
