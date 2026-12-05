@@ -130,4 +130,24 @@ d('Blast radius HTTP route', () => {
     const pr = await seedPull('link-head', 'pr-head-sha');
     expect(await linkShaFor(pr, '')).toBe(pr.headSha);
   });
+
+  it('answers 404 for a pull of another workspace and 422 for a malformed id without reading the index', async () => {
+    const db = pg.handle.db;
+    const [foreignWorkspace] = await db.insert(t.workspaces).values({ name: 'Foreign Blast' }).returning();
+    const [foreignRepo] = await db.insert(t.repos).values({ workspaceId: foreignWorkspace!.id, owner: 'foreign', name: 'blast', fullName: 'foreign/blast' }).returning();
+    const [foreignPr] = await db.insert(t.pullRequests).values({
+      number: 9, title: 'Foreign', author: 'reviewer', branch: 'feature', base: 'main',
+      headSha: 'head', baseSha: 'base', detailHeadSha: 'head', detailBaseSha: 'base',
+      workspaceId: foreignWorkspace!.id, repoId: foreignRepo!.id,
+    }).returning();
+    await db.insert(t.prFiles).values([{ prId: foreignPr!.id, path: 'src/rate.ts', additions: 4, deletions: 2 }]);
+    const { stub, blastCalls } = stubRepoIntel();
+    const config = loadConfig({ ...process.env, NODE_ENV: 'test', REPO_INTEL_ENABLED: 'true' } as NodeJS.ProcessEnv);
+    const app = await buildApp({ config, db, overrides: { secrets: new MockSecretsProvider(), repoIntel: stub } });
+    try {
+      expect((await app.inject({ method: 'GET', url: `/pulls/${foreignPr!.id}/blast` })).statusCode).toBe(404);
+      expect((await app.inject({ method: 'GET', url: '/pulls/not-a-uuid/blast' })).statusCode).toBe(422);
+      expect(blastCalls).toEqual([]);
+    } finally { await app.close(); }
+  });
 });
