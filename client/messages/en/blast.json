@@ -4,6 +4,7 @@
   "loading": "Loading blast radius…",
   "error": "Could not load the blast radius.",
   "stat": {
+    "label": "Blast radius counts",
     "symbols": "symbols",
     "callers": "callers",
     "endpoints": "endpoints",
