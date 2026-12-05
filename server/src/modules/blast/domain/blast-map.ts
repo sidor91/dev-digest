@@ -1,4 +1,5 @@
 import type { BlastCallerRow, BlastResult } from '../../repo-intel/types.js';
+import { classifyFile } from '../../reviews/domain/smart-diff/index.js';
 
 /**
  * The blast radius map in the wire shape of the shared `BlastRadius`
@@ -28,6 +29,11 @@ type FileFacts = NonNullable<BlastMapInput['factsByFile']>[string];
  * caller rank; ties keep the facade order. A symbol's affected endpoints and
  * crons come only from the files of its kept callers, deduplicated in ranked
  * caller order, so the facts of a dropped caller's file are never added.
+ * A caller in a test file (the smart-diff `tests` role) keeps its caller row,
+ * but its file's endpoints and crons are skipped: repo-intel's
+ * `extractEndpoints` records `app.inject` request objects in test files as
+ * endpoints, so their facts are test requests, not affected routes. The fix
+ * stays here because the indexer is not changed for the blast radius.
  */
 export function mapBlastRadius(result: BlastMapInput): BlastMap {
   const changedNames = new Set(result.changedSymbols.map((s) => s.name));
@@ -100,8 +106,8 @@ function topRank(sortedCallers: BlastCallerRow[]): number {
 }
 
 /**
- * Unique facts of the callers' files, first seen first. A file missing from
- * `factsByFile`, or no `factsByFile` at all, contributes nothing.
+ * Unique facts of the callers' files, first seen first. A test file, a file
+ * missing from `factsByFile`, or no `factsByFile` at all contributes nothing.
  */
 function factsFromCallerFiles(
   callers: BlastCallerRow[],
@@ -110,10 +116,16 @@ function factsFromCallerFiles(
 ): string[] {
   const unique = new Set<string>();
   for (const caller of callers) {
+    if (isTestFile(caller.file)) continue;
     const facts = factsByFile?.[caller.file];
     if (facts) for (const fact of pick(facts)) unique.add(fact);
   }
   return [...unique];
+}
+
+/** The repository's test-file convention, shared with the smart diff. */
+function isTestFile(path: string): boolean {
+  return classifyFile(path) === 'tests';
 }
 
 function declarationKey(name: string, file: string): string {

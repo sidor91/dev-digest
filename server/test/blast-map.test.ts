@@ -128,6 +128,40 @@ describe('mapBlastRadius: endpoints and crons from caller files', () => {
   });
 });
 
+describe('mapBlastRadius: callers in test files', () => {
+  const result = {
+    changedSymbols: [{ file: 'src/rate.ts', name: 'rateLimit', kind: 'function' }],
+    callers: [
+      { file: 'src/routes/public.ts', symbol: 'listItems', viaSymbol: 'rateLimit', line: 10, rank: 0.9 },
+      { file: 'server/test/repos.it.test.ts', symbol: 'listPullsTest', viaSymbol: 'rateLimit', line: 30, rank: 0.8 },
+      { file: 'src/__tests__/rate-helper.ts', symbol: 'helperCase', viaSymbol: 'rateLimit', line: 6, rank: 0.7 },
+      { file: 'src/foo.spec.ts', symbol: 'fooSpec', viaSymbol: 'rateLimit', line: 3, rank: 0.6 },
+    ],
+    factsByFile: {
+      'src/routes/public.ts': { endpoints: ['GET /api/public/items'], crons: ['reset-rate-buckets (hourly)'] },
+      // app.inject calls in tests are recorded as endpoints by the indexer
+      'server/test/repos.it.test.ts': { endpoints: ['GET /repos/${repoId}/pulls'], crons: ['test-cron'] },
+      'src/__tests__/rate-helper.ts': { endpoints: ['POST /helper/endpoint'], crons: [] },
+      'src/foo.spec.ts': { endpoints: ['GET /spec/endpoint'], crons: ['spec-cron'] },
+    },
+  };
+
+  it('keeps test-file callers as rows but takes endpoints and crons only from non-test files', () => {
+    const out = mapBlastRadius(result);
+    const rateLimit = out.downstream.find((d) => d.symbol === 'rateLimit');
+
+    expect(rateLimit?.callers.map((c) => c.file)).toEqual([
+      'src/routes/public.ts',
+      'server/test/repos.it.test.ts',
+      'src/__tests__/rate-helper.ts',
+      'src/foo.spec.ts',
+    ]);
+    expect(rateLimit?.endpoints_affected).toEqual(['GET /api/public/items']);
+    expect(rateLimit?.crons_affected).toEqual(['reset-rate-buckets (hourly)']);
+    expect(out.summary).toBe('1 symbol · 4 callers · 1 endpoint · 1 cron');
+  });
+});
+
 describe('mapBlastRadius: ordering by rank', () => {
   const result = {
     changedSymbols: [
