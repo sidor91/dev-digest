@@ -273,29 +273,48 @@ export function blastResult(
   toText: (map: BlastRadiusRecord) => string,
 ): CallToolResult {
   const safe = safeBlastMap(map);
-  const downstream = [...safe.downstream];
-  const changed = [...safe.changed_symbols];
-  const shownMap = () => {
-    const omittedDownstream = safe.downstream.length - downstream.length;
-    const omittedChanged = safe.changed_symbols.length - changed.length;
+  const allDownstream = safe.downstream.length;
+  const allChanged = safe.changed_symbols.length;
+  const shownMap = (downstream: number, changed: number) => {
+    const omittedDownstream = allDownstream - downstream;
+    const omittedChanged = allChanged - changed;
     return {
       ...safe,
-      changed_symbols: [...changed],
-      downstream: [...downstream],
+      changed_symbols: safe.changed_symbols.slice(0, changed),
+      downstream: safe.downstream.slice(0, downstream),
       ...(omittedDownstream > 0 ? { omitted_downstream: omittedDownstream } : {}),
       ...(omittedChanged > 0 ? { omitted_changed_symbols: omittedChanged } : {}),
       ...nextField((omittedDownstream > 0 || omittedChanged > 0) && REST_IN_STUDIO),
     };
   };
-  let shown = shownMap();
-  const tooBig = () => Buffer.byteLength(JSON.stringify(shown)) > MAX_RESULT_BYTES;
-  while ((downstream.length > 0 || changed.length > 0) && tooBig()) {
-    if (downstream.length > 0) downstream.pop();
-    else changed.pop();
-    shown = shownMap();
+  const fits = (downstream: number, changed: number) =>
+    Buffer.byteLength(JSON.stringify(shownMap(downstream, changed))) <= MAX_RESULT_BYTES;
+  let downstream = allDownstream;
+  let changed = allChanged;
+  if (!fits(downstream, changed)) {
+    downstream = largestFitting(allDownstream - 1, (count) => fits(count, allChanged));
+    if (!fits(downstream, allChanged)) changed = largestFitting(allChanged - 1, (count) => fits(0, count));
   }
+  const shown = shownMap(downstream, changed);
   const text = shown.next === undefined ? toText(shown) : `${toText(shown)} ${shown.next}`;
   return { content: [{ type: 'text', text }], structuredContent: shown };
+}
+
+/**
+ * The largest count from 0 to `max` that `fits`, or 0 when none does. Once a
+ * list is cut, its JSON grows with every entry kept: an entry adds more bytes
+ * than one fewer digit in the omitted count saves. So a binary search finds the
+ * same count as dropping entries one at a time, with one JSON per probe.
+ */
+function largestFitting(max: number, fits: (count: number) => boolean): number {
+  let low = 0;
+  let high = Math.max(max, 0);
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if (fits(middle)) low = middle;
+    else high = middle - 1;
+  }
+  return low;
 }
 
 function safeBlastMap(map: BlastRadiusRecord): BlastRadiusRecord {

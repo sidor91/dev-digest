@@ -129,6 +129,62 @@ const answer = async (era: Era, body: unknown) => {
   }
 };
 
+/** Like `answer`, but also returns how long the tool call itself took. */
+const answerTimed = async (era: Era, body: unknown) => {
+  const fake = await new FakeApi()
+    .on('GET /repos', { json: f.apiRepos })
+    .on(`GET /repos/${f.REPO_ID}/pulls`, { json: f.apiPulls })
+    .on(`GET /pulls/${f.PULL_ID}/blast`, { json: body })
+    .start();
+  try {
+    const session = await connect(era, createServerFactory({ apiUrl: fake.url }));
+    const started = performance.now();
+    const result = await call(session, 'get_blast_radius', { repo: 'acme/payments-api', pr: 482 });
+    return { result, ms: performance.now() - started };
+  } finally {
+    await fake.close();
+  }
+};
+
+// A pull request can change thousands of symbols and the route does not cap them, so the
+// trimming must stay linear: it may not block the stdio server's event loop.
+const MAX_MS = 2_000;
+const TEST_TIMEOUT = 30_000;
+
+describe('get_blast_radius size limit on a huge map', () => {
+  const era = ERAS[0]!;
+
+  it('answers 20,000 changed_symbols quickly with the largest prefix that fits', async () => {
+    const map = mapOf(0, 20_000);
+    const { result, ms } = await answerTimed(era, map);
+    const sc = result.structuredContent as ReturnType<typeof withOmitted>;
+    const kept = sc.changed_symbols.length;
+    expect(bytes(sc)).toBeLessThanOrEqual(LIMIT);
+    expect(kept).toBeGreaterThan(0);
+    expect(sc).toEqual(withOmitted(map, 0, kept));
+    expect(bytes(withOmitted(map, 0, kept + 1))).toBeGreaterThan(LIMIT);
+    expect(sc.omitted_changed_symbols).toBe(20_000 - kept);
+    expect(sc).not.toHaveProperty('omitted_downstream');
+    expect(sc.next).toBe(NEXT);
+    expect(ms).toBeLessThan(MAX_MS);
+  }, TEST_TIMEOUT);
+
+  it('answers 5,000 downstream entries quickly with the largest prefix that fits', async () => {
+    const map = mapOf(5_000, 3);
+    const { result, ms } = await answerTimed(era, map);
+    const sc = result.structuredContent as ReturnType<typeof withOmitted>;
+    const kept = sc.downstream.length;
+    expect(bytes(sc)).toBeLessThanOrEqual(LIMIT);
+    expect(kept).toBeGreaterThan(0);
+    expect(sc).toEqual(withOmitted(map, kept, 3));
+    expect(bytes(withOmitted(map, kept + 1, 3))).toBeGreaterThan(LIMIT);
+    expect(sc.omitted_downstream).toBe(5_000 - kept);
+    expect(sc).not.toHaveProperty('omitted_changed_symbols');
+    expect(sc.next).toBe(NEXT);
+    expect(ms).toBeLessThan(MAX_MS);
+  }, TEST_TIMEOUT);
+});
+
 describe.each(ERAS)('get_blast_radius size limit over the %s protocol', (era) => {
   it('leaves a map that fits whole, with no omitted fields and no next', async () => {
     const map = mapOf(5, 3);
