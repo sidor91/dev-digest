@@ -229,6 +229,31 @@ d('Blast radius HTTP route', () => {
     } finally { await app.close(); }
   });
 
+  it('reports index_partial as degraded when the index state is partial, and the callers stay in downstream', async () => {
+    const pr = await seedPull('degraded-index-partial', 'pr-head-sha');
+    const { stub } = stubRepoIntel('indexed-sha', { indexState: { status: 'partial' } });
+    const config = loadConfig({ ...process.env, NODE_ENV: 'test', REPO_INTEL_ENABLED: 'true' } as NodeJS.ProcessEnv);
+    const app = await buildApp({ config, db: pg.handle.db, overrides: { secrets: new MockSecretsProvider(), repoIntel: stub } });
+    try {
+      const res = await app.inject({ method: 'GET', url: `/pulls/${pr.id}/blast` });
+      expect(res.statusCode).toBe(200);
+      const body = BlastRadius.parse(res.json());
+      expect(body.degraded).toBe(true);
+      expect(body.reason).toBe('index_partial');
+      expect(body.downstream).toEqual([
+        {
+          symbol: 'rateLimit',
+          callers: [
+            { name: 'runNightly', file: 'src/jobs/nightly.ts', line: 7 },
+            { name: 'publicRouter', file: 'src/routes/public.ts', line: 23 },
+          ],
+          endpoints_affected: ['GET /public'],
+          crons_affected: ['0 * * * *'],
+        },
+      ]);
+    } finally { await app.close(); }
+  });
+
   it('answers 404 for a pull of another workspace and 422 for a malformed id without reading the index', async () => {
     const db = pg.handle.db;
     const [foreignWorkspace] = await db.insert(t.workspaces).values({ name: 'Foreign Blast' }).returning();

@@ -28,5 +28,6 @@ export function degradedFor(input: DegradedInput): DegradedVerdict {
   if (state.status === 'degraded' || state.degraded === true) return { degraded: true, reason: 'no_data' };
   // A stale stored diff reads back no changed files, so there is nothing to look up.
   if (input.changedFileCount === 0) return { degraded: true, reason: 'no_data' };
+  if (state.status === 'partial') return { degraded: true, reason: 'index_partial' };
   return { degraded: false };
 }
