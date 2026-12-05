@@ -11,12 +11,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function renderCard() {
+function renderCard(repoFullName: string | null = "acme/api") {
   const query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ blast: messages }}>
       <QueryClientProvider client={query}>
-        <BlastRadiusCard prId="pr-1" repoId="repo-1" headSha="head-sha" repoFullName="acme/api" />
+        <BlastRadiusCard prId="pr-1" repoId="repo-1" headSha="head-sha" repoFullName={repoFullName} />
       </QueryClientProvider>
     </NextIntlClientProvider>,
   );
@@ -156,4 +156,26 @@ it("links callers at the PR head sha when link_sha is absent", async () => {
   await screen.findByRole("list", { name: "Blast radius counts" });
 
   expectCallerLinks("head-sha");
+});
+
+it("renders callers as plain text without links while the repository name is unknown", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (_url: string) => Response.json(blastFixture)));
+  renderCard(null);
+  await screen.findByRole("list", { name: "Blast radius counts" });
+
+  const [first] = screen.getAllByRole("button", { expanded: false }) as [HTMLElement, ...HTMLElement[]];
+  fireEvent.click(first);
+
+  const card = screen.getByRole("region", { name: "Blast radius" });
+  expect(within(card).queryAllByRole("link")).toHaveLength(0);
+
+  const expected = [
+    { location: "src/routes/login.ts:12", symbol: "handleLogin" },
+    { location: "src/routes/public.ts:8", symbol: "handlePublic" },
+  ];
+  for (const { location, symbol } of expected) {
+    const text = within(card).getByText(location);
+    expect(text).toBeVisible();
+    expect(text.closest("li")).toHaveTextContent(symbol);
+  }
 });
