@@ -75,7 +75,9 @@ Each package has its own README with deeper diagrams:
 A coding agent can also use DevDigest through the local MCP server in `mcp/`. It
 calls the same API over HTTP and shares no code with the other packages at
 runtime. Its tools list the reviewer agents, run a review of a pull request
-(which costs money), read saved findings, and read accepted conventions.
+(which costs money), read saved findings, read accepted conventions, and read
+the blast radius of a pull request (changed symbols, their direct callers, and
+the endpoints and crons those callers reach).
 
 ## What works on day 1
 
@@ -96,7 +98,7 @@ These are intentionally **not** in the starter — each milestone adds one back:
 | M1 | Run cost badge · severity filter on findings |
 | M2 | Skills in the product · Conventions extractor |
 | M3 | Intent layer · Smart Diff |
-| M4 | `devdigest-mcp` server: done, in [`mcp/`](mcp/README.md), with [some live checks open](mcp/README.md#not-verified-yet), among them Codex · Blast Radius (reads `repo-intel`): open, `get_blast_radius` is a stub |
+| M4 | `devdigest-mcp` server: done, in [`mcp/`](mcp/README.md), with [some live checks open](mcp/README.md#not-verified-yet), among them Codex · Blast Radius (reads `repo-intel`): done, an Overview card fed by `GET /pulls/:id/blast`, and `get_blast_radius` returns the same map |
 | M5 | Project Context Folder · Onboarding generator · PR Brief card |
 | M6 | Eval pipeline · Secret/Phantom gates · Plan Verifier · Export to CI |
 | M7 | Multi-agent review · Run Trace / Live Log · Persistent memory · per-agent stats |
