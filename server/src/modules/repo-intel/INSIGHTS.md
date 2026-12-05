@@ -10,6 +10,17 @@ Record verified lessons from repository indexing work. Describe the symptom, cau
 
 ## Codebase Patterns
 
+- 2026-12-05 — `getBlastRadius` does not report every degraded state the `DegradedReason` type lists.
+  - The persistent path returns `degraded: false` for an index in `partial` status.
+  - Every other case falls back to the ripgrep path with `reason: 'no_data'`, so `flag_off` and `index_failed` are never emitted for blast.
+  - A consumer that must tell the user why a blast radius is incomplete should also read `getIndexState` and `config.repoIntelEnabled` and not rely on `reason` alone.
+  - Evidence: `server/src/modules/repo-intel/service.ts` (`getBlastRadius`, `tryPersistentBlast`).
+- 2026-12-05 — The blast limits behaved differently from their names.
+  - `MAX_CALLERS_PER_SYMBOL` used to cap the whole caller list after the rank sort, not each changed symbol, so one heavily used symbol could push out every caller of the others. Fixed the same day in commit 168a068: the cap now applies per changed symbol. Evidence: `server/test/repo-intel-blast-cap.test.ts`.
+  - `BFS_DEPTH` is not used by blast at all; blast lists only direct callers.
+  - Evidence: `server/src/modules/repo-intel/service.ts` (`tryPersistentBlast`) and `server/src/modules/repo-intel/constants.ts`.
+- 2026-12-05 — Blast caller line numbers and per-file endpoint and cron facts come from the stored index. They refer to the indexed commit (`lastIndexedSha`), not the PR head. Link a caller's `file:line` to the indexed commit when it exists. Evidence: `server/src/modules/repo-intel/service.ts` (`tryPersistentBlast`, `getResolvedCallers`, `getFileFacts`).
+
 ## Tool & Library Notes
 
 ## Recurring Errors & Fixes
