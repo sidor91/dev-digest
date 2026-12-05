@@ -69,6 +69,51 @@ describe.each(ERAS)('get_blast_radius over the %s protocol', (era) => {
     });
   });
 
+  describe('a degraded map', () => {
+    const answer = async (body: unknown) => {
+      const fake = await new FakeApi()
+        .on('GET /repos', { json: f.apiRepos })
+        .on(`GET /repos/${f.REPO_ID}/pulls`, { json: f.apiPulls })
+        .on(`GET /pulls/${f.PULL_ID}/blast`, { json: body })
+        .start();
+      try {
+        return await call(await connect(era, createServerFactory({ apiUrl: fake.url })), 'get_blast_radius', {
+          repo: 'acme/payments-api', pr: 482,
+        });
+      } finally {
+        await fake.close();
+      }
+    };
+
+    it.each(['flag_off', 'index_failed', 'index_partial', 'repo_too_large', 'no_data'])(
+      'starts with the summary, states %s, and warns that it is not "nothing affected"',
+      async (reason) => {
+        const body = { ...structuredClone(f.apiBlastRadiusDegraded), reason };
+        const result = await answer(body);
+        expect(result.isError ?? false).toBe(false);
+        expect(result.structuredContent).toEqual(body);
+        expect(result.structuredContent).toMatchObject({ degraded: true, reason });
+        const text = singleText(result);
+        expect(text.startsWith(body.summary)).toBe(true);
+        const rest = text.slice(body.summary.length);
+        // Contract: after the summary, a sentence with the reason code, the word "incomplete",
+        // "Do not" and the phrase "nothing is affected".
+        expect(rest).toContain(reason);
+        expect(rest).toContain('incomplete');
+        expect(rest).toContain('Do not');
+        expect(rest).toContain('nothing is affected');
+      },
+    );
+
+    it('adds no such sentence to a map that is not degraded', async () => {
+      const result = await answer(f.apiBlastRadius);
+      const text = singleText(result);
+      expect(text.startsWith(f.apiBlastRadius.summary)).toBe(true);
+      expect(text).not.toContain('incomplete');
+      expect(text).not.toContain('Do not');
+    });
+  });
+
   describe('schema violations', () => {
     it.each([
       ['repo missing', { pr: 1 }, 'repo'],
