@@ -16,10 +16,24 @@ export const blastRoutes: FastifyPluginAsync<Options> = async (base, { getBlastR
   app.get('/pulls/:id/blast', { schema: { params: IdParams, response: { 200: BlastRadius } } }, async (req) => {
     const read = await getBlastRadius(await workspaceId(req), req.params.id);
     if (!read) throw new NotFoundError('Pull request not found');
-    req.log.info(
-      { indexStatus: read.index.status, indexedSha: read.index.lastIndexedSha, callers: read.callers },
-      'blast radius read from the ready index',
-    );
+    // Only a non-degraded map was read from the ready stored index;
+    // a degraded one came from the fallback or an incomplete index.
+    if (read.radius.degraded) {
+      req.log.info(
+        {
+          reason: read.radius.reason,
+          indexStatus: read.index.status,
+          indexedSha: read.index.lastIndexedSha,
+          callers: read.callers,
+        },
+        'blast radius degraded',
+      );
+    } else {
+      req.log.info(
+        { indexStatus: read.index.status, indexedSha: read.index.lastIndexedSha, callers: read.callers },
+        'blast radius read from the ready index',
+      );
+    }
     return read.radius;
   });
 };
