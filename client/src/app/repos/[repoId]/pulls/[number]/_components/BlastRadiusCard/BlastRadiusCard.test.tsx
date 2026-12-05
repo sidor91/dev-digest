@@ -234,3 +234,12 @@ it("shows the no-callers sentence instead of a tree when nothing is downstream a
   expect(within(card).queryAllByRole("button", { expanded: true })).toHaveLength(0);
   expect(within(card).queryAllByRole("link")).toHaveLength(0);
 });
+
+it("shows the direct-callers-only note", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (_url: string) => Response.json(blastFixture)));
+  renderCard();
+
+  const card = await screen.findByRole("region", { name: "Blast radius" });
+  await within(card).findByRole("list", { name: "Blast radius counts" });
+  expect(within(card).getByText("Direct callers only. Transitive impact is not checked.")).toBeInTheDocument();
+});

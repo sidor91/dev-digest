@@ -139,6 +139,7 @@ function BlastBody({ blast, headSha, repoFullName }: { blast: BlastRadius; headS
           ))}
         </ul>
       )}
+      <p className={styles.note}>{t("directOnly")}</p>
     </>
   );
 }

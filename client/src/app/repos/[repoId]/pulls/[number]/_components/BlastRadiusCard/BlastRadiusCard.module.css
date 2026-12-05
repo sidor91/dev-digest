@@ -78,3 +78,11 @@
   line-height: 1.6;
 }
 .chip[data-kind="cron"] { --chip-fg: var(--warn); --chip-bg: var(--warn-bg); }
+.note {
+  margin: 12px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
