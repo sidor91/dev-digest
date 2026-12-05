@@ -3,16 +3,21 @@
    resolve the `.js` re-exports of the vendored `@devdigest/shared` index. */
 "use client";
 
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { BlastRadius } from "@devdigest/shared/contracts/brief";
 import { api } from "../api";
 import { useRepoIntelStatus, useResyncRepoIntel } from "./repo-intel";
 
+/** Query identity of a PR's blast radius, shared by the read and the post-resync refresh. */
+function blastQueryKey(prId: string | null | undefined) {
+  return ["blast", prId] as const;
+}
+
 /** Read the blast radius of a PR and validate it against the shared contract. */
 export function usePullBlast(prId: string | null | undefined) {
   return useQuery({
-    queryKey: ["blast", prId],
+    queryKey: blastQueryKey(prId),
     queryFn: async () => BlastRadius.parse(await api.get<unknown>(`/pulls/${prId}/blast`)),
     enabled: !!prId,
   });
@@ -20,7 +25,7 @@ export function usePullBlast(prId: string | null | undefined) {
 
 /** The index state seen when the user asked for a resync; its presence means the card is polling. */
 interface ResyncWatch {
-  /** `updatedAt` of the index state at click time, or null if none had loaded yet. */
+  /** `updatedAt` of the index state to compare polls against; null until a first index state is observed. */
   updatedAt: string | null;
 }
 
@@ -31,13 +36,31 @@ export interface BlastResync {
   isWorking: boolean;
 }
 
-/** Resync the repository behind a degraded blast radius and poll its index state.
+/** Resync the repository behind a degraded blast radius, poll its index state, and refresh the map when it advances.
     The index state is observed from mount so a click has a baseline to compare against.
-    Polling starts only after the POST succeeds; a failed POST leaves the action usable again. */
-export function useBlastResync(repoId: string): BlastResync {
+    Polling starts only after the POST succeeds; a failed POST leaves the action usable again.
+    When no index state had loaded at click time, the first polled value becomes the baseline,
+    so only a later change counts as the reindex finishing.
+    Once `updatedAt` moves past the baseline, polling stops and the PR's blast radius is refetched;
+    a refreshed map that is still degraded keeps the marker with its action usable again. */
+export function useBlastResync(repoId: string, prId: string | null): BlastResync {
+  const queryClient = useQueryClient();
   const [watch, setWatch] = useState<ResyncWatch | null>(null);
   const indexState = useRepoIntelStatus(repoId, watch !== null);
   const resync = useResyncRepoIntel(repoId);
+  const observedUpdatedAt = indexState.data?.updatedAt;
+
+  // Polled server data, not a user event, signals completion; sync the blast cache with it.
+  useEffect(() => {
+    if (watch === null || observedUpdatedAt === undefined) return;
+    if (watch.updatedAt === null) {
+      setWatch({ updatedAt: observedUpdatedAt });
+      return;
+    }
+    if (observedUpdatedAt === watch.updatedAt) return;
+    setWatch(null);
+    void queryClient.invalidateQueries({ queryKey: blastQueryKey(prId) });
+  }, [watch, observedUpdatedAt, prId, queryClient]);
 
   function start() {
     const seen: ResyncWatch = { updatedAt: indexState.data?.updatedAt ?? null };

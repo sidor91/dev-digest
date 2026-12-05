@@ -379,6 +379,64 @@ it("posts a resync from the degraded marker and keeps polling the index state wi
   expect(within(marker).queryByRole("button", { name: "Resync index" })).not.toBeInTheDocument();
 });
 
+it("refreshes the map and stops polling once the index state advances after a resync", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const degraded = {
+    changed_symbols: [{ name: "rateLimit", file: "src/rate.ts", kind: "function" }],
+    downstream: [],
+    summary: "server summary that the card must not rely on",
+    degraded: true,
+    reason: "index_failed",
+  };
+  const oldState = {
+    status: "full",
+    filesIndexed: 1,
+    filesSkipped: 0,
+    lastIndexedSha: "sha-1",
+    updatedAt: "2026-12-05T10:00:00.000Z",
+  };
+  const newState = { ...oldState, lastIndexedSha: "sha-2", updatedAt: "2026-12-05T10:01:00.000Z" };
+  // The index "finishes" once the POST was answered and the card polled the old state twice more.
+  let resynced = false;
+  let pollsAfterResync = 0;
+  const fetch = vi.fn(async (url: string, _init?: RequestInit) => {
+    if (url.includes("/repos/repo-1/resync")) {
+      resynced = true;
+      return Response.json({ status: "queued" });
+    }
+    if (url.includes("/repos/repo-1/index-state")) {
+      if (!resynced) return Response.json(oldState);
+      pollsAfterResync += 1;
+      return Response.json(pollsAfterResync > 2 ? newState : oldState);
+    }
+    return Response.json(pollsAfterResync > 2 ? blastFixture : degraded);
+  });
+  const callsTo = (path: string) => fetch.mock.calls.filter(([url]) => String(url).includes(path)).length;
+  vi.stubGlobal("fetch", fetch);
+  renderCard();
+
+  const marker = await screen.findByRole("note", { name: messages.degraded.label });
+  const blastCallsBefore = callsTo("/pulls/pr-1/blast");
+  fireEvent.click(within(marker).getByRole("button", { name: "Resync index" }));
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(10_000);
+  });
+
+  // The new map replaced the old one: no marker, the healthy header shows.
+  expect(screen.queryByRole("note", { name: messages.degraded.label })).not.toBeInTheDocument();
+  const stats = await screen.findByRole("list", { name: "Blast radius counts" });
+  expect(headerTexts(stats)).toEqual(["4 symbols", "5 callers", "2 endpoints", "3 crons"]);
+  expect(callsTo("/pulls/pr-1/blast")).toBeGreaterThan(blastCallsBefore);
+
+  // Polling stopped: more time adds no index-state calls.
+  const settled = callsTo("/repos/repo-1/index-state");
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5000);
+  });
+  expect(callsTo("/repos/repo-1/index-state")).toBe(settled);
+});
+
 it("does not show the resync button when the map is not degraded", async () => {
   vi.stubGlobal("fetch", vi.fn(async (_url: string) => Response.json(blastFixture)));
   renderCard();

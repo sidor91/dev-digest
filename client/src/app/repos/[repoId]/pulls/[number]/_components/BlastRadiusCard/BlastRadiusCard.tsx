@@ -109,11 +109,20 @@ function BlastRow({ impact, callable, repoFullName, linkSha }: BlastRowProps) {
   );
 }
 
+interface DegradedMarkerProps {
+  reason: BlastDegradedReason | undefined;
+  repoId: string;
+  /** PR whose blast radius is refetched once the resync's reindex lands. */
+  prId: string | null;
+}
+
 /** Says the map may be missing callers, and why; a degraded map without a reason reads as `no_data`.
-    The resync button queues a reindex of the repository and stays busy while the card polls the index state. */
-function DegradedMarker({ reason, repoId }: { reason: BlastDegradedReason | undefined; repoId: string }) {
+    The resync button queues a reindex of the repository and stays busy while the card polls the index state.
+    When the index state advances, the card refetches the map; a healthy map drops the marker,
+    a still-degraded one keeps it with the button usable again. */
+function DegradedMarker({ reason, repoId, prId }: DegradedMarkerProps) {
   const t = useTranslations("blast");
-  const resync = useBlastResync(repoId);
+  const resync = useBlastResync(repoId, prId);
   const label = t("degraded.label");
   return (
     <div role="note" aria-label={label} className={styles.degraded}>
@@ -133,12 +142,13 @@ function isCallable(changedSymbols: ChangedSymbol[], symbol: string): boolean {
 
 interface BlastBodyProps {
   blast: BlastRadius;
+  prId: string | null;
   repoId: string;
   headSha: string;
   repoFullName: string | null;
 }
 
-function BlastBody({ blast, repoId, headSha, repoFullName }: BlastBodyProps) {
+function BlastBody({ blast, prId, repoId, headSha, repoFullName }: BlastBodyProps) {
   const t = useTranslations("blast");
   // Caller lines refer to the indexed commit; fall back to the PR head when the server did not say.
   const linkSha = blast.link_sha ?? headSha;
@@ -149,7 +159,7 @@ function BlastBody({ blast, repoId, headSha, repoFullName }: BlastBodyProps) {
   return (
     <>
       <BlastStats counts={blastCounts(blast)} />
-      {isDegraded && <DegradedMarker reason={blast.reason} repoId={repoId} />}
+      {isDegraded && <DegradedMarker reason={blast.reason} repoId={repoId} prId={prId} />}
       {showNoCallers && <p className={styles.message}>{t("noDownstream", { count: blast.changed_symbols.length })}</p>}
       {hasDownstream && (
         <ul className={styles.rows}>
@@ -180,7 +190,7 @@ export function BlastRadiusCard({ prId, repoId, headSha, repoFullName }: BlastRa
       ) : blast.isError ? (
         <p role="alert" className={styles.message}>{t("error")}</p>
       ) : (
-        <BlastBody blast={blast.data} repoId={repoId} headSha={headSha} repoFullName={repoFullName} />
+        <BlastBody blast={blast.data} prId={prId} repoId={repoId} headSha={headSha} repoFullName={repoFullName} />
       )}
     </section>
   );
