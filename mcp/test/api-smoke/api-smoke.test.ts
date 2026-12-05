@@ -6,11 +6,11 @@ import { admit } from './guard.js';
 import {
   endsAKeylessRunAsFailed,
   explainsUnknownValues,
+  givesABlastRadiusMap,
   givesNoConventions,
   givesTheSeededReview,
   listsTheSeededAgents,
   RUN_TIMEOUT_MS,
-  saysBlastRadiusIsNotImplemented,
   type Smoke,
 } from './scenarios.js';
 
@@ -36,7 +36,7 @@ describe.skipIf(!enabled)('API smoke over a seeded DevDigest API', { timeout: 60
   it('lists the seeded agents with the six documented fields', () => listsTheSeededAgents(smoke));
   it('gives the seeded review of pull request 482', () => givesTheSeededReview(smoke));
   it('gives no conventions and says what to do', () => givesNoConventions(smoke));
-  it('answers get_blast_radius as not implemented', () => saysBlastRadiusIsNotImplemented(smoke));
+  it('gives a blast radius map of pull request 482', () => givesABlastRadiusMap(smoke));
   it('explains an unknown repository, pull request, agent and run', () => explainsUnknownValues(smoke));
   // Last: it adds a run.
   it('ends a run without keys as failed, and lists exactly that run', () => endsAKeylessRunAsFailed(smoke), RUN_TIMEOUT_MS);

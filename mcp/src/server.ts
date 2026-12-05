@@ -1,6 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import type {
   AgentDirectory,
+  BlastRadiusReader,
   Clock,
   ConventionDirectory,
   PullIdCache,
@@ -31,6 +32,7 @@ export interface ServerDeps {
   readonly conventions: ConventionDirectory;
   readonly pulls: PullList;
   readonly history: ReviewHistory;
+  readonly blast: BlastRadiusReader;
   readonly pullIds: PullIdCache;
   readonly ledger: DeliveryMark;
   readonly clock: Clock;
@@ -51,6 +53,6 @@ export function createServer(deps: ServerDeps): McpServer {
   const { agents, repositories, pulls, history, pullIds, ledger, clock, waitSeconds } = deps;
   registerGetFindings(server, { agents, repositories, pulls, history, pullIds, ledger, clock, waitSeconds });
   registerGetConventions(server, { repositories: deps.repositories, conventions: deps.conventions });
-  registerGetBlastRadius(server);
+  registerGetBlastRadius(server, { repositories, pulls, pullIds, blast: deps.blast });
   return server;
 }

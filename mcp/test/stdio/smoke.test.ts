@@ -5,6 +5,7 @@ import { getDefaultEnvironment, StdioClientTransport } from '@modelcontextprotoc
 import { afterEach, describe, expect, it } from 'vitest';
 import { FakeApi } from '../fake-api.js';
 import { apiAgents } from '../fixtures/agents.js';
+import { apiBlastRadius, apiPulls, apiRepos, PULL_ID, REPO_ID } from '../fixtures/reads.js';
 import { cleanupAll, DIST_ENTRY, PKG_DIR, RawServer, startNode, tempDir } from '../support/stdio.js';
 
 const fakes: FakeApi[] = [];
@@ -15,7 +16,14 @@ async function fake(...routes: [string, Parameters<FakeApi['on']>[1]][]): Promis
   fakes.push(await f.start());
   return f;
 }
-const agentsFake = () => fake(['GET /agents', { json: apiAgents }]);
+// The blast radius reads too, which only `converse` calls.
+const agentsFake = () =>
+  fake(
+    ['GET /agents', { json: apiAgents }],
+    ['GET /repos', { json: apiRepos }],
+    [`GET /repos/${REPO_ID}/pulls`, { json: apiPulls }],
+    [`GET /pulls/${PULL_ID}/blast`, { json: apiBlastRadius }],
+  );
 afterEach(async () => {
   await Promise.all(clients.splice(0).map((c) => c.close().catch(() => undefined)));
   cleanupAll();
@@ -23,7 +31,6 @@ afterEach(async () => {
 });
 
 const text = (res: Record<string, any>): string => res.result.content[0].text;
-const NOT_IMPLEMENTED_PREFIX = 'get_blast_radius is not implemented yet.';
 
 /** Runs the whole legacy conversation against a started server. */
 async function converse(server: RawServer, api: FakeApi): Promise<void> {
@@ -38,8 +45,11 @@ async function converse(server: RawServer, api: FakeApi): Promise<void> {
   expect(text(agents)).toBe(JSON.stringify(agents.result.structuredContent));
   expect(api.requests.map((r) => `${r.method} ${r.path}`)).toEqual(['GET /agents']);
   const blast = await server.callTool('get_blast_radius', { repo: 'acme/payments-api', pr: 482 });
-  expect(blast.result.isError).toBe(true);
-  expect(text(blast)).toContain(NOT_IMPLEMENTED_PREFIX);
+  expect(blast.result.isError ?? false).toBe(false);
+  expect(text(blast).startsWith(apiBlastRadius.summary)).toBe(true);
+  expect(api.requests.map((r) => `${r.method} ${r.path}`)).toEqual([
+    'GET /agents', 'GET /repos', `GET /repos/${REPO_ID}/pulls`, `GET /pulls/${PULL_ID}/blast`,
+  ]);
 }
 
 describe('the built command over stdio', () => {

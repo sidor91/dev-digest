@@ -5,10 +5,9 @@ import { createServer } from '../../src/server.js';
 import { FakeApi } from '../fake-api.js';
 import { call, closeSessions, connect, ERAS, getTool, singleText } from '../support/protocol.js';
 import { agentsOnly } from '../support/deps.js';
+import * as f from '../fixtures/reads.js';
 
 const DESCRIPTION = 'Not implemented yet. Will return the impact map of a pull request.';
-const NOT_IMPLEMENTED =
-  'get_blast_radius is not implemented yet. No impact data was computed; do not treat this as no impact. Continue with run_agent_on_pr or get_findings.';
 
 afterEach(closeSessions);
 
@@ -44,28 +43,26 @@ describe.each(ERAS)('get_blast_radius over the %s protocol', (era) => {
     expect(tools.map((t) => t.name)).toEqual(['list_agents', 'run_agent_on_pr', 'get_findings', 'get_conventions', 'get_blast_radius']);
   });
 
-  describe('calls', () => {
-    it.each([
-      ['a normal call', 'acme/payments-api', 482],
-      ['an unchecked repo format', 'not even a repo', 1],
-      ['a repo at the limit', 'x'.repeat(200), 9007199254740991],
-    ])('%s returns the not-implemented error and nothing else', async (_name, repo, pr) => {
-      const { agents, calls } = untouchedPort();
-      const result = await call(await connect(era, () => createServer(agentsOnly(agents))), 'get_blast_radius', { repo, pr });
-      expect(result.isError).toBe(true);
-      expect(singleText(result)).toBe(NOT_IMPLEMENTED);
-      expect(result).not.toHaveProperty('structuredContent');
-      expect(calls).toHaveLength(0);
-    });
-
-    it('sends no HTTP request through the real composition', async () => {
-      const fake = await new FakeApi().on('GET /agents', { json: [] }).start();
+  describe('a known pull request', () => {
+    it('returns the route map as structured content with a short summary text, reading three routes', async () => {
+      const fake = await new FakeApi()
+        .on('GET /repos', { json: f.apiRepos })
+        .on(`GET /repos/${f.REPO_ID}/pulls`, { json: f.apiPulls })
+        .on(`GET /pulls/${f.PULL_ID}/blast`, { json: f.apiBlastRadius })
+        .start();
       try {
         const result = await call(await connect(era, createServerFactory({ apiUrl: fake.url })), 'get_blast_radius', {
           repo: 'acme/payments-api', pr: 482,
         });
-        expect(singleText(result)).toBe(NOT_IMPLEMENTED);
-        expect(fake.requests).toEqual([]);
+        expect(result.isError ?? false).toBe(false);
+        expect(result.structuredContent).toEqual(f.apiBlastRadius);
+        const text = singleText(result);
+        expect(text.startsWith(f.apiBlastRadius.summary)).toBe(true);
+        expect(text).not.toContain('src/jobs/nightly.ts');
+        expect(text.length).toBeLessThan(JSON.stringify(f.apiBlastRadius).length / 2);
+        expect(fake.requests.map((r) => `${r.method} ${r.path}`)).toEqual([
+          'GET /repos', `GET /repos/${f.REPO_ID}/pulls`, `GET /pulls/${f.PULL_ID}/blast`,
+        ]);
       } finally {
         await fake.close();
       }
@@ -91,7 +88,6 @@ describe.each(ERAS)('get_blast_radius over the %s protocol', (era) => {
           expect(result.isError).toBe(true);
           expect(result).not.toHaveProperty('structuredContent');
           expect(singleText(result)).toContain(field);
-          expect(singleText(result)).not.toBe(NOT_IMPLEMENTED);
         }
         expect(calls).toHaveLength(0);
         expect(fake.requests).toEqual([]);

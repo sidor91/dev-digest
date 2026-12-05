@@ -128,9 +128,16 @@ export async function givesNoConventions(smoke: Smoke): Promise<void> {
   });
 }
 
-export async function saysBlastRadiusIsNotImplemented({ client }: Smoke): Promise<void> {
+/** Whatever the index of the seeded repository holds, the route answers with a map. */
+export async function givesABlastRadiusMap({ client }: Smoke): Promise<void> {
   const result = await client.callTool({ name: 'get_blast_radius', arguments: { repo: REPO, pr: PR } });
-  expect(failureText(result)).toContain('get_blast_radius is not implemented yet.');
+  const text = textOf(result);
+  expect(result.isError ?? false, `get_blast_radius failed: ${text}`).toBe(false);
+  const map = result.structuredContent as Json;
+  expect(typeof map.summary).toBe('string');
+  expect(Array.isArray(map.changed_symbols), 'changed_symbols').toBe(true);
+  expect(Array.isArray(map.downstream), 'downstream').toBe(true);
+  expect(text.startsWith(map.summary)).toBe(true);
 }
 
 export async function explainsUnknownValues({ client }: Smoke): Promise<void> {

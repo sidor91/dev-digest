@@ -71,7 +71,7 @@ describe('what createServer is given', () => {
   it('has exactly the read ports of the tools, none with getPull or startReview', () => {
     const deps = portsFor('http://127.0.0.1:1');
     const ports = portsAmong(deps).map(([name]) => name);
-    expect(ports.sort()).toEqual(['agents', 'conventions', 'history', 'pulls', 'repositories']);
+    expect(ports.sort()).toEqual(['agents', 'blast', 'conventions', 'history', 'pulls', 'repositories']);
     expect(membersOf(deps.pulls)).toEqual(['listPulls']);
     expect(membersOf(deps.history).sort()).toEqual(['listReviews', 'listRuns']);
   });

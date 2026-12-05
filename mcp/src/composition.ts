@@ -2,6 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import { DevDigestApi } from './api/client.js';
 import type {
   AgentDirectory,
+  BlastRadiusReader,
   Clock,
   ConventionDirectory,
   PullIdCache,
@@ -52,6 +53,7 @@ export function createServerFactory(
     listRuns: (pullId, signal) => api.listRuns(pullId, signal),
     listReviews: (pullId, signal) => api.listReviews(pullId, signal),
   };
+  const blast: BlastRadiusReader = { getBlastRadius: (pullId, signal) => api.getBlastRadius(pullId, signal) };
   const pullIds: PullIdCache = new Map();
   const ledger = createRunLedger();
   // A read tool may only mark a delivery, so the server gets that member alone.
@@ -81,6 +83,7 @@ export function createServerFactory(
       conventions,
       pulls,
       history,
+      blast,
       pullIds,
       ledger: deliveries,
       clock,

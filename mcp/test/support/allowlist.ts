@@ -27,7 +27,7 @@ export const ALLOWED_REQUESTS: Readonly<Record<string, readonly string[]>> = {
     'GET /pulls/:id/reviews',
   ],
   get_conventions: ['GET /repos', 'GET /repos/:id/conventions'],
-  get_blast_radius: [],
+  get_blast_radius: ['GET /repos', 'GET /repos/:id/pulls', 'GET /pulls/:id/blast'],
 };
 
 /** Every read the API adapter may send, over all its operations (plan section 3). */

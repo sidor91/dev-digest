@@ -5,11 +5,8 @@ import { DevDigestApi } from '../../src/api/client.js';
 import { ALLOWED_REQUESTS, normalize, violations } from '../support/allowlist.js';
 import { FakeApi, type Scripted } from '../fake-api.js';
 import { apiAgents, SECURITY_ID } from '../fixtures/agents.js';
-import { apiConventions, apiPulls, apiRepos, apiReview, apiRun } from '../fixtures/reads.js';
+import { apiBlastRadius, apiConventions, apiPulls, apiRepos, apiReview, apiRun } from '../fixtures/reads.js';
 import { call, closeSessions, connect, ERAS, singleText, type Era, type ToolResult } from '../support/protocol.js';
-
-const NOT_IMPLEMENTED =
-  'get_blast_radius is not implemented yet. No impact data was computed; do not treat this as no impact. Continue with run_agent_on_pr or get_findings.';
 
 interface ToolCalls {
   readonly valid: Record<string, unknown>;
@@ -70,19 +67,21 @@ const CALLS: Record<string, ToolCalls> = {
       expect(requests).toEqual([]);
     },
   },
-  // It calls no API, so an unreachable one changes nothing.
   get_blast_radius: {
     valid: { repo: 'acme/payments-api', pr: 482 },
     invalid: { repo: 7, pr: 'x' },
-    reads: [],
-    unreachable: [NOT_IMPLEMENTED],
+    reads: [
+      ['GET /repos', { json: apiRepos }],
+      ['GET /repos/:id/pulls', { json: apiPulls }],
+      ['GET /pulls/:id/blast', { json: apiBlastRadius }],
+    ],
+    unreachable: ['./scripts/dev.sh', 'No run was started'],
     onInvalid: (result, requests) => {
       expect(result.isError).toBe(true);
       expect(result).not.toHaveProperty('structuredContent');
       const text = singleText(result);
       expect(text).toContain('repo');
       expect(text).toContain('pr:');
-      expect(text).not.toContain(NOT_IMPLEMENTED);
       expect(requests).toEqual([]);
     },
   },
@@ -151,6 +150,7 @@ function readPoints(tool: string): { route: string; sent: number }[] {
  */
 const CACHED_READS: Readonly<Record<string, readonly string[]>> = {
   get_findings: ['GET /repos', 'GET /repos/:id/pulls'],
+  get_blast_radius: ['GET /repos', 'GET /repos/:id/pulls'],
 };
 const PARALLEL = 5;
 
