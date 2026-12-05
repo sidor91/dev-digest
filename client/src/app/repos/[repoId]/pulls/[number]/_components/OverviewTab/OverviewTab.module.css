@@ -1,3 +1,10 @@
+.cardsRow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.cardsRow > * { min-width: 0; }
 .card {
   --intent-in-scope-text: var(--ok);
   --text-muted: var(--text-secondary);
