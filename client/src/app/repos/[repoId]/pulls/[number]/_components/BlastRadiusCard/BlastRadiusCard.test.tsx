@@ -211,3 +211,26 @@ it("renders endpoints and crons of an expanded row as two distinguishable chip l
   expect(screen.queryByText("*/5 * * * *")).not.toBeInTheDocument();
   expect(screen.queryByText("30 2 * * *")).not.toBeInTheDocument();
 });
+
+it("shows the no-callers sentence instead of a tree when nothing is downstream and the map is not degraded", async () => {
+  const noCallers = {
+    changed_symbols: [
+      { name: "rateLimit", file: "src/rate.ts", kind: "function" },
+      { name: "parseToken", file: "src/auth.ts", kind: "function" },
+    ],
+    downstream: [],
+    summary: "server summary that the card must not rely on",
+    degraded: false,
+    link_sha: "indexed-sha",
+  };
+  vi.stubGlobal("fetch", vi.fn(async (_url: string) => Response.json(noCallers)));
+  renderCard();
+
+  const card = await screen.findByRole("region", { name: "Blast radius" });
+  expect(await within(card).findByText("2 changed symbol(s), no downstream callers found.")).toBeInTheDocument();
+
+  // No tree: no row toggles (collapsed or expanded) and no caller links.
+  expect(within(card).queryAllByRole("button", { expanded: false })).toHaveLength(0);
+  expect(within(card).queryAllByRole("button", { expanded: true })).toHaveLength(0);
+  expect(within(card).queryAllByRole("link")).toHaveLength(0);
+});

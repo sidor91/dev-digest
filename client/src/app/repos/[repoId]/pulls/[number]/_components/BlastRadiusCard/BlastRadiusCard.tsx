@@ -115,22 +115,30 @@ function isCallable(changedSymbols: ChangedSymbol[], symbol: string): boolean {
 }
 
 function BlastBody({ blast, headSha, repoFullName }: { blast: BlastRadius; headSha: string; repoFullName: string | null }) {
+  const t = useTranslations("blast");
   // Caller lines refer to the indexed commit; fall back to the PR head when the server did not say.
   const linkSha = blast.link_sha ?? headSha;
+  const hasDownstream = blast.downstream.length > 0;
+  const isDegraded = blast.degraded === true;
+  // An empty map is trustworthy only when the index was complete; the degraded case is ticket 04.
+  const showNoCallers = !hasDownstream && !isDegraded;
   return (
     <>
       <BlastStats counts={blastCounts(blast)} />
-      <ul className={styles.rows}>
-        {blast.downstream.map((impact, index) => (
-          <BlastRow
-            key={`${impact.symbol}-${index}`}
-            impact={impact}
-            callable={isCallable(blast.changed_symbols, impact.symbol)}
-            repoFullName={repoFullName}
-            linkSha={linkSha}
-          />
-        ))}
-      </ul>
+      {showNoCallers && <p className={styles.message}>{t("noDownstream", { count: blast.changed_symbols.length })}</p>}
+      {hasDownstream && (
+        <ul className={styles.rows}>
+          {blast.downstream.map((impact, index) => (
+            <BlastRow
+              key={`${impact.symbol}-${index}`}
+              impact={impact}
+              callable={isCallable(blast.changed_symbols, impact.symbol)}
+              repoFullName={repoFullName}
+              linkSha={linkSha}
+            />
+          ))}
+        </ul>
+      )}
     </>
   );
 }
