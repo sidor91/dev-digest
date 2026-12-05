@@ -113,3 +113,47 @@ it("renders one toggle row per downstream entry in response order and expands th
   expect(first).toHaveAttribute("aria-expanded", "false");
   expect(second).toHaveAttribute("aria-expanded", "true");
 });
+
+// DOM contract: inside an expanded row each caller is one <li> holding a link whose accessible
+// name is exactly "<file>:<line>" and the enclosing symbol name as text in the same <li>.
+function expectCallerLinks(sha: string) {
+  const [first] = screen.getAllByRole("button", { expanded: false }) as [HTMLElement, ...HTMLElement[]];
+  fireEvent.click(first);
+
+  const expected = [
+    { name: "src/routes/login.ts:12", symbol: "handleLogin", href: `https://github.com/acme/api/blob/${sha}/src/routes/login.ts#L12` },
+    { name: "src/routes/public.ts:8", symbol: "handlePublic", href: `https://github.com/acme/api/blob/${sha}/src/routes/public.ts#L8` },
+  ];
+  const links = expected.map(({ name, symbol, href }) => {
+    const link = screen.getByRole("link", { name });
+    expect(link).toHaveAttribute("href", href);
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link.getAttribute("rel")).toContain("noopener");
+    const item = link.closest("li") as HTMLElement;
+    expect(item).toHaveTextContent(symbol);
+    return link;
+  });
+  // Callers keep response order.
+  expect(links[0]!.compareDocumentPosition(links[1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+  // The collapsed parseToken row shows none of its callers.
+  expect(screen.queryByRole("link", { name: "src/middleware/auth.ts:30" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "src/session.ts:44" })).not.toBeInTheDocument();
+}
+
+it("links each caller of an expanded row to its line at link_sha", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (_url: string) => Response.json(blastFixture)));
+  renderCard();
+  await screen.findByRole("list", { name: "Blast radius counts" });
+
+  expectCallerLinks("indexed-sha");
+});
+
+it("links callers at the PR head sha when link_sha is absent", async () => {
+  const { link_sha: _omitted, ...withoutLinkSha } = blastFixture;
+  vi.stubGlobal("fetch", vi.fn(async (_url: string) => Response.json(withoutLinkSha)));
+  renderCard();
+  await screen.findByRole("list", { name: "Blast radius counts" });
+
+  expectCallerLinks("head-sha");
+});

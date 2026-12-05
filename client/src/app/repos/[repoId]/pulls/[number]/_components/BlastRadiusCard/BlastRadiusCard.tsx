@@ -3,8 +3,9 @@
 import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Icon } from "@devdigest/ui";
-import type { DownstreamImpact } from "@devdigest/shared";
+import type { BlastCaller, BlastRadius, ChangedSymbol, DownstreamImpact } from "@devdigest/shared";
 import { usePullBlast } from "@/lib/hooks/blast";
+import { githubBlobUrl } from "@/lib/github-urls";
 import { blastCounts, type BlastCounts } from "./blastCounts";
 import styles from "./BlastRadiusCard.module.css";
 
@@ -31,7 +32,38 @@ function BlastStats({ counts }: { counts: BlastCounts }) {
   );
 }
 
-function BlastRow({ impact }: { impact: DownstreamImpact }) {
+/** Kinds that read naturally with a call suffix; classes and types show the bare name. */
+const CALLABLE_KINDS = new Set(["function", "method"]);
+
+function CallerItem({ caller, repoFullName, linkSha }: { caller: BlastCaller; repoFullName: string | null; linkSha: string }) {
+  const location = `${caller.file}:${caller.line}`;
+  return (
+    <li className={styles.caller}>
+      {repoFullName ? (
+        <a
+          className={styles.callerLink}
+          href={githubBlobUrl(repoFullName, linkSha, caller.file, caller.line)}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {location}
+        </a>
+      ) : (
+        <span className={styles.callerLink}>{location}</span>
+      )}{" "}
+      <code className={styles.callerName}>{caller.name}</code>
+    </li>
+  );
+}
+
+interface BlastRowProps {
+  impact: DownstreamImpact;
+  callable: boolean;
+  repoFullName: string | null;
+  linkSha: string;
+}
+
+function BlastRow({ impact, callable, repoFullName, linkSha }: BlastRowProps) {
   const t = useTranslations("blast");
   const [open, setOpen] = useState(false);
   const bodyId = useId();
@@ -45,15 +77,49 @@ function BlastRow({ impact }: { impact: DownstreamImpact }) {
         onClick={() => setOpen((value) => !value)}
       >
         <Icon.ChevronRight size={13} className={open ? `${styles.chevron} ${styles.chevronOpen}` : styles.chevron} aria-hidden="true" />
-        <code className={styles.rowSymbol}>{impact.symbol}()</code>
+        <code className={styles.rowSymbol}>{callable ? `${impact.symbol}()` : impact.symbol}</code>
         <span className={styles.rowCount}>{t("callerCount", { count: impact.callers.length })}</span>
       </button>
-      {open && <div id={bodyId} className={styles.rowBody} />}
+      {open && (
+        <div id={bodyId} className={styles.rowBody}>
+          <ul className={styles.callers}>
+            {impact.callers.map((caller, index) => (
+              <CallerItem key={`${caller.file}:${caller.line}-${index}`} caller={caller} repoFullName={repoFullName} linkSha={linkSha} />
+            ))}
+          </ul>
+        </div>
+      )}
     </li>
   );
 }
 
-export function BlastRadiusCard({ prId }: BlastRadiusCardProps) {
+function isCallable(changedSymbols: ChangedSymbol[], symbol: string): boolean {
+  const match = changedSymbols.find((changed) => changed.name === symbol);
+  return match != null && CALLABLE_KINDS.has(match.kind);
+}
+
+function BlastBody({ blast, headSha, repoFullName }: { blast: BlastRadius; headSha: string; repoFullName: string | null }) {
+  // Caller lines refer to the indexed commit; fall back to the PR head when the server did not say.
+  const linkSha = blast.link_sha ?? headSha;
+  return (
+    <>
+      <BlastStats counts={blastCounts(blast)} />
+      <ul className={styles.rows}>
+        {blast.downstream.map((impact, index) => (
+          <BlastRow
+            key={`${impact.symbol}-${index}`}
+            impact={impact}
+            callable={isCallable(blast.changed_symbols, impact.symbol)}
+            repoFullName={repoFullName}
+            linkSha={linkSha}
+          />
+        ))}
+      </ul>
+    </>
+  );
+}
+
+export function BlastRadiusCard({ prId, headSha, repoFullName }: BlastRadiusCardProps) {
   const t = useTranslations("blast");
   const blast = usePullBlast(prId);
   return (
@@ -64,14 +130,7 @@ export function BlastRadiusCard({ prId }: BlastRadiusCardProps) {
       ) : blast.isError ? (
         <p role="alert" className={styles.message}>{t("error")}</p>
       ) : (
-        <>
-          <BlastStats counts={blastCounts(blast.data)} />
-          <ul className={styles.rows}>
-            {blast.data.downstream.map((impact, index) => (
-              <BlastRow key={`${impact.symbol}-${index}`} impact={impact} />
-            ))}
-          </ul>
-        </>
+        <BlastBody blast={blast.data} headSha={headSha} repoFullName={repoFullName} />
       )}
     </section>
   );

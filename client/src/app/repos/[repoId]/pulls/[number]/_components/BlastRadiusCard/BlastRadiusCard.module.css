@@ -52,3 +52,7 @@
 .rowSymbol { font-family: var(--font-mono); color: var(--text-primary); min-width: 0; }
 .rowCount { margin-left: auto; flex: none; color: var(--text-muted); }
 .rowBody { padding: 0 0 8px 21px; }
+.callers { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 12px; }
+.caller { min-width: 0; }
+.callerLink { font-family: var(--font-mono); color: var(--accent-text); }
+.callerName { font-family: var(--font-mono); color: var(--text-muted); }
