@@ -86,7 +86,35 @@ it("shows the symbol, caller, endpoint and cron counts computed from the respons
     .getAllByRole("listitem")
     .map((item) => item.textContent?.replace(/\s+/g, " ").trim());
   // 4 changed symbols; 2 + 3 callers; endpoints and crons deduplicated across rows.
-  expect(texts).toEqual(["4 symbols", "5 callers", "2 endpoints", "3 cron/jobs"]);
+  expect(texts).toEqual(["4 symbols", "5 callers", "2 endpoints", "3 crons"]);
+});
+
+function headerTexts(stats: HTMLElement) {
+  return within(stats)
+    .getAllByRole("listitem")
+    .map((item) => item.textContent?.replace(/\s+/g, " ").trim());
+}
+
+it("uses the singular label in the header when each count is exactly one", async () => {
+  const single = {
+    changed_symbols: [{ name: "rateLimit", file: "src/rate.ts", kind: "function" }],
+    downstream: [
+      {
+        symbol: "rateLimit",
+        callers: [{ name: "handleLogin", file: "src/routes/login.ts", line: 12 }],
+        endpoints_affected: ["POST /login"],
+        crons_affected: ["0 * * * *"],
+      },
+    ],
+    summary: "server summary that the card must not rely on",
+    degraded: false,
+    link_sha: "indexed-sha",
+  };
+  vi.stubGlobal("fetch", vi.fn(async (_url: string) => Response.json(single)));
+  renderCard();
+
+  const stats = await screen.findByRole("list", { name: "Blast radius counts" });
+  expect(headerTexts(stats)).toEqual(["1 symbol", "1 caller", "1 endpoint", "1 cron"]);
 });
 
 it("renders one toggle row per downstream entry in response order and expands them independently", async () => {
@@ -377,4 +405,7 @@ it("pluralizes the caller count on each row: one caller, two callers", async () 
   // Exact string matches, so "1 callers" cannot satisfy the first assertion.
   expect(within(solo).getByText("1 caller")).toBeInTheDocument();
   expect(within(pair).getByText("2 callers")).toBeInTheDocument();
+  // Nothing affected downstream: zero takes the plural label.
+  const stats = screen.getByRole("list", { name: "Blast radius counts" });
+  expect(headerTexts(stats)).toEqual(["2 symbols", "3 callers", "0 endpoints", "0 crons"]);
 });

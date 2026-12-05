@@ -25,7 +25,7 @@ function BlastStats({ counts }: { counts: BlastCounts }) {
     <ul className={styles.stats} aria-label={t("stat.label")}>
       {STAT_ORDER.map((key) => (
         <li key={key} className={styles.stat}>
-          <strong className={styles.statCount}>{counts[key]}</strong> <span>{t(`stat.${key}`)}</span>
+          <strong className={styles.statCount}>{counts[key]}</strong> <span>{t(`stat.${key}`, { count: counts[key] })}</span>
         </li>
       ))}
     </ul>
