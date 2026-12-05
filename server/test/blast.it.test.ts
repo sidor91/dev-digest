@@ -27,7 +27,10 @@ const blastAnswer: BlastResult = {
   degraded: false,
 };
 
-function stubRepoIntel(lastIndexedSha = 'indexed-sha') {
+function stubRepoIntel(
+  lastIndexedSha = 'indexed-sha',
+  overrides: { indexState?: Partial<IndexState>; blast?: Partial<BlastResult> } = {},
+) {
   const blastCalls: { repoId: string; changedFiles: string[] }[] = [];
   const unused = () => { throw new Error('not used in this test'); };
   const stub = {
@@ -36,12 +39,13 @@ function stubRepoIntel(lastIndexedSha = 'indexed-sha') {
     getConventionSamples: unused, getTopFilesByRank: unused, getCriticalPaths: unused,
     async getBlastRadius(repoId: string, changedFiles: string[]) {
       blastCalls.push({ repoId, changedFiles });
-      return blastAnswer;
+      return { ...blastAnswer, ...overrides.blast };
     },
     async getIndexState(repoId: string): Promise<IndexState> {
       return {
         repoId, status: 'full', filesIndexed: 2, filesSkipped: 0, durationMs: 1,
         lastIndexedSha, indexerVersion: 1, updatedAt: new Date('2026-01-01T00:00:00Z'),
+        ...overrides.indexState,
       };
     },
   } as unknown as RepoIntel;
@@ -129,6 +133,22 @@ d('Blast radius HTTP route', () => {
   it('falls back to the pull request head sha when the index state sha is empty', async () => {
     const pr = await seedPull('link-head', 'pr-head-sha');
     expect(await linkShaFor(pr, '')).toBe(pr.headSha);
+  });
+
+  it('reports flag_off as degraded even when the index state is also failed', async () => {
+    const pr = await seedPull('degraded-flag-off', 'pr-head-sha');
+    const { stub } = stubRepoIntel('indexed-sha', {
+      indexState: { status: 'failed', degraded: true, degradedReason: 'index_failed' },
+    });
+    const config = loadConfig({ ...process.env, NODE_ENV: 'test', REPO_INTEL_ENABLED: 'false' } as NodeJS.ProcessEnv);
+    const app = await buildApp({ config, db: pg.handle.db, overrides: { secrets: new MockSecretsProvider(), repoIntel: stub } });
+    try {
+      const res = await app.inject({ method: 'GET', url: `/pulls/${pr.id}/blast` });
+      expect(res.statusCode).toBe(200);
+      const body = BlastRadius.parse(res.json());
+      expect(body.degraded).toBe(true);
+      expect(body.reason).toBe('flag_off');
+    } finally { await app.close(); }
   });
 
   it('answers 404 for a pull of another workspace and 422 for a malformed id without reading the index', async () => {

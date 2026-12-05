@@ -10,7 +10,7 @@ export const blast: FastifyPluginAsync = async (app) => {
     loadPull: blastPullStore(container.db),
     getIndexState: (repoId) => container.repoIntel.getIndexState(repoId),
     getBlastRadius: (repoId, changedFiles) => container.repoIntel.getBlastRadius(repoId, changedFiles),
-  });
+  }, { repoIntelEnabled: container.config.repoIntelEnabled });
 
   await app.register(blastRoutes, {
     getBlastRadius,
