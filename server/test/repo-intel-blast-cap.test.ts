@@ -76,4 +76,39 @@ describe('RepoIntel facade: blast caller cap per changed symbol', () => {
     const viaB = blast.callers.filter((c) => c.viaSymbol === 'B').map((c) => c.file).sort();
     expect(viaB).toEqual(['src/b-caller-0.ts', 'src/b-caller-1.ts']);
   });
+
+  it('caps each changed symbol on its own and keeps the highest-ranked callers of the capped one', async () => {
+    const total = MAX_CALLERS_PER_SYMBOL + 5;
+    // Caller i has rank `1000 - i`, so the top-ranked callers are the lowest indexes.
+    const aInRankOrder: ResolvedCallerRow[] = Array.from({ length: total }, (_, i) => ({
+      fromPath: `src/a-caller-${i}.ts`,
+      toSymbol: 'A',
+      line: 5,
+      rank: 1000 - i,
+    }));
+    // Feed A's callers to the stub lowest-rank first so the cap cannot rely on input order.
+    const aShuffled = [...aInRankOrder].reverse();
+    const bCallers: ResolvedCallerRow[] = [
+      { fromPath: 'src/b-caller-0.ts', toSymbol: 'B', line: 5, rank: 2 },
+      { fromPath: 'src/b-caller-1.ts', toSymbol: 'B', line: 5, rank: 1 },
+    ];
+    const svc = buildBlastService({
+      declNames: ['A', 'B'],
+      callers: [...aShuffled, ...bCallers],
+    });
+
+    const blast = await svc.getBlastRadius('r1', [CHANGED_FILE]);
+
+    const viaA = blast.callers.filter((c) => c.viaSymbol === 'A').map((c) => c.file).sort();
+    const expectedTopA = aInRankOrder
+      .slice(0, MAX_CALLERS_PER_SYMBOL)
+      .map((c) => c.fromPath)
+      .sort();
+    expect(viaA).toHaveLength(MAX_CALLERS_PER_SYMBOL);
+    expect(viaA).toEqual(expectedTopA);
+
+    // A's cap is not shared with B.
+    const viaB = blast.callers.filter((c) => c.viaSymbol === 'B').map((c) => c.file).sort();
+    expect(viaB).toEqual(['src/b-caller-0.ts', 'src/b-caller-1.ts']);
+  });
 });
