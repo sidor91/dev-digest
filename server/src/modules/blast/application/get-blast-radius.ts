@@ -1,4 +1,4 @@
-import { mapBlastRadius, type BlastMap } from '../domain/blast-map.js';
+import { linkShaFor, mapBlastRadius, type BlastMap } from '../domain/blast-map.js';
 import type { BlastResult, IndexState, IndexStatus } from '../../repo-intel/types.js';
 
 /** The pull request fields the blast radius needs, read from stored data only. */
@@ -17,7 +17,7 @@ export interface BlastPorts {
 }
 
 export interface BlastRadiusRead {
-  radius: BlastMap & { degraded: boolean };
+  radius: BlastMap & { degraded: boolean; link_sha: string };
   /** What was read, for the request log line. */
   index: { status: IndexStatus; lastIndexedSha: string };
   callers: number;
@@ -38,7 +38,7 @@ export function createGetBlastRadius(ports: BlastPorts) {
     ]);
     const map = mapBlastRadius(result);
     return {
-      radius: { ...map, degraded: false },
+      radius: { ...map, degraded: false, link_sha: linkShaFor(state.lastIndexedSha, pull.headSha) },
       index: { status: state.status, lastIndexedSha: state.lastIndexedSha },
       callers: map.downstream.reduce((n, d) => n + d.callers.length, 0),
     };

@@ -58,6 +58,15 @@ export function mapBlastRadius(result: BlastMapInput): BlastMap {
 }
 
 /**
+ * The commit a map's `file:line` links should open. Caller lines come from the
+ * indexed commit, so that sha wins whenever the index state records one; a
+ * blank indexed sha falls back to the pull request head.
+ */
+export function linkShaFor(lastIndexedSha: string, headSha: string): string {
+  return lastIndexedSha.trim() === '' ? headSha : lastIndexedSha;
+}
+
+/**
  * One-line header built from the finished `downstream`, so it always agrees
  * with the list: every changed symbol, every caller row shown, and the
  * endpoints and crons as a union across symbols (one endpoint reached through

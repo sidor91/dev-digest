@@ -27,7 +27,7 @@ const blastAnswer: BlastResult = {
   degraded: false,
 };
 
-function stubRepoIntel() {
+function stubRepoIntel(lastIndexedSha = 'indexed-sha') {
   const blastCalls: { repoId: string; changedFiles: string[] }[] = [];
   const unused = () => { throw new Error('not used in this test'); };
   const stub = {
@@ -41,7 +41,7 @@ function stubRepoIntel() {
     async getIndexState(repoId: string): Promise<IndexState> {
       return {
         repoId, status: 'full', filesIndexed: 2, filesSkipped: 0, durationMs: 1,
-        lastIndexedSha: 'indexed-sha', indexerVersion: 1, updatedAt: new Date('2026-01-01T00:00:00Z'),
+        lastIndexedSha, indexerVersion: 1, updatedAt: new Date('2026-01-01T00:00:00Z'),
       };
     },
   } as unknown as RepoIntel;
@@ -95,5 +95,39 @@ d('Blast radius HTTP route', () => {
 
       expect(blastCalls).toEqual([{ repoId: repo!.id, changedFiles: ['src/rate.ts', 'src/util.ts'] }]);
     } finally { await app.close(); }
+  });
+
+  async function seedPull(name: string, headSha: string) {
+    const db = pg.handle.db;
+    const [workspace] = await db.select().from(t.workspaces);
+    const [repo] = await db.insert(t.repos).values({ workspaceId: workspace!.id, owner: 'blast', name, fullName: `blast/${name}` }).returning();
+    const [pr] = await db.insert(t.pullRequests).values({
+      number: 8, title: 'Link sha', author: 'reviewer', branch: 'feature', base: 'main',
+      headSha, baseSha: 'base', detailHeadSha: headSha, detailBaseSha: 'base',
+      workspaceId: workspace!.id, repoId: repo!.id,
+    }).returning();
+    await db.insert(t.prFiles).values([{ prId: pr!.id, path: 'src/rate.ts', additions: 4, deletions: 2 }]);
+    return pr!;
+  }
+
+  async function linkShaFor(pr: { id: string }, lastIndexedSha: string) {
+    const { stub } = stubRepoIntel(lastIndexedSha);
+    const config = loadConfig({ ...process.env, NODE_ENV: 'test', REPO_INTEL_ENABLED: 'true' } as NodeJS.ProcessEnv);
+    const app = await buildApp({ config, db: pg.handle.db, overrides: { secrets: new MockSecretsProvider(), repoIntel: stub } });
+    try {
+      const res = await app.inject({ method: 'GET', url: `/pulls/${pr.id}/blast` });
+      expect(res.statusCode).toBe(200);
+      return BlastRadius.parse(res.json()).link_sha;
+    } finally { await app.close(); }
+  }
+
+  it('points link_sha at the indexed commit when the index state has one', async () => {
+    const pr = await seedPull('link-indexed', 'pr-head-sha');
+    expect(await linkShaFor(pr, 'indexed-sha')).toBe('indexed-sha');
+  });
+
+  it('falls back to the pull request head sha when the index state sha is empty', async () => {
+    const pr = await seedPull('link-head', 'pr-head-sha');
+    expect(await linkShaFor(pr, '')).toBe(pr.headSha);
   });
 });
