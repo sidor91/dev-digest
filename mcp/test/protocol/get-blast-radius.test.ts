@@ -37,7 +37,7 @@ describe.each(ERAS)('get_blast_radius over the %s protocol', (era) => {
     expect(tool).not.toHaveProperty('outputSchema');
   });
 
-  it('is registered last, and run_agent_on_pr is absent so far', async () => {
+  it('lists the five tools, with get_blast_radius registered last', async () => {
     const s = await connect(era, () => createServer(agentsOnly(untouchedPort().agents)));
     const { tools } = await s.client.listTools().catch(() => ({ tools: [] }));
     expect(tools.map((t) => t.name)).toEqual(['list_agents', 'run_agent_on_pr', 'get_findings', 'get_conventions', 'get_blast_radius']);

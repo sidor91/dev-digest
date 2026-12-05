@@ -525,7 +525,7 @@ The text block holds the `summary`. For a degraded map it adds a fixed sentence 
 Limits ([`src/tools/result.ts`](src/tools/result.ts), `blastResult` and `safeBlastMap`):
 
 - Each text field is checked for secrets on its own, before any cut. A match in a name, kind, symbol, endpoint, cron, or `link_sha` becomes `Withheld: possible secret. Open DevDigest Studio.`, and a match in a file path becomes `[withheld]`.
-- The `summary` is cut to 600 code points and a file path to 300, ending in `…`.
+- Cuts, in code points and ending in `…`: `summary` 600, a file path 300, each `endpoints_affected` and `crons_affected` item 300, and `changed_symbols[].name`, `changed_symbols[].kind`, `downstream[].symbol`, `callers[].name` and `link_sha` 200.
 - The JSON of the result is at most 16,000 bytes. Whole `downstream` entries are left out from the end until it fits, then whole `changed_symbols` entries.
 - When entries are left out, the result has `omitted_downstream` and `omitted_changed_symbols` (each only when above 0) and `next`: `Open DevDigest Studio for the rest.` The text block ends with the same sentence.
 

@@ -276,7 +276,7 @@ export const conventionRecords = [
 
 /**
  * `GET /pulls/:id/blast` (server/src/modules/blast/http/routes.ts), the route's own
- * field names. The canary sits in a field the MCP server does not consume.
+ * field names.
  */
 export const apiBlastRadius = {
   changed_symbols: [

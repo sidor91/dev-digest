@@ -8,6 +8,9 @@
  *   WITHHELD_TEXT. `changed_symbols[].file` and `callers[].file` become WITHHELD_PATH.
  * - `summary` is cut to 600 code points and both `file` fields to 300, each ending in
  *   "…" (the `MAX_SUMMARY` and `MAX_PATH` of `get_findings` and `get_conventions`).
+ * - `changed_symbols[].name/kind`, `downstream[].symbol`, `callers[].name` and `link_sha` are cut
+ *   to 200 code points, each `endpoints_affected[]` / `crons_affected[]` item to 300, after the
+ *   secret check on the whole value; a value exactly at the limit stays whole.
  * - The secret appears nowhere in `content` or `structuredContent`; other fields are unchanged.
  */
 import { format } from 'node:util';
@@ -23,6 +26,8 @@ const WITHHELD_TEXT = 'Withheld: possible secret. Open DevDigest Studio.';
 const WITHHELD_PATH = '[withheld]';
 const MAX_PATH = 300;
 const MAX_SUMMARY = 600;
+const MAX_SHORT = 200;
+const MAX_ITEM = 300;
 
 let log: MockInstance<typeof console.error>;
 let stderr: MockInstance<typeof process.stderr.write>;
@@ -194,5 +199,50 @@ describe.each(ERAS)('get_blast_radius and secrets over the %s protocol', (era) =
     const result = await ask(map);
 
     expect(result.structuredContent).toStrictEqual(map);
+  });
+
+  const SHORT_FIELDS = FIELDS.filter((e) =>
+    ['changed_symbols[].name', 'changed_symbols[].kind', 'downstream[].symbol', 'callers[].name', 'link_sha'].includes(e.field),
+  ).map((e) => ({ ...e, max: MAX_SHORT }));
+  const ITEM_FIELDS = FIELDS.filter((e) => e.field.endsWith('_affected[]')).map((e) => ({ ...e, max: MAX_ITEM }));
+  const CUT_CASES = [...SHORT_FIELDS, ...ITEM_FIELDS].flatMap((e) => [
+    [e.field, 'ASCII', 'a', e] as const,
+    [e.field, 'astral characters', '\u{1F600}', e] as const,
+  ]);
+
+  it.each(CUT_CASES)('cuts an over-long %s to its limit ending in "…" (%s)', async (_field, _kind, unit, entry) => {
+    const long = unit.repeat(entry.max + 100);
+    const map = clean();
+    entry.set(map, long);
+
+    const result = await ask(map);
+
+    const cut = limited(long, entry.max);
+    expect([...cut]).toHaveLength(entry.max);
+    const expected = clean();
+    entry.set(expected, cut);
+    expect(result.structuredContent).toStrictEqual(expected);
+  });
+
+  it.each([...SHORT_FIELDS, ...ITEM_FIELDS].map((e) => [e.field, e] as const))(
+    'keeps %s of exactly the limit whole',
+    async (_field, entry) => {
+      const map = clean();
+      entry.set(map, 'y'.repeat(entry.max));
+
+      const result = await ask(map);
+
+      expect(result.structuredContent).toStrictEqual(map);
+    },
+  );
+
+  it('withholds a secret placed beyond the cut, because the whole value is checked first', async () => {
+    const map = clean();
+    map.link_sha = `${'z'.repeat(MAX_SHORT + 50)}${SECRETS.github.text}`;
+
+    const result = await ask(map);
+
+    expect(result.structuredContent).toStrictEqual({ ...clean(), link_sha: WITHHELD_TEXT });
+    expectClean(result);
   });
 });

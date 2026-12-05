@@ -3,6 +3,7 @@ import { createServerFactory } from '../../src/composition.js';
 import { FakeApi } from '../fake-api.js';
 import { call, closeSessions, connect, ERAS, singleText, type Era } from '../support/protocol.js';
 import * as f from '../fixtures/reads.js';
+import { limited } from '../support/results.js';
 
 afterEach(closeSessions);
 
@@ -47,14 +48,45 @@ const mapOf = (downstream: number, changedSymbols: number, extra: Partial<Map> =
   ...extra,
 });
 
-/** Pads link_sha so that the JSON of the map is exactly `target` bytes. */
+/**
+ * Pads the map to exactly `target` bytes with extra cron items on the first downstream
+ * entry (never dropped), each within the 300 code point limit, so no padding gets cut.
+ */
 function atBytes(map: Map, target: number): Map {
-  const base = bytes({ ...map, link_sha: '' });
+  const base = bytes(map);
   expect(base).toBeLessThan(target);
-  const sized = { ...map, link_sha: 'a'.repeat(target - base) };
+  const rest = target - base;
+  const items = Math.ceil(rest / 300);
+  const total = rest - 3 * items;
+  const lengths = Array.from({ length: items }, (_, i) => Math.floor(total / items) + (i < total % items ? 1 : 0));
+  expect(Math.max(...lengths)).toBeLessThanOrEqual(297);
+  const first = map.downstream[0]!;
+  const sized: Map = {
+    ...map,
+    downstream: [
+      { ...first, crons_affected: [...first.crons_affected, ...lengths.map((n) => 'a'.repeat(n))] },
+      ...map.downstream.slice(1),
+    ],
+  };
   expect(bytes(sized)).toBe(target);
   return sized;
 }
+
+const SHORT = 200;
+const LIST_ITEM = 300;
+/** The map as the tool shows it before size trimming: the short fields cut by the contract. */
+const cutShort = (map: Map): Map => ({
+  ...map,
+  changed_symbols: map.changed_symbols.map((c) => ({ ...c, name: limited(c.name, SHORT), kind: limited(c.kind, SHORT) })),
+  downstream: map.downstream.map((d) => ({
+    ...d,
+    symbol: limited(d.symbol, SHORT),
+    callers: d.callers.map((c) => ({ ...c, name: limited(c.name, SHORT) })),
+    endpoints_affected: d.endpoints_affected.map((e) => limited(e, LIST_ITEM)),
+    crons_affected: d.crons_affected.map((e) => limited(e, LIST_ITEM)),
+  })),
+  ...(map.link_sha === undefined ? {} : { link_sha: limited(map.link_sha, SHORT) }),
+});
 
 const withOmitted = (map: Map, d: number, c: number) => {
   const omittedD = map.downstream.length - d;
@@ -198,6 +230,33 @@ describe.each(ERAS)('get_blast_radius size limit over the %s protocol', (era) =>
     expect(bytes(sc)).toBeLessThanOrEqual(LIMIT);
     expect(sc).toEqual(expectedFor(map));
     expect(sc.omitted_downstream).toBeGreaterThan(0);
+  });
+
+  describe('long short fields', () => {
+    it('keeps a 20,000-character link_sha within 16,000 bytes by cutting it to 200 code points', async () => {
+      const map = mapOf(5, 3, { link_sha: 'a'.repeat(20_000) });
+      const sc = (await answer(era, map)).structuredContent as Map;
+      expect(bytes(sc)).toBeLessThanOrEqual(LIMIT);
+      expect([...sc.link_sha!]).toHaveLength(SHORT);
+      expect(sc).toEqual({ ...map, link_sha: limited(map.link_sha!, SHORT) });
+    });
+
+    it('keeps every over-long short field of a large map within 16,000 bytes', async () => {
+      const long = 'x'.repeat(5_000);
+      const map = mapOf(60, 3, { link_sha: long });
+      map.changed_symbols[0] = { name: long, file: 'src/a.ts', kind: long };
+      map.downstream[0] = {
+        symbol: long,
+        callers: [{ name: long, file: 'src/b.ts', line: 1 }],
+        endpoints_affected: [long, long],
+        crons_affected: [long],
+      };
+      const sc = (await answer(era, map)).structuredContent as ReturnType<typeof withOmitted>;
+      expect(bytes(sc)).toBeLessThanOrEqual(LIMIT);
+      expect(sc).toEqual(expectedFor(cutShort(map)));
+      expect(sc.changed_symbols[0]!.name).toBe(limited(long, SHORT));
+      expect(sc.downstream[0]!.endpoints_affected).toEqual([limited(long, LIST_ITEM), limited(long, LIST_ITEM)]);
+    });
   });
 
   describe('the boundary', () => {

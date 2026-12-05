@@ -40,6 +40,8 @@ const MAX_SUMMARY = 600;
 const MAX_AGENT_NAME = 200;
 const MAX_HEAD_TEXT = 600;
 const MAX_RULE = 500;
+const MAX_SYMBOL = 200;
+const MAX_ROUTE = 300;
 
 const SEVERITY_ORDER: Record<Severity, number> = { CRITICAL: 0, WARNING: 1, SUGGESTION: 2 };
 
@@ -300,24 +302,24 @@ function safeBlastMap(map: BlastRadiusRecord): BlastRadiusRecord {
   const { changed_symbols, downstream, summary, degraded, reason, link_sha } = map;
   return {
     changed_symbols: changed_symbols.map(({ name, file, kind }) => ({
-      name: safeText(name),
+      name: safeText(name, MAX_SYMBOL),
       file: safeText(file, MAX_PATH, WITHHELD_PATH),
-      kind: safeText(kind),
+      kind: safeText(kind, MAX_SYMBOL),
     })),
     downstream: downstream.map(({ symbol, callers, endpoints_affected, crons_affected }) => ({
-      symbol: safeText(symbol),
+      symbol: safeText(symbol, MAX_SYMBOL),
       callers: callers.map(({ name, file, line }) => ({
-        name: safeText(name),
+        name: safeText(name, MAX_SYMBOL),
         file: safeText(file, MAX_PATH, WITHHELD_PATH),
         line,
       })),
-      endpoints_affected: endpoints_affected.map((endpoint) => safeText(endpoint)),
-      crons_affected: crons_affected.map((cron) => safeText(cron)),
+      endpoints_affected: endpoints_affected.map((endpoint) => safeText(endpoint, MAX_ROUTE)),
+      crons_affected: crons_affected.map((cron) => safeText(cron, MAX_ROUTE)),
     })),
     summary: safeText(summary, MAX_SUMMARY),
     ...(degraded === undefined ? {} : { degraded }),
     ...(reason === undefined ? {} : { reason }),
-    ...(link_sha === undefined ? {} : { link_sha: safeText(link_sha) }),
+    ...(link_sha === undefined ? {} : { link_sha: safeText(link_sha, MAX_SYMBOL) }),
   };
 }
 
