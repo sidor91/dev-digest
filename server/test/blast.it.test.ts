@@ -1,0 +1,99 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { BlastRadius } from '@devdigest/shared';
+import { MockSecretsProvider } from '../src/adapters/mocks.js';
+import { buildApp } from '../src/app.js';
+import { seed } from '../src/db/seed.js';
+import * as t from '../src/db/schema.js';
+import { loadConfig } from '../src/platform/config.js';
+import type { BlastResult, IndexState, RepoIntel } from '../src/modules/repo-intel/types.js';
+import { dockerAvailable, startPg, type PgFixture } from './helpers/pg.js';
+
+const d = await dockerAvailable() ? describe : describe.skip;
+
+const blastAnswer: BlastResult = {
+  changedSymbols: [
+    { file: 'src/rate.ts', name: 'rateLimit', kind: 'function' },
+    { file: 'src/util.ts', name: 'unusedHelper', kind: 'function' },
+  ],
+  callers: [
+    { file: 'src/routes/public.ts', symbol: 'publicRouter', viaSymbol: 'rateLimit', line: 23, rank: 0.5 },
+    { file: 'src/jobs/nightly.ts', symbol: 'runNightly', viaSymbol: 'rateLimit', line: 7, rank: 0.9 },
+  ],
+  impactedEndpoints: ['GET /public'],
+  factsByFile: {
+    'src/routes/public.ts': { endpoints: ['GET /public'], crons: [] },
+    'src/jobs/nightly.ts': { endpoints: [], crons: ['0 * * * *'] },
+  },
+  degraded: false,
+};
+
+function stubRepoIntel() {
+  const blastCalls: { repoId: string; changedFiles: string[] }[] = [];
+  const unused = () => { throw new Error('not used in this test'); };
+  const stub = {
+    indexRepo: unused, refreshIndex: unused, getRepoMap: unused, getFileRank: unused,
+    getSymbolsInFiles: unused, getCallerSignatures: unused, getUnresolvedReferences: unused,
+    getConventionSamples: unused, getTopFilesByRank: unused, getCriticalPaths: unused,
+    async getBlastRadius(repoId: string, changedFiles: string[]) {
+      blastCalls.push({ repoId, changedFiles });
+      return blastAnswer;
+    },
+    async getIndexState(repoId: string): Promise<IndexState> {
+      return {
+        repoId, status: 'full', filesIndexed: 2, filesSkipped: 0, durationMs: 1,
+        lastIndexedSha: 'indexed-sha', indexerVersion: 1, updatedAt: new Date('2026-01-01T00:00:00Z'),
+      };
+    },
+  } as unknown as RepoIntel;
+  return { stub, blastCalls };
+}
+
+d('Blast radius HTTP route', () => {
+  let pg: PgFixture;
+  beforeAll(async () => { pg = await startPg(); await seed(pg.handle.db); });
+  afterAll(async () => { await pg?.stop(); });
+
+  it('serves the grouped blast radius of a seeded pull from the repo-intel facade', async () => {
+    const db = pg.handle.db;
+    const [workspace] = await db.select().from(t.workspaces);
+    const [repo] = await db.insert(t.repos).values({ workspaceId: workspace!.id, owner: 'blast', name: 'radius', fullName: 'blast/radius' }).returning();
+    const [pr] = await db.insert(t.pullRequests).values({
+      number: 7, title: 'Blast', author: 'reviewer', branch: 'feature', base: 'main',
+      headSha: 'head', baseSha: 'base', detailHeadSha: 'head', detailBaseSha: 'base',
+      workspaceId: workspace!.id, repoId: repo!.id,
+    }).returning();
+    await db.insert(t.prFiles).values([
+      { prId: pr!.id, path: 'src/util.ts', additions: 1, deletions: 0 },
+      { prId: pr!.id, path: 'src/rate.ts', additions: 4, deletions: 2 },
+    ]);
+    const { stub, blastCalls } = stubRepoIntel();
+    const config = loadConfig({ ...process.env, NODE_ENV: 'test', REPO_INTEL_ENABLED: 'true' } as NodeJS.ProcessEnv);
+    const app = await buildApp({ config, db, overrides: { secrets: new MockSecretsProvider(), repoIntel: stub } });
+    try {
+      const res = await app.inject({ method: 'GET', url: `/pulls/${pr!.id}/blast` });
+      expect(res.statusCode).toBe(200);
+      const body = BlastRadius.parse(res.json());
+
+      expect(body.changed_symbols).toEqual([
+        { name: 'rateLimit', file: 'src/rate.ts', kind: 'function' },
+        { name: 'unusedHelper', file: 'src/util.ts', kind: 'function' },
+      ]);
+      expect(body.downstream).toEqual([
+        {
+          symbol: 'rateLimit',
+          callers: [
+            { name: 'runNightly', file: 'src/jobs/nightly.ts', line: 7 },
+            { name: 'publicRouter', file: 'src/routes/public.ts', line: 23 },
+          ],
+          endpoints_affected: ['GET /public'],
+          crons_affected: ['0 * * * *'],
+        },
+      ]);
+      expect(body.summary).toBe('2 symbols · 2 callers · 1 endpoint · 1 cron');
+      expect(body.degraded).toBe(false);
+      expect(body.reason).toBeUndefined();
+
+      expect(blastCalls).toEqual([{ repoId: repo!.id, changedFiles: ['src/rate.ts', 'src/util.ts'] }]);
+    } finally { await app.close(); }
+  });
+});
