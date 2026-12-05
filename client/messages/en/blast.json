@@ -3,6 +3,8 @@
   "directOnly": "Direct callers only. Transitive impact is not checked.",
   "loading": "Loading blast radius…",
   "error": "Could not load the blast radius.",
+  "endpointsLabel": "Affected endpoints",
+  "cronsLabel": "Affected crons",
   "stat": {
     "label": "Blast radius counts",
     "symbols": "symbols",

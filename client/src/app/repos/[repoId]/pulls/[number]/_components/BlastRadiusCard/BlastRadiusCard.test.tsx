@@ -179,3 +179,35 @@ it("renders callers as plain text without links while the repository name is unk
     expect(text.closest("li")).toHaveTextContent(symbol);
   }
 });
+
+it("renders endpoints and crons of an expanded row as two distinguishable chip lists after the callers", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (_url: string) => Response.json(blastFixture)));
+  renderCard();
+  await screen.findByRole("list", { name: "Blast radius counts" });
+
+  // Collapsed rows render neither list.
+  expect(screen.queryByRole("list", { name: "Affected endpoints" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("list", { name: "Affected crons" })).not.toBeInTheDocument();
+
+  const [first] = screen.getAllByRole("button", { expanded: false }) as [HTMLElement, ...HTMLElement[]];
+  fireEvent.click(first);
+
+  // DOM contract: lists named "Affected endpoints" / "Affected crons" with items in response order;
+  // endpoint <li> carry data-kind="endpoint", cron <li> carry data-kind="cron"; both follow the callers.
+  const endpoints = screen.getByRole("list", { name: "Affected endpoints" });
+  const crons = screen.getByRole("list", { name: "Affected crons" });
+  const endpointItems = within(endpoints).getAllByRole("listitem");
+  const cronItems = within(crons).getAllByRole("listitem");
+  expect(endpointItems.map((item) => item.textContent?.trim())).toEqual(["GET /public", "POST /login"]);
+  expect(cronItems.map((item) => item.textContent?.trim())).toEqual(["0 * * * *"]);
+  for (const item of endpointItems) expect(item).toHaveAttribute("data-kind", "endpoint");
+  for (const item of cronItems) expect(item).toHaveAttribute("data-kind", "cron");
+
+  const callerLink = screen.getByRole("link", { name: "src/routes/public.ts:8" });
+  expect(callerLink.compareDocumentPosition(endpoints) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(callerLink.compareDocumentPosition(crons) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+  // Only the expanded row's own chips: parseToken's crons stay hidden.
+  expect(screen.queryByText("*/5 * * * *")).not.toBeInTheDocument();
+  expect(screen.queryByText("30 2 * * *")).not.toBeInTheDocument();
+});

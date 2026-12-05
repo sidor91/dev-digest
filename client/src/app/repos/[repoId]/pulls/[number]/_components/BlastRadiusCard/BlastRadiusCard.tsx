@@ -56,6 +56,20 @@ function CallerItem({ caller, repoFullName, linkSha }: { caller: BlastCaller; re
   );
 }
 
+/** Endpoints and crons render as separate chip lists; `data-kind` drives their colour. */
+function ChipList({ kind, label, values }: { kind: "endpoint" | "cron"; label: string; values: string[] }) {
+  if (values.length === 0) return null;
+  return (
+    <ul className={styles.chips} aria-label={label}>
+      {values.map((value, index) => (
+        <li key={`${value}-${index}`} className={styles.chip} data-kind={kind}>
+          {value}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 interface BlastRowProps {
   impact: DownstreamImpact;
   callable: boolean;
@@ -87,6 +101,8 @@ function BlastRow({ impact, callable, repoFullName, linkSha }: BlastRowProps) {
               <CallerItem key={`${caller.file}:${caller.line}-${index}`} caller={caller} repoFullName={repoFullName} linkSha={linkSha} />
             ))}
           </ul>
+          <ChipList kind="endpoint" label={t("endpointsLabel")} values={impact.endpoints_affected} />
+          <ChipList kind="cron" label={t("cronsLabel")} values={impact.crons_affected} />
         </div>
       )}
     </li>
