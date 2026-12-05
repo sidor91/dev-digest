@@ -310,3 +310,9 @@ export const apiBlastRadiusDegraded = {
   link_sha: 'a1b2c3d4e5f6',
 };
 export const blastRadiusDegradedRecord = structuredClone(apiBlastRadiusDegraded);
+
+/**
+ * Every field of the server `BlastRadius` contract at once, for the drift check: populated
+ * lists, so that nested fields are exercised, and the three optional fields, `reason` included.
+ */
+export const apiBlastRadiusAllFields = { ...structuredClone(apiBlastRadius), degraded: true, reason: 'index_partial' };

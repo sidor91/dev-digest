@@ -21,7 +21,7 @@ const CONTRACTS = fileURLToPath(new URL('../../../server/src/vendor/shared/contr
 
 // A computed path keeps the server sources out of this package's type check, which
 // would otherwise need server/node_modules. vitest.config.ts maps their `zod`.
-const load = (file: 'platform' | 'knowledge' | 'findings' | 'review-api' | 'trace'): Promise<Record<string, any>> =>
+const load = (file: 'platform' | 'knowledge' | 'findings' | 'review-api' | 'trace' | 'brief'): Promise<Record<string, any>> =>
   import(/* @vite-ignore */ `${CONTRACTS}${file}.ts`);
 
 interface Route {
@@ -43,9 +43,10 @@ let knowledge: Record<string, any>;
 let findings: Record<string, any>;
 let reviewApi: Record<string, any>;
 let trace: Record<string, any>;
+let brief: Record<string, any>;
 beforeAll(async () => {
-  [platform, knowledge, findings, reviewApi, trace] = await Promise.all([
-    load('platform'), load('knowledge'), load('findings'), load('review-api'), load('trace'),
+  [platform, knowledge, findings, reviewApi, trace, brief] = await Promise.all([
+    load('platform'), load('knowledge'), load('findings'), load('review-api'), load('trace'), load('brief'),
   ]);
 });
 
@@ -68,6 +69,8 @@ const ROUTES: Route[] = [
     schema: mcp.conventionListSchema,
     fixture: f.apiConventions,
   },
+  // The fixture carries the three optional fields, so a contract that stops letting one through is drift.
+  { route: 'GET /pulls/:id/blast', contract: () => brief.BlastRadius, schema: mcp.blastRadiusSchema, fixture: f.apiBlastRadiusAllFields },
 ];
 
 /** Empty when the response still carries everything the MCP schema reads. */
@@ -134,6 +137,7 @@ describe('which zod is used', () => {
     expect(findings.Severity).toBeInstanceOf(zod3.ZodEnum);
     expect(reviewApi.ReviewRecord).toBeInstanceOf(zod3.ZodObject);
     expect(trace.RunSummary).toBeInstanceOf(zod3.ZodObject);
+    expect(brief.BlastRadius).toBeInstanceOf(zod3.ZodObject);
   });
 
   it('leaves the MCP schemas on Zod 4', () => {
@@ -174,6 +178,9 @@ describe('fields the tools depend on most', () => {
     ['GET /pulls/:id', 'commits'],
     ['GET /pulls/:id', 'commits.sha'],
     ['GET /pulls/:id', 'commits.committed_at'],
+    ['GET /pulls/:id/blast', 'degraded'],
+    ['GET /pulls/:id/blast', 'reason'],
+    ['GET /pulls/:id/blast', 'link_sha'],
   ])('%s reads %s, and its removal is drift', (name, path) => {
     const route = routeFor(name);
     expect(consumed(route.schema).map((p) => p.join('.'))).toContain(path);
@@ -207,6 +214,8 @@ const ENUMS: [string, () => unknown, () => unknown][] = [
     () => knowledge.ConventionCandidate.shape.status,
     () => mcp.conventionListSchema.element.shape.status,
   ],
+  ['blast degraded reason', () => brief.BlastRadius.shape.reason, () => mcp.blastRadiusSchema.shape.reason],
+  ['blast degraded reason (named enum)', () => brief.BlastDegradedReason, () => mcp.blastRadiusSchema.shape.reason],
 ];
 
 /** The statuses this server tells apart. The type check fails when one is added. */
