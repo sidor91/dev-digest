@@ -257,6 +257,32 @@ it.each(degradedReasons)(
   },
 );
 
+it("keeps the available callers, endpoints and crons under the degraded marker", async () => {
+  const partial = { ...blastFixture, degraded: true, reason: "index_partial" };
+  vi.stubGlobal("fetch", vi.fn(async (_url: string) => Response.json(partial)));
+  renderCard();
+
+  const marker = await screen.findByRole("note", { name: messages.degraded.label });
+  expect(marker).toHaveTextContent(messages.degraded.reason.index_partial);
+
+  const rows = screen.getAllByRole("button", { expanded: false });
+  expect(rows).toHaveLength(2);
+  const [first, second] = rows as [HTMLElement, HTMLElement];
+  expect(first).toHaveAccessibleName(/rateLimit.*2 callers/);
+  expect(second).toHaveAccessibleName(/parseToken.*3 callers/);
+  // The marker comes before the rows.
+  expect(marker.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+  fireEvent.click(first);
+  expect(screen.getByRole("link", { name: "src/routes/login.ts:12" })).toBeInTheDocument();
+  const endpoints = screen.getByRole("list", { name: "Affected endpoints" });
+  const crons = screen.getByRole("list", { name: "Affected crons" });
+  expect(within(endpoints).getAllByRole("listitem").map((i) => i.textContent?.trim())).toEqual(["GET /public", "POST /login"]);
+  expect(within(crons).getAllByRole("listitem").map((i) => i.textContent?.trim())).toEqual(["0 * * * *"]);
+  expect(marker.compareDocumentPosition(endpoints) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(marker.compareDocumentPosition(crons) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
 it("shows the direct-callers-only note", async () => {
   vi.stubGlobal("fetch", vi.fn(async (_url: string) => Response.json(blastFixture)));
   renderCard();
