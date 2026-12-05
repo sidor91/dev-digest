@@ -8,6 +8,8 @@ Record verified lessons from client work. Describe the symptom, cause, and reusa
 
 - 2026-11-27 — A synchronous line diff for two 8,001-line Markdown bodies with one shared line took about 8.8 seconds on Node 22, even though each body fits the Skills size limit. Compare large versions in a worker so the editor stays responsive. A Chrome production-build check loaded the worker and verified the exact columns and common line on a 1,301-line fixture. Evidence in `client/src/app/skills/_components/VersionDiff.tsx` (`useComparison`) and `client/src/app/skills/_components/version-diff.worker.ts`.
 
+- 2026-12-05 — Refinement of the 2026-11-26 `@devdigest/shared` runtime import entry. When client code needs a runtime zod schema, import it from the contract module, for example `@devdigest/shared/contracts/brief`, not from the vendor index. That module imports only `zod`, and the `@devdigest/shared/*` paths in `client/tsconfig.json` and the `@devdigest/shared` alias in `client/vitest.config.ts` both resolve the subpath. `client/src/lib/hooks/blast.ts` (`usePullBlast`) passed Vitest and `tsc --noEmit`. The `next dev` webpack server then returned 200 for `/repos/x/pulls` and `/repos/x/pulls/1`, which load the hooks barrel, and bundled `contracts/brief` without a module-not-found error.
+
 ## What Doesn't Work
 
 - 2026-11-26 — A runtime `Severity` import from `@devdigest/shared` passed Vitest and `tsc`, but Next.js Webpack could not resolve the `.js` re-exports in `client/src/vendor/shared/index.ts` when opening a PR page. For client code that only needs the contract type, use a type-only import and type-check the local values against it. The Agent runs page rendered after `FindingsPanel` switched to this pattern.
@@ -50,6 +52,8 @@ Record verified lessons from client work. Describe the symptom, cause, and reusa
 - 2026-12-01 — GitHub `pulls.listFiles` patches emit blank context lines as a single space and never end with a newline. Across 497 patched files in DevDigest PRs 319–321, all 700 blank context lines were `" "`, no line was empty, and every line started with `+`, `-`, a space, `@@`, or `\`. `parsePatch` can therefore skip unprefixed lines without shifting line numbers or finding anchors, because `FileCard` renders only these stored GitHub patches. Re-check this if the client renders patches from another source, such as a local `git diff` run with `diff.suppressBlankEmpty`. Evidence in `client/src/components/diff-viewer/helpers.ts` (`parsePatch`), `client/src/components/diff-viewer/FileCard/FileCard.tsx`, and `server/src/adapters/github/octokit.ts` (PR file import).
 
 ## Recurring Errors & Fixes
+
+- 2026-12-05 — A test can pass in Vitest but fail `tsc --noEmit` with TS2493 when it reads `mock.calls[0]?.[0]` from a parameterless `vi.fn(() => …)` fetch stub, because the calls are typed as an empty tuple. Declare the argument, as in `vi.fn(async (_url: string) => …)`, following `client/src/app/repos/[repoId]/conventions/_components/ConventionsPanel.test.tsx`. Observed in `client/src/app/repos/[repoId]/pulls/[number]/_components/BlastRadiusCard/BlastRadiusCard.test.tsx`, where the typed stub cleared the error without changing any assertion.
 
 ## Session Notes
 
