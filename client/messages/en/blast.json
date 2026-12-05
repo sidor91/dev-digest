@@ -33,5 +33,6 @@
     }
   },
   "resync": "Resync index",
-  "resyncing": "Resyncing…"
+  "resyncing": "Resyncing…",
+  "resyncTimeout": "The reindex has not finished yet. Reload the page in a few minutes to see the updated map."
 }

@@ -437,6 +437,61 @@ it("refreshes the map and stops polling once the index state advances after a re
   expect(callsTo("/repos/repo-1/index-state")).toBe(settled);
 });
 
+it("gives up polling after the resync time limit and says the reindex has not finished", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const degraded = {
+    changed_symbols: [{ name: "rateLimit", file: "src/rate.ts", kind: "function" }],
+    downstream: [],
+    summary: "server summary that the card must not rely on",
+    degraded: true,
+    reason: "index_failed",
+  };
+  // The index state never advances: the same updatedAt on every answer.
+  const indexState = {
+    status: "full",
+    filesIndexed: 1,
+    filesSkipped: 0,
+    lastIndexedSha: "sha-1",
+    updatedAt: "2026-12-05T10:00:00.000Z",
+  };
+  const fetch = vi.fn(async (url: string, _init?: RequestInit) => {
+    if (url.includes("/repos/repo-1/resync")) return Response.json({ status: "queued" });
+    if (url.includes("/repos/repo-1/index-state")) return Response.json(indexState);
+    return Response.json(degraded);
+  });
+  const indexStateCalls = () => fetch.mock.calls.filter(([url]) => String(url).includes("/repos/repo-1/index-state")).length;
+  vi.stubGlobal("fetch", fetch);
+  renderCard();
+
+  const marker = await screen.findByRole("note", { name: messages.degraded.label });
+  fireEvent.click(within(marker).getByRole("button", { name: "Resync index" }));
+  await waitFor(() => {
+    expect(within(marker).getByRole("button", { name: "Resyncing…" })).toBeDisabled();
+  });
+
+  // Well before the limit (about two minutes) the card is still polling and pending.
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(60_000);
+  });
+  expect(within(marker).getByRole("button", { name: "Resyncing…" })).toBeDisabled();
+  expect(within(marker).queryByText(messages.resyncTimeout)).not.toBeInTheDocument();
+
+  // Past the limit: the card gave up.
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(100_000);
+  });
+  expect(within(marker).getByText(messages.resyncTimeout)).toBeInTheDocument();
+  expect(within(marker).getByRole("button", { name: "Resync index" })).toBeEnabled();
+  expect(within(marker).queryByRole("button", { name: "Resyncing…" })).not.toBeInTheDocument();
+
+  // Polling stopped: more time adds no index-state calls.
+  const settled = indexStateCalls();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(10_000);
+  });
+  expect(indexStateCalls()).toBe(settled);
+});
+
 it("does not show the resync button when the map is not degraded", async () => {
   vi.stubGlobal("fetch", vi.fn(async (_url: string) => Response.json(blastFixture)));
   renderCard();

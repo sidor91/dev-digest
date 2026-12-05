@@ -29,11 +29,16 @@ interface ResyncWatch {
   updatedAt: string | null;
 }
 
+/** How long the card polls the index state after a resync before it stops waiting for the reindex. */
+export const BLAST_RESYNC_TIMEOUT_MS = 120_000;
+
 export interface BlastResync {
   /** Queue a reindex of the repository and watch its index state until it advances. */
   start(): void;
   /** True while the resync request is in flight or the index state is being polled. */
   isWorking: boolean;
+  /** True when the last resync stopped polling because the index state did not advance in time; a new start clears it. */
+  timedOut: boolean;
 }
 
 /** Resync the repository behind a degraded blast radius, poll its index state, and refresh the map when it advances.
@@ -42,11 +47,15 @@ export interface BlastResync {
     When no index state had loaded at click time, the first polled value becomes the baseline,
     so only a later change counts as the reindex finishing.
     Once `updatedAt` moves past the baseline, polling stops and the PR's blast radius is refetched;
-    a refreshed map that is still degraded keeps the marker with its action usable again. */
+    a refreshed map that is still degraded keeps the marker with its action usable again.
+    If it has not moved within `BLAST_RESYNC_TIMEOUT_MS` of polling starting, polling stops,
+    the action is usable again and `timedOut` reports that the reindex had not finished. */
 export function useBlastResync(repoId: string, prId: string | null): BlastResync {
   const queryClient = useQueryClient();
   const [watch, setWatch] = useState<ResyncWatch | null>(null);
-  const indexState = useRepoIntelStatus(repoId, watch !== null);
+  const [timedOut, setTimedOut] = useState(false);
+  const polling = watch !== null;
+  const indexState = useRepoIntelStatus(repoId, polling);
   const resync = useResyncRepoIntel(repoId);
   const observedUpdatedAt = indexState.data?.updatedAt;
 
@@ -62,10 +71,22 @@ export function useBlastResync(repoId: string, prId: string | null): BlastResync
     void queryClient.invalidateQueries({ queryKey: blastQueryKey(prId) });
   }, [watch, observedUpdatedAt, prId, queryClient]);
 
+  // Bound the wait with a timer that runs while polling; keyed on `polling`, not `watch`,
+  // so adopting the first polled baseline does not restart the clock.
+  useEffect(() => {
+    if (!polling) return;
+    const timer = setTimeout(() => {
+      setWatch(null);
+      setTimedOut(true);
+    }, BLAST_RESYNC_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [polling]);
+
   function start() {
+    setTimedOut(false);
     const seen: ResyncWatch = { updatedAt: indexState.data?.updatedAt ?? null };
     resync.mutate(undefined, { onSuccess: () => setWatch(seen) });
   }
 
-  return { start, isWorking: resync.isPending || watch !== null };
+  return { start, isWorking: resync.isPending || polling, timedOut };
 }

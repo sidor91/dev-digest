@@ -119,7 +119,9 @@ interface DegradedMarkerProps {
 /** Says the map may be missing callers, and why; a degraded map without a reason reads as `no_data`.
     The resync button queues a reindex of the repository and stays busy while the card polls the index state.
     When the index state advances, the card refetches the map; a healthy map drops the marker,
-    a still-degraded one keeps it with the button usable again. */
+    a still-degraded one keeps it with the button usable again.
+    When the index state does not advance in time, polling stops, the button is usable again
+    and the marker says the reindex has not finished; a new click clears that message. */
 function DegradedMarker({ reason, repoId, prId }: DegradedMarkerProps) {
   const t = useTranslations("blast");
   const resync = useBlastResync(repoId, prId);
@@ -128,6 +130,7 @@ function DegradedMarker({ reason, repoId, prId }: DegradedMarkerProps) {
     <div role="note" aria-label={label} className={styles.degraded}>
       <strong className={styles.degradedLabel}>{label}</strong>
       <p className={styles.degradedReason}>{t(`degraded.reason.${reason ?? "no_data"}`)}</p>
+      {resync.timedOut && <p className={styles.degradedReason}>{t("resyncTimeout")}</p>}
       <button type="button" className={styles.resync} disabled={resync.isWorking} onClick={resync.start}>
         {resync.isWorking ? t("resyncing") : t("resync")}
       </button>
