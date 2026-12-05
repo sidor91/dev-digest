@@ -263,13 +263,37 @@ function conventionItem(convention: ConventionRecord): Record<string, unknown> {
 /**
  * The map with every API string checked, as structured content, and the text that
  * `toText` makes of the same checked map, so that both forms show the same values.
+ * A map whose JSON does not fit loses whole `downstream` entries from the end, then
+ * whole `changed_symbols` entries, and says how many and where the rest is.
  */
 export function blastResult(
   map: BlastRadiusRecord,
   toText: (map: BlastRadiusRecord) => string,
 ): CallToolResult {
   const safe = safeBlastMap(map);
-  return { content: [{ type: 'text', text: toText(safe) }], structuredContent: { ...safe } };
+  const downstream = [...safe.downstream];
+  const changed = [...safe.changed_symbols];
+  const shownMap = () => {
+    const omittedDownstream = safe.downstream.length - downstream.length;
+    const omittedChanged = safe.changed_symbols.length - changed.length;
+    return {
+      ...safe,
+      changed_symbols: [...changed],
+      downstream: [...downstream],
+      ...(omittedDownstream > 0 ? { omitted_downstream: omittedDownstream } : {}),
+      ...(omittedChanged > 0 ? { omitted_changed_symbols: omittedChanged } : {}),
+      ...nextField((omittedDownstream > 0 || omittedChanged > 0) && REST_IN_STUDIO),
+    };
+  };
+  let shown = shownMap();
+  const tooBig = () => Buffer.byteLength(JSON.stringify(shown)) > MAX_RESULT_BYTES;
+  while ((downstream.length > 0 || changed.length > 0) && tooBig()) {
+    if (downstream.length > 0) downstream.pop();
+    else changed.pop();
+    shown = shownMap();
+  }
+  const text = shown.next === undefined ? toText(shown) : `${toText(shown)} ${shown.next}`;
+  return { content: [{ type: 'text', text }], structuredContent: shown };
 }
 
 function safeBlastMap(map: BlastRadiusRecord): BlastRadiusRecord {
