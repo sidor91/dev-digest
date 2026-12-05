@@ -20,6 +20,7 @@ Record verified lessons from repository indexing work. Describe the symptom, cau
   - `BFS_DEPTH` is not used by blast at all; blast lists only direct callers.
   - Evidence: `server/src/modules/repo-intel/service.ts` (`tryPersistentBlast`) and `server/src/modules/repo-intel/constants.ts`.
 - 2026-12-05 — Blast caller line numbers and per-file endpoint and cron facts come from the stored index. They refer to the indexed commit (`lastIndexedSha`), not the PR head. Link a caller's `file:line` to the indexed commit when it exists. Evidence: `server/src/modules/repo-intel/service.ts` (`tryPersistentBlast`, `getResolvedCallers`, `getFileFacts`).
+- 2026-12-05 — `POST /repos/:id/resync` reindexes even with `REPO_INTEL_ENABLED=false`: the route enqueues the job and `resyncRepo` fetches `origin/<defaultBranch>` and runs the incremental pipeline without checking `repoIntelEnabled`, while blast and the other readers stay off. With the flag off, the blast card's Resync on fork `sidor91/dev-digest` moved the index from `4c65313` (320 files) to `c8e7fb3` (522 files) within seconds, and the map stayed `flag_off`. Treat Resync as a real reindex to the branch tip in any mode; it changes line numbers and counts that demos or notes rely on. Evidence: `server/src/modules/repo-intel/routes.ts` (resync), `server/src/modules/repo-intel/service.ts` (`resyncRepo`), and `GET /repos/:id/index-state` before and after on the local stack.
 
 ## Tool & Library Notes
 

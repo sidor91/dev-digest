@@ -75,6 +75,7 @@ Record verified lessons from server work. Describe the symptom, cause, and reusa
   - The route logs `blast radius read from the ready index` only for a non-degraded map; a degraded map logs `blast radius degraded` with `reason`.
   - `file_facts` still holds the test requests; only the blast module filters them (repo-intel insights, Open Questions).
   - Evidence: `server/src/modules/blast/domain/blast-map.ts` (`isTestFile`), `server/src/modules/blast/http/routes.ts`, `server/test/blast-map.test.ts` and `server/test/blast-routes-log.test.ts`.
+- 2026-12-05 — Refinement of the 2026-12-05 `degradedFor` entry above, which says only two rule orderings are pinned. `server/test/blast-degraded.test.ts` now calls `degradedFor` directly with two conditions per case (17 cases), so the higher rule must win across the whole chain: flag off > failed > repo too large > no data (degraded state, stale diff) > partial > facade-degraded > healthy. Moving the partial rule above the stale-diff rule, or `flag_off` below `failed`, each failed one case. Change the order only together with that test.
 
 ## Tool & Library Notes
 
