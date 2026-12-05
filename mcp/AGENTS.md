@@ -28,7 +28,7 @@ Local stdio MCP server that exposes DevDigest reviews to coding agents through t
 
 ## Hard limits
 
-- Only `run_agent_on_pr` may write. It sends at most one `POST` per call and never retries it, because each run costs money. Every other tool sends only `GET` requests, and `get_blast_radius` sends none.
+- Only `run_agent_on_pr` may write. It sends at most one `POST` per call and never retries it, because each run costs money. Every other tool sends only `GET` requests.
 - Keep the API client to named operations. Do not expose a method that accepts a path, host, or HTTP method.
 - Accept only loopback `http` API URLs and reject redirects.
 - Do not cancel runs, read traces, or change the DevDigest API from this package.

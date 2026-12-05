@@ -12,7 +12,7 @@ The command serves MCP over stdio with five tools, listed here in the order of `
 - `run_agent_on_pr` reviews a pull request with one agent and waits for the findings. It is the only tool that writes: its `POST /pulls/:id/review` starts a **paid** run. See [`run_agent_on_pr`](#run_agent_on_pr).
 - `get_findings` returns the saved verdict and findings of a pull request (`GET /agents`, `GET /repos`, `GET /repos/:id/pulls`, `GET /pulls/:id/runs`, `GET /pulls/:id/reviews`).
 - `get_conventions` returns the accepted coding conventions of a repository (`GET /repos`, `GET /repos/:id/conventions`).
-- `get_blast_radius` is a stub. It always returns an error and sends no request.
+- `get_blast_radius` returns what a pull request can break: the direct callers of its changed symbols, with the endpoints and crons they reach (`GET /repos`, `GET /repos/:id/pulls`, `GET /pulls/:id/blast`). See [`get_blast_radius`](#get_blast_radius).
 
 **The paid tool arrives with a rebuild.** Every MCP client that runs `mcp/dist/index.js` offers `run_agent_on_pr` once the package is rebuilt and the client has started a new process. To keep the other tools without it, see [Turn off the paid tool](#turn-off-the-paid-tool).
 
@@ -29,7 +29,7 @@ The user decided the following, and the package is built on it:
 - The DevDigest API does not change. The server uses existing routes and makes the intermediate requests itself.
 - Only `run_agent_on_pr` changes anything. The other tools send only `GET` requests. Two of those reads, the pull request list and a single pull request, can make the API refresh its stored pull request data from GitHub.
 - `get_conventions` returns the accepted conventions of a repository, not the text of a `repo-conventions` skill.
-- `get_blast_radius` is a stub for now.
+- `get_blast_radius` reads the blast radius map that DevDigest already holds for a pull request. It never starts an index run, and it lists direct callers only (depth 1).
 - `run_agent_on_pr` returns the verdict and short findings, and `get_findings` adds `summary`, `why`, and `fix`. So each step of `list_agents` → `run_agent_on_pr` → `get_findings` has a purpose.
 - There are no `list_prs` or `list_repos` tools, because `gh` gives that data.
 - The [content-based secret withholding](#secret-withholding) stays as it is (confirmed on 2026-12-04).
@@ -74,7 +74,7 @@ The [contract drift test](test/contract/server-contracts.test.ts) compares the A
 
 Do not set `GITHUB_ACTIONS` by hand to get past the refusal.
 
-The [scenarios](test/api-smoke/scenarios.ts) check the seeded agents, the seeded review of pull request 482, the empty conventions, the `get_blast_radius` error, and the refusals for an unknown repository, pull request, agent, and run. The last one starts one run without keys. The call must fail with `The review run failed.`, and the pull request must then list exactly that one run, as failed. The suite therefore needs a database where this pull request has no run yet.
+The [scenarios](test/api-smoke/scenarios.ts) check the seeded agents, the seeded review of pull request 482, the empty conventions, a blast radius map of the same pull request, and the refusals for an unknown repository, pull request, agent, and run. The last one starts one run without keys. The call must fail with `The review run failed.`, and the pull request must then list exactly that one run, as failed. The suite therefore needs a database where this pull request has no run yet.
 
 The suite reads real answers of routes without a response schema, such as the repository, pull request, run, and review reads. The result of `run_agent_on_pr` cannot show a changed answer of `POST /pulls/:id/review`: when the server cannot read that answer, it finds the run in the run list and ends with the same text (see [When the POST outcome is unknown](#when-the-post-outcome-is-unknown)). So the suite [connects](test/api-smoke/connect.ts) the server to the API through its own forwarder on loopback, which keeps that answer. The last scenario requires one POST with a 2xx answer that [the server's schema for it](src/api/schemas.ts) accepts, and whose run id is the one in the run list. The forwarder sends only to the admitted API: every `GET` and at most one `POST`. The suite's own reads and both keyless checks go to the API directly.
 
@@ -116,11 +116,12 @@ The rules for each request are in [`src/api/client.ts`](src/api/client.ts):
 | Request | Time budget | Used by |
 | --- | --- | --- |
 | `GET /agents` | 10 s | `list_agents`; `run_agent_on_pr`; `get_findings` with `agent` |
-| `GET /repos` | 10 s | `get_conventions`; `run_agent_on_pr` and `get_findings` without a cached pull request id |
+| `GET /repos` | 10 s | `get_conventions`; `run_agent_on_pr`, `get_findings` and `get_blast_radius` without a cached pull request id |
 | `GET /repos/:id/conventions` | 10 s | `get_conventions` |
-| `GET /repos/:id/pulls` | 60 s | `run_agent_on_pr` and `get_findings` without a cached pull request id |
+| `GET /repos/:id/pulls` | 60 s | `run_agent_on_pr`, `get_findings` and `get_blast_radius` without a cached pull request id |
 | `GET /pulls/:id/runs` | 10 s | `run_agent_on_pr`, `get_findings` |
 | `GET /pulls/:id/reviews` | 10 s | `run_agent_on_pr`, `get_findings` |
+| `GET /pulls/:id/blast` | 10 s | `get_blast_radius` |
 | `GET /pulls/:id` | 30 s | `run_agent_on_pr` |
 | `POST /pulls/:id/review` | 15 s | `run_agent_on_pr` |
 
@@ -130,11 +131,12 @@ The POST carries the body `{"agentId": ...}` and nothing else, and it is sent at
 
 ### Pull request id cache
 
-`run_agent_on_pr` and `get_findings` turn `repo` and `pr` into the DevDigest id of the pull request with `GET /repos` and `GET /repos/:id/pulls`. The second request is slow: before it answers, the API tries to synchronize the pull request list from GitHub and stores what it gets ([pull routes](../server/src/modules/pulls/routes.ts)). So the id is kept in memory ([`withPullId`](src/application/resolve.ts), [tests](test/protocol/get-findings-cache.test.ts)):
+`run_agent_on_pr`, `get_findings` and `get_blast_radius` turn `repo` and `pr` into the DevDigest id of the pull request with `GET /repos` and `GET /repos/:id/pulls`. The second request is slow: before it answers, the API tries to synchronize the pull request list from GitHub and stores what it gets ([pull routes](../server/src/modules/pulls/routes.ts)). So the id is kept in memory ([`withPullId`](src/application/resolve.ts), [tests](test/protocol/get-findings-cache.test.ts)):
 
 - The key is `repo` without regard to case, with `pr`. Only a successful resolution is stored.
-- The two tools share the cache. It lives as long as the process and is not written to disk.
+- The three tools share the cache. It lives as long as the process and is not written to disk.
 - A call with a cached id sends neither of the two requests. `run_agent_on_pr`, and `get_findings` with `agent`, still send `GET /agents`.
+- If `get_blast_radius` gets 404 from `GET /pulls/:id/blast` for a cached id, it resolves the id once more and reads again.
 - If `get_findings` gets 404 for a cached id from its first runs or reviews request, or `run_agent_on_pr` from `GET /pulls/:id`, the entry is dropped, the id is resolved again, and the reads are made once more. This covers, for example, a repository that was removed and added again. A 404 while a call waits for a run is not repaired.
 - A cache hit does not check the repository name again, so it does not notice that the name has since become ambiguous.
 
@@ -491,15 +493,55 @@ The result can differ from a saved `repo-conventions` skill. That is the default
 
 ### `get_blast_radius`
 
-It takes `repo` and `pr` and returns an error result with this text:
+It returns what a pull request can break: the direct callers of its changed symbols, with the endpoints and crons they reach. Its description tells the model to call it before reviewing or changing the code of the pull request ([`src/tools/get-blast-radius.ts`](src/tools/get-blast-radius.ts)).
 
-> get_blast_radius is not implemented yet. No impact data was computed; do not treat this as no impact. Continue with run_agent_on_pr or get_findings.
+| Argument | Rule |
+| --- | --- |
+| `repo` | Required string of at most 200 characters, written as `owner/name`, with the same rules as in [`get_conventions`](#get_conventions). |
+| `pr` | Required positive integer: the pull request number. |
+
+A call resolves the pull request id like `get_findings` does, with `GET /repos` and `GET /repos/:id/pulls` unless the id is [cached](#pull-request-id-cache), and then sends `GET /pulls/:id/blast`. It only reads, and it carries `readOnlyHint: true`. It does not start an index run: it returns the map that DevDigest holds ([`src/application/blast-radius.ts`](src/application/blast-radius.ts), [tests](test/protocol/get-blast-radius.test.ts), [size tests](test/protocol/get-blast-radius-size.test.ts), [secret tests](test/protocol/get-blast-radius-secrets.test.ts), [allowlist](test/support/allowlist.ts)).
+
+The structured result is the map of the route:
+
+- `changed_symbols`: the changed symbols, each with `name`, `file`, and `kind`.
+- `downstream`: for each changed `symbol`, its direct `callers` (`name`, `file`, `line`), `endpoints_affected`, and `crons_affected`.
+- `summary`: one sentence about the map.
+- `degraded`, `reason`, and `link_sha`: present when DevDigest has them.
+
+Only direct callers are listed (depth 1). A caller of a caller is not in the map.
+
+The text block holds the `summary`. For a degraded map it adds a fixed sentence with the reason code and this warning: `Do not read this as "nothing is affected".` An empty map from a degraded index is not proof of no impact. The sentences ([`src/tools/get-blast-radius.ts`](src/tools/get-blast-radius.ts)):
+
+| `reason` | Sentence |
+| --- | --- |
+| `flag_off` | The map is incomplete (flag_off): repository intelligence is off in DevDigest. |
+| `index_failed` | The map is incomplete (index_failed): the last index failed. Resync the repository in DevDigest Studio. |
+| `index_partial` | The map is incomplete (index_partial): the repository index is partial. |
+| `repo_too_large` | The map is incomplete (repo_too_large): the repository is too large to index fully. |
+| `no_data` | The map is incomplete (no_data): there is no index data for this pull request's changes yet. |
+| none | The map is incomplete. |
+
+Limits ([`src/tools/result.ts`](src/tools/result.ts), `blastResult` and `safeBlastMap`):
+
+- Each text field is checked for secrets on its own, before any cut. A match in a name, kind, symbol, endpoint, cron, or `link_sha` becomes `Withheld: possible secret. Open DevDigest Studio.`, and a match in a file path becomes `[withheld]`.
+- The `summary` is cut to 600 code points and a file path to 300, ending in `…`.
+- The JSON of the result is at most 16,000 bytes. Whole `downstream` entries are left out from the end until it fits, then whole `changed_symbols` entries.
+- When entries are left out, the result has `omitted_downstream` and `omitted_changed_symbols` (each only when above 0) and `next`: `Open DevDigest Studio for the rest.` The text block ends with the same sentence.
+
+Errors use the fixed texts of the [errors section](#errors-you-can-see-today):
+
+- An unknown pull request gives `DevDigest does not have this pull request.`, whether the number is missing from the list or the route answers 404 for a cached id that has not been repaired.
+- An unknown repository gives `This repository is not in DevDigest.`
+- A `repo` that is not `owner/name` gives `The repo value is not a repository name.` before any request.
+- A 404 from the route for a cached id is not reported at once: the id is resolved once more and the read is repeated.
 
 ## Secret withholding
 
 Text from the API is checked whole, before any cut:
 
 - `list_agents` checks the `id`, `name`, `description`, and `model` of each agent. A field that matches is replaced with `Withheld: possible secret. Open DevDigest Studio.`
+- `get_blast_radius` checks each symbol, caller, endpoint, cron, and `link_sha` as a whole, and replaces a match with the `Withheld: possible secret.` text. A matching `file` becomes `[withheld]`. The `summary` is checked before it is cut, and a match replaces it with the same text.
 - `get_conventions` checks each rule, each evidence path, and the repository name in the result. A matching rule or repository name is replaced with the same text. A matching path becomes `[withheld]`, without its line range.
 - `get_findings` and `run_agent_on_pr` check the `title`, `rationale`, `suggestion`, `file`, and `category` of each finding, also those they do not return. A matching finding keeps `severity`, `category`, `file`, and `lines`, gets the title `Possible secret. Open this finding in DevDigest Studio.` and `withheld: true`, and has no `why` or `fix`. A matching `file` or `category` becomes `[withheld]`.
 - The `summary` of `get_findings` is `null` when it matches, or when any finding of that review matches, including a dismissed one. So `null` does not tell whether the review had a summary. In both tools a matching agent name is replaced with the `Withheld: possible secret.` text.
@@ -529,7 +571,7 @@ So a residual risk remains: a result can carry a secret, for example an ordinary
 
 ## Errors you can see today
 
-A failed `list_agents`, `run_agent_on_pr`, `get_findings`, or `get_conventions` call returns an error result with a fixed text, never an API error message. The only values filled in are the wait for HTTP 429, the known repository names described below, and the run id in the unknown-status text. The values given as `repo`, `agent`, and `run_id` are not repeated. The texts are in [`src/tools/result.ts`](src/tools/result.ts).
+A failed `list_agents`, `run_agent_on_pr`, `get_findings`, `get_conventions`, or `get_blast_radius` call returns an error result with a fixed text, never an API error message. The only values filled in are the wait for HTTP 429, the known repository names described below, and the run id in the unknown-status text. The values given as `repo`, `agent`, and `run_id` are not repeated. The texts are in [`src/tools/result.ts`](src/tools/result.ts).
 
 Failures of the API and of the connection:
 
@@ -545,7 +587,7 @@ Failures of the API and of the connection:
 
 While `run_agent_on_pr` or `get_findings` waits for a run, some of these do not end the call (see [Waiting and time budgets](#waiting-and-time-budgets)). Once `run_agent_on_pr` has a run, the others become the unknown-status text.
 
-Refusals about the repository, in `get_conventions`, `run_agent_on_pr`, and `get_findings`:
+Refusals about the repository, in `get_conventions`, `run_agent_on_pr`, `get_findings`, and `get_blast_radius`:
 
 | Text starts with | Cause | Next step |
 | --- | --- | --- |
@@ -553,7 +595,7 @@ Refusals about the repository, in `get_conventions`, `run_agent_on_pr`, and `get
 | `This repository is not in DevDigest.` | No repository matches, or a 404 from `GET /repos/:id/conventions` or `GET /repos/:id/pulls`. | Add the repository in DevDigest Studio, or use one of the known names. |
 | `More than one repository in DevDigest matches this name.` | Two or more repositories match when case is ignored, even if one is spelled exactly like `repo`. | See the note below. |
 
-Refusals of `run_agent_on_pr` and `get_findings` ([tests](test/protocol/get-findings-refusals.test.ts), [run tests](test/protocol/get-findings-runs.test.ts)):
+Refusals of `run_agent_on_pr`, `get_findings`, and `get_blast_radius` (the last only for the pull request; [tests](test/protocol/get-findings-refusals.test.ts), [run tests](test/protocol/get-findings-runs.test.ts)):
 
 | Text starts with | Cause | Next step |
 | --- | --- | --- |
@@ -690,7 +732,7 @@ On 2026-12-05 the typecheck and `npm test` passed, with `DEVDIGEST_MCP_TEST_NODE
 On 2026-12-04, MCP Inspector 1.0.7 in CLI mode, from `registry.npmjs.org`, ran against the built server:
 
 - `tools/list` gave the five tools in order, with flat scalar inputs, the annotations, and no `outputSchema`.
-- `get_blast_radius` gave its error text.
+- `get_blast_radius` gave its error text. (Then a stub. The tool now returns a map: see [`get_blast_radius`](#get_blast_radius).)
 
 It then ran against a real local DevDigest API, with the database migrated to `0020` and the API started with the user's keys. These behaved as documented:
 
@@ -698,7 +740,7 @@ It then ran against a real local DevDigest API, with the database migrated to `0
 - `get_conventions`, also with the repository name in another letter case;
 - `get_findings` for a saved review, with a structured result;
 - the refusals for a pull request without a review, an unknown repository, an unknown pull request, and an unknown `run_id`;
-- `get_blast_radius`.
+- `get_blast_radius`. (Then a stub, which gave its error.)
 
 ### Read tools and a real API
 
@@ -707,7 +749,7 @@ On 2026-12-05 a scratch MCP SDK client ran the built server against the real loc
 - `list_agents` returned 5 agents.
 - `get_findings` for pull request 8 matched the raw reviews answer of the API: `approve`, score 94, and two suggestions with the same files and lines.
 - `get_conventions` returned the 22 accepted of 25 stored conventions, and left out the 3 pending ones.
-- `get_blast_radius` gave its error.
+- `get_blast_radius` gave its error. (Then a stub.)
 - An unknown pull request, an unknown repository, an agent given by name, and an unknown agent id were refused.
 
 There were 11 requests, none other than `GET`.
@@ -742,7 +784,7 @@ On 2026-12-04 a recorder in place of the Messages API, with an isolated profile 
 
 ### Desktop Code tab
 
-On 2026-12-04 a Code tab session inside this repository used the user-scope server and the real API. The tools were deferred and were loaded through `ToolSearch`. `list_agents` worked, and so did the error of `get_blast_radius`.
+On 2026-12-04 a Code tab session inside this repository used the user-scope server and the real API. The tools were deferred and were loaded through `ToolSearch`. `list_agents` worked, and so did the error of `get_blast_radius`, which was then a stub.
 
 On 2026-12-05 the user ran a Code tab session in an empty folder outside this repository:
 
