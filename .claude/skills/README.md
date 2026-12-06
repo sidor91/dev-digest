@@ -24,6 +24,8 @@ For each planning or implementation step, open only the implementation skills wh
 | Mermaid diagrams requested for the deliverable | [mermaid-diagram](mermaid-diagram/SKILL.md) |
 | Completion review after implementation and verification, requested review, or review before opening or merging a PR | [pr-self-review](pr-self-review/SKILL.md). The caller owns the completion review after the `implementer` handoff. |
 
+[sdd](sdd/SKILL.md) is a user-started workflow, not an implementation skill for subagents. It runs a change end to end through spec, plan, test-first implementation, review, docs, and PR Self Review, with user approval gates. Start it with `/sdd` in Claude Code or by naming the skill in Codex; the main session orchestrates the roles.
+
 ## What Are Skills?
 
 Skills are modular packages that extend the AI agent with specialized knowledge and workflows. Unlike rules (always applied) or agents (invoked for specific tasks), skills are loaded on-demand when the agent determines they're relevant.

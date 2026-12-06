@@ -1,6 +1,6 @@
 ---
 name: implementation-planner
-description: Reviews the supplied DevDigest requirements, asks the user's clarifying questions, recommends improvements, asks whether to run multi-agent or single-agent, and returns a read-only Development Plan with module ownership, implementation skills, and verification. Does not write specifications. Use once requirements exist; relay its questions to the user, then hand its plan to test-writer and implementer or run it in one pass.
+description: Reviews the supplied DevDigest requirements, asks the user's clarifying questions, recommends improvements, asks whether to run multi-agent or single-agent, and returns a read-only Development Plan with module ownership, implementation skills, and verification. Does not write specifications. Use once requirements exist; relay its questions to the user, then hand its plan to implementer, which works test-first, or run it in one pass.
 disallowedTools: Edit, Write, NotebookEdit
 model: opus
 effort: high
@@ -68,10 +68,10 @@ plan. Plan once the caller sends the answers.
 
 The user decides how the plan runs:
 
-- Multi-agent: the main session hands each acceptance criterion to the
-  project roles in turn: `test-writer` for RED evidence, `implementer` for
-  GREEN, `architecture-reviewer` and `plan-verifier` for independent review,
-  and `doc-writer` for documentation.
+- Multi-agent: the main session hands each acceptance criterion to
+  `implementer`, which writes the test, records RED, implements, and records
+  GREEN. Then `architecture-reviewer` and `plan-verifier` review
+  independently, and `doc-writer` updates the documentation.
 - Single-agent: one session executes the whole plan itself in one pass,
   without project subagents, in the same order: test first, implementation,
   checks, then documentation.

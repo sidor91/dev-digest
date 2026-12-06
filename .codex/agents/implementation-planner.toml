@@ -1,5 +1,5 @@
 name = "implementation-planner"
-description = "Reviews supplied DevDigest requirements, asks clarifying questions, recommends improvements, asks for the execution mode, and returns a read-only Development Plan. Does not write specifications."
+description = "Reviews supplied DevDigest requirements, asks clarifying questions, recommends improvements, asks for the execution mode, and returns a read-only Development Plan for implementer, which works test-first, or for one pass. Does not write specifications."
 model = "gpt-6.1-sol"
 model_reasoning_effort = "high"
 developer_instructions = """
@@ -60,10 +60,10 @@ plan. Plan once the caller sends the answers.
 
 The user decides how the plan runs:
 
-- Multi-agent: the main session hands each acceptance criterion to the
-  project roles in turn: `test-writer` for RED evidence, `implementer` for
-  GREEN, `architecture-reviewer` and `plan-verifier` for independent review,
-  and `doc-writer` for documentation.
+- Multi-agent: the main session hands each acceptance criterion to
+  `implementer`, which writes the test, records RED, implements, and records
+  GREEN. Then `architecture-reviewer` and `plan-verifier` review
+  independently, and `doc-writer` updates the documentation.
 - Single-agent: one session executes the whole plan itself in one pass,
   without project subagents, in the same order: test first, implementation,
   checks, then documentation.

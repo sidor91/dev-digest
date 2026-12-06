@@ -1,6 +1,6 @@
 ---
 name: test-writer
-description: Writes and runs DevDigest UI and backend tests for one concrete behavior and hands off reproducible RED evidence. Use before implementer for each acceptance criterion; pass the criterion, the public interface to exercise, and the authorized test paths.
+description: Writes and runs DevDigest UI and backend tests for one concrete behavior and hands off reproducible RED evidence. Manual use only, for example to reproduce a bug with a failing test before a fix; not part of the default chain, where implementer writes its tests test-first. Pass the behavior, the public interface to exercise, and the authorized test paths.
 tools: Read, Grep, Glob, Bash, Edit, Write
 model: sonnet
 skills:

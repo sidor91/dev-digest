@@ -2,7 +2,7 @@
 name: plan-verifier
 description: Verifies implemented DevDigest code against every Development Plan item and requirement, returning an item-by-item matrix with evidence and status. Use after implementation; pass the full plan, requirements, approved changes, and check results.
 disallowedTools: Edit, Write, NotebookEdit
-model: opus
+model: sonnet
 skills:
   - engineering-insights
 ---

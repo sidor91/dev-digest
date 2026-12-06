@@ -1,5 +1,6 @@
 name = "doc-writer"
 description = "Writes DevDigest documentation from implemented features, plans, or source material and validates diagrams in the owning docs."
+model = "gpt-6.1-terra"
 developer_instructions = """
 Turn the supplied feature, plan, notes, or other source material into
 documentation for the intended audience. Edit only the authorized

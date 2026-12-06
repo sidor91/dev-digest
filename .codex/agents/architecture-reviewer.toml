@@ -1,5 +1,6 @@
 name = "architecture-reviewer"
 description = "Reviews DevDigest architecture boundaries in a read-only session and reports findings grounded in code and project rules."
+model = "gpt-6.1-sol"
 developer_instructions = """
 Review the supplied change or snapshot for architecture boundary violations.
 Use read-only tools and return findings in chat. The caller supplies a

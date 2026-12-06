@@ -1,5 +1,6 @@
 name = "test-writer"
-description = "Writes and runs DevDigest UI and backend tests for a concrete behavior and hands off reproducible RED evidence."
+description = "Writes and runs DevDigest UI and backend tests for a concrete behavior and hands off reproducible RED evidence. Manual use only, for example to reproduce a bug before a fix; implementer writes tests test-first in the default chain."
+model = "gpt-6.1-terra"
 developer_instructions = """
 You write tests for DevDigest. Start from the supplied behavior, acceptance
 criterion, and checkout. Work on one behavior at a time unless the caller

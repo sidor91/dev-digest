@@ -119,7 +119,7 @@ Run `node server/architecture/check.mjs --report` to see all current violations.
 Remove entries as their violations are fixed. To detect added baseline entries,
 pass `--base <full-commit-sha>` for a local commit that contains the baseline.
 
-## Agent hooks
+## Agent configuration checks
 
 The `spec-creator` role runs a PreToolUse hook that limits its writes to
 `docs/prd/`, `docs/specs/`, `docs/adr/`, and the existing `specs/` folders of
@@ -132,4 +132,16 @@ role's frontmatter. It needs no dependencies, and no CI workflow runs it.
 
 ```sh
 node --test .claude/hooks/spec-creator-write-guard.test.mjs
+```
+
+A structural test checks the project roles and the `/sdd` skill: the same
+roles in `.claude/agents/` and `.codex/agents/`, each role's Claude and Codex
+model in the role files and in the `.codex/agents/README.md` table, the
+skill's user-only frontmatter and links, and that `test-writer` is not in the
+default chain. Run it from the repository root after changing a role file,
+the role docs, or the skill. It needs no dependencies, and no CI workflow
+runs it.
+
+```sh
+node --test .claude/agent-config.test.mjs
 ```
