@@ -69,6 +69,13 @@ function fixture(context) {
   put(root, 'docs/adr/0005-e.md', '# ADR-0005: e\n\nStatus: Accepted\n');
   put(root, 'docs/adr/0006-f.md', '# ADR-0006: f\n\nNo status here.\n');
   put(root, 'server/x.ts', 'export {};\n');
+  put(root, 'client/specs/README.md', '# Client specs\n');
+  put(root, 'server/specs/README.md', '# Server specs\n');
+  put(root, 'reviewer-core/specs/README.md', '# Reviewer-core specs\n');
+  put(root, 'e2e/specs/01-x.flow.json', '{}\n');
+  mkdirSync(join(root, 'server/src/modules/m/specs'), { recursive: true });
+  mkdirSync(join(root, 'scripts/specs'), { recursive: true });
+  // No mcp/ in the default fixture.
   symlinkSync(join(root, 'server'), join(root, 'docs/specs/escape'), 'dir');
   symlinkSync(join(root, 'server/x.ts'), join(root, 'docs/specs/link.md'));
   symlinkSync('0001-a.md', join(root, 'docs/adr/0007-link.md'));
@@ -281,6 +288,120 @@ describe('spec-creator write guard: bad input', () => {
       expectBlock(runGuard(script, build(root)), fragment);
     });
   }
+});
+
+describe('spec-creator write guard: package specs folders', () => {
+  const allow = [
+    'server/specs/2026-12-06-x/spec.md',
+    'client/specs/2026-12-06-x/spec.md',
+    'reviewer-core/specs/2026-12-06-x/designs/notes.md',
+    'server/specs/2026-12-06-x/README.md',
+  ];
+  for (const path of allow) {
+    test(`allows ${path}`, (context) => {
+      const { root, script } = fixture(context);
+      expectAllow(runGuard(script, payload('Write', { file_path: join(root, path) }, root)));
+    });
+  }
+
+  test('allows mcp/specs once that folder exists', (context) => {
+    const { root, script } = fixture(context);
+    mkdirSync(join(root, 'mcp/specs'), { recursive: true });
+    expectAllow(runGuard(script, payload('Write', { file_path: join(root, 'mcp/specs/2026-12-06-x/spec.md') }, root)));
+  });
+
+  const outside = [
+    'server/src/x.md',
+    'server/x.md',
+    'server/specs',
+    'server/specs-evil/x.md',
+    'e2e/specs/2026-12-06-x/spec.md',
+    'e2e/specs/01-x.flow.json',
+    'server/src/modules/m/specs/x.md',
+    'scripts/specs/x.md',
+    'mcp/specs/x/spec.md',
+  ];
+  for (const path of outside) {
+    test(`blocks ${path} as outside`, (context) => {
+      const { root, script } = fixture(context);
+      expectBlock(runGuard(script, payload('Write', { file_path: join(root, path) }, root)), OUTSIDE);
+    });
+  }
+
+  test('blocks mcp/specs/x/spec.md when mcp/ exists without mcp/specs/', (context) => {
+    const { root, script } = fixture(context);
+    mkdirSync(join(root, 'mcp'), { recursive: true });
+    expectBlock(runGuard(script, payload('Write', { file_path: join(root, 'mcp/specs/x/spec.md') }, root)), OUTSIDE);
+  });
+
+  test('blocks a ".." segment that leaves the package specs folder', (context) => {
+    const { root, script } = fixture(context);
+    const input = { file_path: `${root}/server/specs/../src/x.md` };
+    expectBlock(runGuard(script, payload('Write', input, root)), DOTDOT);
+  });
+
+  const protectedFiles = [
+    'server/specs/README.md',
+    'client/specs/README.md',
+    'reviewer-core/specs/readme.md',
+    'server/specs/_template.md',
+    'server/specs/2026-12-06-x/_template.md',
+  ];
+  for (const path of protectedFiles) {
+    test(`blocks template or folder README ${path}`, (context) => {
+      const { root, script } = fixture(context);
+      expectBlock(runGuard(script, payload('Write', { file_path: join(root, path) }, root)), TEMPLATE);
+    });
+  }
+
+  const hidden = [
+    'server/specs/x/AGENTS.md',
+    'server/specs/x/CLAUDE.md',
+    'client/specs/.hidden.md',
+    'server/specs/x/.claude/agents/evil.md',
+  ];
+  for (const path of hidden) {
+    test(`blocks hidden or agent file ${path}`, (context) => {
+      const { root, script } = fixture(context);
+      expectBlock(runGuard(script, payload('Write', { file_path: join(root, path) }, root)), HIDDEN_OR_AGENT);
+    });
+  }
+
+  for (const path of ['server/specs/x/notes.txt', 'server/specs/x/spec']) {
+    test(`blocks non-Markdown ${path}`, (context) => {
+      const { root, script } = fixture(context);
+      expectBlock(runGuard(script, payload('Write', { file_path: join(root, path) }, root)), MARKDOWN_ONLY);
+    });
+  }
+
+  test('blocks NotebookEdit of an .ipynb in a package specs folder', (context) => {
+    const { root, script } = fixture(context);
+    const input = { notebook_path: join(root, 'server/specs/x/n.ipynb') };
+    expectBlock(runGuard(script, payload('NotebookEdit', input, root)), MARKDOWN_ONLY);
+  });
+
+  test('blocks a relative path into a package specs folder', (context) => {
+    const { root, script } = fixture(context);
+    expectBlock(runGuard(script, payload('Write', { file_path: 'server/specs/x/spec.md' }, root)), ABSOLUTE);
+  });
+
+  test('server/specs that is a symlink out of the root stays blocked', (context) => {
+    const root = mkRoot(context, 'devdigest-spec-guard-pkglink-');
+    const outsideDir = mkRoot(context, 'devdigest-spec-guard-pkgoutside-');
+    const script = installScript(root);
+    mkdirSync(join(root, 'server'), { recursive: true });
+    symlinkSync(outsideDir, join(root, 'server/specs'), 'dir');
+    const input = { file_path: join(root, 'server/specs/2026-12-06-x/spec.md') };
+    expectBlock(runGuard(script, payload('Write', input, root)), OUTSIDE);
+  });
+
+  test('client/specs that is a symlink to client/src stays blocked', (context) => {
+    const { root, script } = fixture(context);
+    mkdirSync(join(root, 'client/src'), { recursive: true });
+    rmSync(join(root, 'client/specs'), { recursive: true, force: true });
+    symlinkSync(join(root, 'client/src'), join(root, 'client/specs'), 'dir');
+    expectBlock(runGuard(script, payload('Write', { file_path: join(root, 'client/specs/x.md') }, root)), OUTSIDE);
+  });
 });
 
 describe('spec-creator agent hook command', () => {

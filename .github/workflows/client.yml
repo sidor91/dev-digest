@@ -10,10 +10,12 @@ on:
     paths:
       - 'client/**'
       - '.github/workflows/client.yml'
+      - '!client/specs/**'
   pull_request:
     paths:
       - 'client/**'
       - '.github/workflows/client.yml'
+      - '!client/specs/**'
 
 permissions:
   contents: read

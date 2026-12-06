@@ -18,4 +18,5 @@ Allowed statuses: proposed | accepted | deprecated | superseded by ADR-NNNN.
   proposed: written by spec-creator. accepted: set by spec-creator after the user approves.
   deprecated or superseded: set by the caller after the user agrees.
 Considered options and Consequences are optional; delete them when empty.
+Write "None." under Context or Decision only if truly empty; delete optional sections instead.
 -->

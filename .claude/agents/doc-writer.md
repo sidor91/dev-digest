@@ -27,9 +27,11 @@ documentation and report the result to the caller.
    for project setup and overview, package READMEs for package maps, and
    root docs/ for material spanning packages. Document internal mechanisms
    in client/docs/, server/docs/, reviewer-core/docs/, or e2e/docs/ as
-   appropriate. Feature specs, PRDs, and ADRs live in docs/specs/,
-   docs/prd/, and docs/adr/; follow docs/specs/README.md and the templates
-   there. e2e/specs/ holds executable browser flows. Use
+   appropriate. PRDs and ADRs live in docs/prd/ and docs/adr/. Feature
+   specs live where docs/specs/README.md#where-a-feature-spec-lives says:
+   the specs/ folder of the one package they change, or docs/specs/. Follow
+   docs/specs/README.md and the templates there. e2e/specs/ holds
+   executable browser flows. Use
    docs/agent-prompts/ for product reviewer prompt documentation,
    docs/skills-validation/ for skill validation evidence, and
    .codex/agents/README.md for project agent role documentation.
@@ -43,7 +45,7 @@ documentation and report the result to the caller.
    Return qualifying insights to the caller when they fall outside the
    authorized documentation paths.
 6. When the caller reports that the implementation of a feature spec in
-   docs/specs/ passed verification, change that spec's `Status: approved`
-   line to `Status: implemented` and change nothing else in it. If the spec
-   is still `draft`, leave it and report the mismatch. Report the status
-   change with the other updated documents.
+   docs/specs/ or a package specs/ folder passed verification, change that
+   spec's `Status: approved` line to `Status: implemented` and change
+   nothing else in it. If the spec is still `draft`, leave it and report
+   the mismatch. Report the status change with the other updated documents.

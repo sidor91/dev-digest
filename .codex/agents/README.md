@@ -2,12 +2,12 @@
 
 Use the TOML definitions below to see the full instructions for each project role.
 
-Each role has a Claude Code mirror in [`.claude/agents/<role>.md`](../../.claude/agents/) with the same instructions. Change both files in the same commit. The Claude mirrors set their access in frontmatter: `researcher`, `implementation-planner`, `architecture-reviewer`, and `plan-verifier` cannot edit files. `spec-creator` writes only in `docs/prd/`, `docs/specs/`, and `docs/adr/`, enforced by a PreToolUse hook in Claude Code. See the [Claude Code section](../../CLAUDE.md#claude-code) for launching them.
+Each role has a Claude Code mirror in [`.claude/agents/<role>.md`](../../.claude/agents/) with the same instructions. Change both files in the same commit. The Claude mirrors set their access in frontmatter: `researcher`, `implementation-planner`, `architecture-reviewer`, and `plan-verifier` cannot edit files. `spec-creator` writes only in `docs/prd/`, `docs/specs/`, `docs/adr/`, and the existing `specs/` folders of `client`, `server`, `reviewer-core`, and `mcp`, enforced by a PreToolUse hook in Claude Code. See the [Claude Code section](../../CLAUDE.md#claude-code) for launching them.
 
 | Agent | Responsibility | Model and reasoning effort | Input | Output |
 | --- | --- | --- | --- | --- |
 | [`researcher`](researcher.toml) | Investigates DevDigest or an external question and checks its evidence. | `gpt-6.1-terra`, effort resolved at launch | A concrete question with scope and a revision, version, or date range where relevant. | An evidence report in chat with conclusions, citations, and open questions. |
-| [`spec-creator`](spec-creator.toml) | Writes draft PRDs, feature specs with EARS acceptance criteria, and ADRs, and returns questions and proposals for the user. | `gpt-6.1-sol`, `high` | The request, any `researcher` findings, design file paths, and the creation date. | Draft documents in `docs/prd/`, `docs/specs/`, and `docs/adr/`, with questions and proposals in chat. |
+| [`spec-creator`](spec-creator.toml) | Writes draft PRDs, feature specs with EARS acceptance criteria, and ADRs, and returns questions and proposals for the user. | `gpt-6.1-sol`, `high` | The request, any `researcher` findings, design file paths, and the creation date. | Blocking questions and research requests first; then draft documents in `docs/prd/`, `docs/specs/`, `docs/adr/`, or a package `specs/` folder, with open questions and proposals in chat. |
 | [`implementation-planner`](implementation-planner.toml) | Reviews the supplied requirements, asks the user's questions and the execution mode, recommends improvements, and turns the requirements into an implementable plan. Writes no specifications. | `gpt-6.1-sol`, `high` | A specification, ticket, or task with acceptance criteria, any answers from the user, and the relevant checkout. | A requirements review with questions and recommendations, then a Markdown Development Plan in chat with cited acceptance criteria, ordered steps, skill paths, execution, and verification. |
 | [`implementer`](implementer.toml) | Executes the supplied plan across the affected packages and verifies its own changes. | `gpt-6.1-terra`, `high` | The Development Plan and the checkout it applies to. | A workspace diff and a Markdown implementation report with applied skills, check results, deviations, and blockers. |
 | [`test-writer`](test-writer.toml) | Writes focused UI and backend tests using the existing package setup. | Resolved at launch | A behavior or acceptance criterion, the public interface to exercise, and authorized test paths. | Test changes and a RED report with the failing assertion, applied skills, and rerun command. |
@@ -20,7 +20,7 @@ Each role has a Claude Code mirror in [`.claude/agents/<role>.md`](../../.claude
 Codex subagents inherit the parent session's sandbox and approval policy. Set the sandbox in the parent before delegation. [Codex sandbox and approval controls](https://learn.chatgpt.com/docs/agent-configuration/subagents#approvals-and-sandbox-controls)
 
 - Use a `read-only` parent session for `researcher`, `implementation-planner`, `architecture-reviewer`, and `plan-verifier`. Set `--ask-for-approval never` in CLI reviews. For `architecture-reviewer`, configure inherited external tools for read access or leave them disabled. Its role disables permission requests, apps, and plugins. [MCP tool permissions](https://learn.chatgpt.com/docs/extend/mcp?surface=cli#configuration-reference)
-- Use a `workspace-write` parent session for `spec-creator`. Codex cannot restrict a custom agent to paths, so its write limits are in its instructions only. Check `git status` after each run and revert anything outside `docs/prd/`, `docs/specs/`, and `docs/adr/`.
+- Use a `workspace-write` parent session for `spec-creator`. Codex cannot restrict a custom agent to paths, so its write limits are in its instructions only. Check `git status` after each run and revert anything outside `docs/prd/`, `docs/specs/`, `docs/adr/`, and the existing `specs/` folders of `client`, `server`, `reviewer-core`, and `mcp` (not `e2e/specs/`).
 - Use a `workspace-write` parent session for `implementer`, `test-writer`, and `doc-writer` when making authorized edits and running local checks. Commits, pushes, PR operations, and deployment require separate authorization.
 
 ## Launch a named role
@@ -41,11 +41,16 @@ codex --ask-for-approval never exec --sandbox read-only --model gpt-6.1-sol \
 ## Handoffs
 
 1. Send the request, any `researcher` findings, the design file paths, and the
-   creation date to `spec-creator`. It returns draft documents with questions
-   and proposals for the user. Ask the user, send the answers back, and repeat
-   until no blocking question remains. Ask the user to approve each draft
+   creation date to `spec-creator`. While blocking questions or research
+   requests remain, it writes no draft: run `researcher` for each research
+   request, in parallel when the questions are independent, ask the user the
+   questions, and send the findings and answers back to the same
+   `spec-creator`. When no blocking question remains, it writes the drafts
+   with non-blocking questions marked `[NEEDS CLARIFICATION: ...]`; ask the
+   user those and send the answers back. Ask the user to approve each draft
    explicitly and pass the approval to `spec-creator`, which then sets
-   `approved` (`accepted` for an ADR). Skip this step for small changes with no
+   `approved` (`accepted` for an ADR), and delete any moved draft it reports.
+   Skip this step for small changes with no
    new user-visible behavior or module contract.
 2. Send the approved spec (or, for a small change, the ticket or task) and any
    `researcher` findings to `implementation-planner`. It reviews the
@@ -73,7 +78,7 @@ codex --ask-for-approval never exec --sandbox read-only --model gpt-6.1-sol \
 | Role | Rule in the agent definition | Sources |
 | --- | --- | --- |
 | Shared guidance | Use the root and affected package guidance, read local insights, and open the project skills applicable to the task. | [DevDigest instructions](../../AGENTS.md), [Engineering Insights](../../.claude/skills/engineering-insights/SKILL.md), [DevDigest skill catalog](../../.claude/skills/README.md#catalog), [OpenAI Build skills](https://learn.chatgpt.com/docs/build-skills) |
-| `spec-creator` | Write drafts in the three document folders from the supplied request, with EARS acceptance criteria, provenance tags, and open questions instead of assumptions. | [Spec guide](../../docs/specs/README.md), [EARS](https://alistairmavin.com/ears/), [Mavin et al., "Easy Approach to Requirements Syntax (EARS)", RE'09](https://doi.org/10.1109/RE.2009.9), [Nygard, "Documenting Architecture Decisions"](https://www.cognitect.com/blog/2011/11/15/documenting-architecture-decisions), [Claude Code hooks](https://code.claude.com/docs/en/hooks), [Claude Code sub-agents](https://code.claude.com/docs/en/sub-agents), [Codex subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents) |
+| `spec-creator` | Ask blocking questions and request research before drafting; write drafts in the document folders or the owning package's `specs/`, with EARS acceptance criteria tied to their source, provenance tags, and open questions instead of assumptions. | [Spec guide](../../docs/specs/README.md), [EARS](https://alistairmavin.com/ears/), [Mavin et al., "Easy Approach to Requirements Syntax (EARS)", RE'09](https://doi.org/10.1109/RE.2009.9), [Nygard, "Documenting Architecture Decisions"](https://www.cognitect.com/blog/2011/11/15/documenting-architecture-decisions), [Claude Code hooks](https://code.claude.com/docs/en/hooks), [Claude Code sub-agents](https://code.claude.com/docs/en/sub-agents), [Codex subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents) |
 | `implementation-planner` | Plan against the supplied requirements without writing them. Raise ambiguous or conflicting requirements as questions for the user. Trace module and contract ownership and describe how to verify each cited acceptance criterion. | [DevDigest architecture](../../README.md#architecture), [OpenAI Cookbook on staged development](https://developers.openai.com/cookbook/examples/codex/iterating-development-workflows-with-codex) |
 | `implementer` | Execute the supplied scope, record observed checks and any gaps, then hand off for independent review. | [DevDigest testing strategy](../../TESTING.md), [PR Self Review](../../.claude/skills/pr-self-review/SKILL.md), [OpenAI Cookbook on verification and handoff](https://developers.openai.com/cookbook/examples/codex/iterating-development-workflows-with-codex) |
 | `test-writer` | Use the package test setup and capture a behavior failure before implementation. | [Testing strategy](../../TESTING.md), [React Testing Library](../../.claude/skills/react-testing-library/SKILL.md), [Onion Architecture](../../.claude/skills/onion-architecture/SKILL.md) |

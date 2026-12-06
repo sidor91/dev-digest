@@ -16,12 +16,16 @@ on:
       - 'server/**'
       - 'e2e/**'
       - '.github/workflows/e2e-web.yml'
+      - '!client/specs/**'
+      - '!server/specs/**'
   pull_request:
     paths:
       - 'client/**'
       - 'server/**'
       - 'e2e/**'
       - '.github/workflows/e2e-web.yml'
+      - '!client/specs/**'
+      - '!server/specs/**'
 
 permissions:
   contents: read

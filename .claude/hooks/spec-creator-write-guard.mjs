@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // PreToolUse guard for the spec-creator agent. Allows Write, Edit, and
-// NotebookEdit only inside docs/prd/, docs/specs/, and docs/adr/ of this
-// repository. It accepts only absolute paths to Markdown files, and protects
-// templates, folder READMEs, settled ADRs, hidden files, and agent
-// instruction files.
+// NotebookEdit only inside docs/prd/, docs/specs/, docs/adr/, and the specs/
+// folder of a known package (client, server, reviewer-core, mcp) that already
+// exists in this repository. It accepts only absolute paths to Markdown
+// files, and protects templates, folder READMEs, settled ADRs, hidden files,
+// and agent instruction files.
 // Fails closed: any problem prints one reason to stderr and exits with 2.
 import { lstatSync, readFileSync, realpathSync, writeSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -13,6 +14,14 @@ class Blocked extends Error {}
 
 // Files that agent tools load as instructions; lower case for comparison.
 const AGENT_INSTRUCTION_FILES = new Set(['claude.md', 'claude.local.md', 'agents.md']);
+
+// Packages whose own specs/ folder holds single-package feature specs. e2e/specs/
+// holds browser flows and is not listed. A listed specs/ folder counts only
+// when it exists and is not itself a symlink, so the guard never creates a
+// package. A symlink higher up (for example the package folder) makes the
+// resolved target fall outside that specs/ folder, so the write is blocked
+// unless the real path lands inside another allowed folder.
+const SPEC_PACKAGES = ['client', 'server', 'reviewer-core', 'mcp'];
 
 function block(reason) {
   throw new Blocked(reason);
@@ -77,6 +86,17 @@ function isInside(folder, target) {
   return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
 }
 
+function packageSpecRoots(root) {
+  return SPEC_PACKAGES.map((name) => join(root, name, 'specs')).filter((folder) => {
+    try {
+      return lstatSync(folder).isDirectory();
+    } catch (error) {
+      if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return false;
+      badInput(`cannot inspect ${folder}: ${error?.code ?? error}`);
+    }
+  });
+}
+
 function adrStatus(target) {
   let text;
   try {
@@ -103,11 +123,11 @@ function check() {
   }
   const target = canonicalPath(resolve(path));
 
-  const folder = Object.values(roots).find((candidate) => isInside(candidate, target));
+  const folder = [...Object.values(roots), ...packageSpecRoots(root)].find((candidate) => isInside(candidate, target));
   if (folder === undefined) {
     block(
-      `spec-creator may write only inside docs/prd/, docs/specs/, or docs/adr/ of ${root}. ` +
-        `Blocked: ${target}. Return the content to the caller instead.`,
+      `spec-creator may write only inside docs/prd/, docs/specs/, docs/adr/, or an existing specs/ folder of ` +
+        `${SPEC_PACKAGES.join(', ')} in ${root}. Blocked: ${target}. Return the content to the caller instead.`,
     );
   }
 

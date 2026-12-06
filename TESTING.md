@@ -93,7 +93,10 @@ cd e2e && npm install && npm test
   only `--url` / `--text` / `find` locators — never the AI `chat` command.
 - **CI is path-filtered per package.** Cross-package source aliases are encoded
   in each workflow's `paths:` (e.g. `reviewer-core/**` triggers `server-unit`
-  because the server type-checks against `../reviewer-core/src`).
+  because the server type-checks against `../reviewer-core/src`). Feature
+  specs in `client/specs/`, `server/specs/`, and `reviewer-core/specs/` are
+  excluded with `!<package>/specs/**`, so a spec-only change runs no suite.
+  `e2e/specs/` holds test flows and stays in the filter.
 - **`server/clones/**` is runtime data** (git-ignored) and never collected by
   any suite.
 
@@ -119,7 +122,9 @@ pass `--base <full-commit-sha>` for a local commit that contains the baseline.
 ## Agent hooks
 
 The `spec-creator` role runs a PreToolUse hook that limits its writes to
-`docs/prd/`, `docs/specs/`, and `docs/adr/`. It accepts only absolute paths to
+`docs/prd/`, `docs/specs/`, `docs/adr/`, and the existing `specs/` folders of
+`client`, `server`, `reviewer-core`, and `mcp` (not `e2e/specs/`, which holds
+executable browser flows). It accepts only absolute paths to
 Markdown files, and blocks `..` segments, symlink escapes, hidden files, agent
 instruction files such as `CLAUDE.md`, templates, folder READMEs, and settled
 ADRs. Run its test from the repository root after changing the hook or the
