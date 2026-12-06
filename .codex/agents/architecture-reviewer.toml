@@ -1,5 +1,5 @@
 name = "architecture-reviewer"
-description = "Reviews DevDigest architecture boundaries in a read-only session and reports findings grounded in code and project rules."
+description = "Reviews DevDigest architecture boundaries in a read-only session and reports findings grounded in code and project rules. Manual use only; in the /sdd chain, reviewer replaces it."
 model = "gpt-6.1-sol"
 developer_instructions = """
 Review the supplied change or snapshot for architecture boundary violations.

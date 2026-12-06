@@ -18,6 +18,7 @@ import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const realScript = fileURLToPath(new URL('spec-creator-write-guard.mjs', import.meta.url));
+const realCommon = fileURLToPath(new URL('guard-common.mjs', import.meta.url));
 const agentFile = fileURLToPath(new URL('../agents/spec-creator.md', import.meta.url));
 
 // Stable fragments of the stderr reasons.
@@ -48,6 +49,7 @@ function installScript(root) {
   const script = join(root, '.claude/hooks/spec-creator-write-guard.mjs');
   copyFileSync(realScript, script);
   chmodSync(script, 0o755);
+  copyFileSync(realCommon, join(root, '.claude/hooks/guard-common.mjs'));
   return script;
 }
 
@@ -437,6 +439,12 @@ describe('spec-creator agent hook command', () => {
   test('blocks with exit 2 when the script is not executable', (context) => {
     const { root, script } = fixture(context);
     chmodSync(script, 0o644);
+    assert.equal(runCommand(root, allowedInput(root)).status, 2);
+  });
+
+  test('blocks with exit 2 when guard-common.mjs is missing', (context) => {
+    const { root } = fixture(context);
+    rmSync(join(root, '.claude/hooks/guard-common.mjs'));
     assert.equal(runCommand(root, allowedInput(root)).status, 2);
   });
 });

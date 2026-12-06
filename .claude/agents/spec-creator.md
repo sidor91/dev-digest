@@ -8,6 +8,8 @@ effort: high
 skills:
   - engineering-insights
   - mermaid-diagram
+experimental:
+  cacheTtl: 1h
 hooks:
   PreToolUse:
     - matcher: "Write|Edit|NotebookEdit"

@@ -20,11 +20,11 @@ For each planning or implementation step, open only the implementation skills wh
 | React component or hook behavior that needs coverage, or changes to its tests | [react-testing-library](react-testing-library/SKILL.md) |
 | Zod schemas, parsing, validation, or inferred contract types | [zod](zod/SKILL.md) |
 | Complex TypeScript types, TypeScript tooling, or TypeScript migrations | [typescript-expert](typescript-expert/SKILL.md) |
-| API endpoints, authentication, authorization, untrusted input, uploads, or secrets | [security](security/SKILL.md) for implementation guidance. Independent security review follows the implementation handoff. |
+| API endpoints, authentication, authorization, untrusted input, uploads, or secrets | [security](security/SKILL.md) for implementation guidance. In `/sdd`, the `reviewer` role runs the independent security review after implementation. |
 | Mermaid diagrams requested for the deliverable | [mermaid-diagram](mermaid-diagram/SKILL.md) |
-| Completion review after implementation and verification, requested review, or review before opening or merging a PR | [pr-self-review](pr-self-review/SKILL.md). The caller owns the completion review after the `implementer` handoff. |
+| Requested review, or review before pushing, or opening or merging a PR | [pr-self-review](pr-self-review/SKILL.md). After implementation, the caller runs `scripts/verify.sh`; PR Self Review runs before a push or a PR. |
 
-[sdd](sdd/SKILL.md) is a user-started workflow, not an implementation skill for subagents. It runs a change end to end through spec, plan, test-first implementation, review, docs, and PR Self Review, with user approval gates. Start it with `/sdd` in Claude Code or by naming the skill in Codex; the main session orchestrates the roles.
+[sdd](sdd/SKILL.md) is a user-started workflow, not an implementation skill for subagents. It runs a change end to end through spec, plan, test-first implementation with a new `implementer` per plan task, `scripts/verify.sh`, one combined `reviewer` pass, docs, and a final `scripts/verify.sh`, with user approval gates. It reports the run's token use by role with `node scripts/sdd-usage.mjs`. PR Self Review is not part of it; run it before a push or a PR. Start it with `/sdd` in Claude Code or by naming the skill in Codex; the main session orchestrates the roles.
 
 ## What Are Skills?
 

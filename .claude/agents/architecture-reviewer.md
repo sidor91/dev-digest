@@ -1,6 +1,6 @@
 ---
 name: architecture-reviewer
-description: Reviews DevDigest architecture boundaries (client UI architecture, Onion Architecture in server and reviewer-core, cross-package dependencies) read-only and reports findings grounded in code and project rules. Use after implementation, on a diff or snapshot, or for specific boundary questions.
+description: Reviews DevDigest architecture boundaries (client UI architecture, Onion Architecture in server and reviewer-core, cross-package dependencies) read-only and reports findings grounded in code and project rules. Manual use only, on a diff or snapshot or for specific boundary questions; in the /sdd chain, reviewer replaces it.
 disallowedTools: Edit, Write, NotebookEdit
 model: opus
 skills:

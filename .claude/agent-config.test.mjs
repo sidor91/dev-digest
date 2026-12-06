@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +18,25 @@ function frontmatter(md) {
   for (const line of lines.slice(1, end === -1 ? lines.length : end)) {
     const m = /^([A-Za-z][\w-]*):\s*(.*)$/.exec(line);
     if (m) out[m[1]] = unquote(m[2]);
+  }
+  return out;
+}
+
+// Reads the indented `key: value` lines of one top-level frontmatter map,
+// such as `experimental:` followed by `  cacheTtl: 1h`. Returns {} when the
+// map is missing.
+function frontmatterMap(md, name) {
+  const lines = md.split('\n');
+  if (lines[0].trim() !== '---') return {};
+  const end = lines.indexOf('---', 1);
+  const body = lines.slice(1, end === -1 ? lines.length : end);
+  const start = body.findIndex((line) => line === `${name}:`);
+  if (start === -1) return {};
+  const out = {};
+  for (const line of body.slice(start + 1)) {
+    const m = /^\s+([A-Za-z][\w-]*):\s*(.*)$/.exec(line);
+    if (!m) break;
+    out[m[1]] = unquote(m[2]);
   }
   return out;
 }
@@ -50,6 +69,7 @@ const MATRIX = {
   implementer: { claude: 'sonnet', effort: 'high', codex: 'gpt-6.1-terra' },
   'architecture-reviewer': { claude: 'opus', codex: 'gpt-6.1-sol' },
   'plan-verifier': { claude: 'sonnet', codex: 'gpt-6.1-terra' },
+  reviewer: { claude: 'opus', codex: 'gpt-6.1-sol' },
   researcher: { claude: 'sonnet', codex: 'gpt-6.1-terra' },
   'doc-writer': { claude: 'sonnet', codex: 'gpt-6.1-terra' },
   'test-writer': { claude: 'sonnet', codex: 'gpt-6.1-terra' },
@@ -252,4 +272,76 @@ describe('default chain without test-writer', () => {
       assert.ok(!(tomlHeader(tomlOf(role)).description ?? '').includes('test-writer'), `${toml}: description must not contain "test-writer", actual "${tomlHeader(tomlOf(role)).description}"`);
     });
   }
+});
+
+describe('workflow 2: one reviewer, planner-written plan, verify script', () => {
+  const skill = '.claude/skills/sdd/SKILL.md';
+
+  test('F1 SKILL.md names reviewer and scripts/verify.sh', () => {
+    const text = read(skill);
+    assert.ok(text.includes('`reviewer`'), `${skill}: expected the "reviewer" role, actual none`);
+    assert.ok(text.includes('scripts/verify.sh'), `${skill}: expected "scripts/verify.sh", actual none`);
+  });
+
+  test('F2 SKILL.md stages do not run architecture-reviewer or plan-verifier', () => {
+    const text = read(skill);
+    const start = text.indexOf('## Stages');
+    const end = text.indexOf('\n## ', start + 3);
+    assert.notEqual(start, -1, `${skill}: expected a "## Stages" heading`);
+    const stages = text.slice(start, end === -1 ? undefined : end);
+    for (const role of ['architecture-reviewer', 'plan-verifier']) {
+      assert.ok(!stages.includes(role), `${skill}: "## Stages" must not name "${role}", but it does`);
+    }
+  });
+
+  test('F3 implementation-planner frontmatter wires planner-write-guard', () => {
+    const f = '.claude/agents/implementation-planner.md';
+    const text = mdOf('implementation-planner');
+    const fmEnd = text.indexOf('\n---', 3);
+    const fm = text.slice(0, fmEnd);
+    assert.match(
+      fm,
+      /command:\s*'"\$CLAUDE_PROJECT_DIR"\/\.claude\/hooks\/planner-write-guard\.mjs \|\| exit 2'/,
+      `${f}: expected a PreToolUse command running planner-write-guard.mjs with "|| exit 2"`,
+    );
+    assert.match(fm, /matcher:\s*"Write\|Edit\|NotebookEdit"/, `${f}: expected the hook matcher "Write|Edit|NotebookEdit"`);
+    const disallowed = frontmatter(text).disallowedTools ?? '';
+    for (const tool of ['Write', 'Edit']) {
+      assert.ok(
+        !disallowed.split(/,\s*/).includes(tool),
+        `${f}: disallowedTools must not contain "${tool}", actual "${disallowed}"`,
+      );
+    }
+  });
+
+  test('F6 implementation-planner has a tools allowlist and a Bash PreToolUse guard', () => {
+    const f = '.claude/agents/implementation-planner.md';
+    const text = mdOf('implementation-planner');
+    const fm = text.slice(0, text.indexOf('\n---', 3));
+    const tools = (frontmatter(text).tools ?? '').split(/,\s*/).filter(Boolean).sort();
+    assert.deepEqual(
+      tools,
+      ['Bash', 'Edit', 'Glob', 'Grep', 'Read', 'Write'],
+      `${f}: expected tools "Read, Grep, Glob, Bash, Write, Edit", actual ${JSON.stringify(frontmatter(text).tools)}`,
+    );
+    assert.match(
+      fm,
+      /- matcher:\s*"Bash"\s*\n\s*hooks:\s*\n\s*- type: command\s*\n\s*command:\s*'"\$CLAUDE_PROJECT_DIR"\/\.claude\/hooks\/planner-bash-guard\.mjs \|\| exit 2'/,
+      `${f}: expected a PreToolUse entry with matcher "Bash" running planner-bash-guard.mjs with "|| exit 2"`,
+    );
+  });
+
+  for (const role of ['spec-creator', 'implementation-planner']) {
+    test(`F4 ${role} sets experimental.cacheTtl to 1h`, () => {
+      const f = `.claude/agents/${role}.md`;
+      const experimental = frontmatterMap(mdOf(role), 'experimental');
+      assert.equal(experimental.cacheTtl, '1h', `${f}: expected experimental.cacheTtl "1h", actual ${JSON.stringify(experimental.cacheTtl)}`);
+    });
+  }
+
+  test('F5 scripts/verify.sh exists and is executable', () => {
+    const f = 'scripts/verify.sh';
+    assert.ok(existsSync(join(root, f)), `${f}: expected file to exist, actual missing`);
+    assert.notEqual(statSync(join(root, f)).mode & 0o111, 0, `${f}: expected an executable mode`);
+  });
 });

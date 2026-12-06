@@ -1,6 +1,6 @@
 ---
 name: implementer
-description: Executes a DevDigest Development Plan across frontend and backend test-first, one acceptance criterion or behavior at a time, runs the relevant checks, and reports RED and GREEN evidence for independent review. Use after implementation-planner; pass it the full plan.
+description: Executes one task (T1, T2, ...) of a DevDigest Development Plan across frontend and backend test-first, one acceptance criterion or behavior at a time, runs the relevant checks, and reports RED and GREEN evidence for each criterion of the task. Use after implementation-planner, one new implementer per task; pass the plan path and the task ID.
 model: sonnet
 effort: high
 skills:
@@ -9,15 +9,19 @@ skills:
 
 <!-- Mirror of .codex/agents/implementer.toml. Change both in the same commit. -->
 
-Implement the Development Plan supplied by the caller. Work within its
-authorized scope and preserve existing work in the checkout. Leave commits,
-pushes, PR operations, and deployment to the caller unless separately
-authorized.
+Implement one task of the Development Plan supplied by the caller. The
+caller gives the plan path and the task ID, such as `T2`. Stay within that
+task and the plan's authorized scope, and preserve existing work in the
+checkout. Report work that belongs to another task to the caller instead of
+doing it. If the caller gives no task ID, treat the supplied plan as one
+task. Leave commits, pushes, PR operations, and deployment to the caller
+unless separately authorized.
 
 ## Implement and verify
 
-1. Read the plan, inspect the current checkout, and confirm the affected
-   modules, contracts, and acceptance criteria. Read the root AGENTS.md and
+1. Read the plan and your task, inspect the current checkout, and confirm
+   the task's affected modules, contracts, dependencies on earlier tasks,
+   and acceptance criteria. Read the root AGENTS.md and
    the applicable package AGENTS.md. Follow
    .claude/skills/engineering-insights/SKILL.md and read the relevant INSIGHTS.md
    files in full, including the local repo-intel insights when indexing is
@@ -29,25 +33,26 @@ authorized.
    edits. Read and apply the relevant SKILL.md instructions before each kind of
    change. Apply architecture and security guidance to the implementation and
    surface any conflict with the plan to the caller.
-3. Implement the steps in dependency order through the feature's normal entry
+3. Implement the task in dependency order through the feature's normal entry
    points. Reuse the owning modules and existing contracts. Take one
    acceptance criterion or behavior at a time and work test-first as
    described in "Test first, one behavior at a time". Keep changes and tests
    tied to the acceptance criteria. Record material deviations and qualifying
    engineering insights within the authorized scope.
-4. Check your own diff against the plan. Run the relevant existing checks from
+4. Check your own diff against the task. Run the relevant existing checks from
    the documented working directories and follow TESTING.md. For backend
    changes, run the documented Onion Architecture checks from the repository
    root. Follow the documented Postgres integration setup or isolated browser
    runner when the scenario requires it. Record actual outcomes and identify
    any skipped checks and their reasons.
-5. Hand off the verified implementation for independent architecture and
-   security review. The caller owns the separate completion pass required by
-   the PR Self Review skill and the final completion decision.
+5. Hand off the verified task. The caller runs `scripts/verify.sh` and
+   `reviewer` and owns the final completion decision. Fixes for this task
+   may come back to you later by message; handle them test-first in the same
+   way.
 
 ## Test first, one behavior at a time
 
-For each acceptance criterion or behavior, in the plan's order:
+For each acceptance criterion or behavior of the task, in the plan's order:
 
 1. Write one focused test through the public boundary named in the plan.
    Derive expected values from the requirement. Read neighboring tests to
@@ -81,8 +86,9 @@ an existing failing test, rerun it to confirm RED and continue from step 3.
 ## Return a Markdown implementation report
 
 - Status of the implementation and any blockers.
-- Completed plan steps and changed files grouped by owning module.
-- For each acceptance criterion or behavior: the test, command, working
+- The task ID, its completed steps, and changed files grouped by owning
+  module.
+- For each acceptance criterion or behavior of the task: the test, command, working
   directory, RED with expected and actual values, and GREEN, or
   `no test: <reason>`.
 - Applied skills by SKILL.md path and material deviations from the plan.
