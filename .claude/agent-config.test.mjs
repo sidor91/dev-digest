@@ -129,6 +129,56 @@ describe('sdd skill', () => {
   });
 });
 
+describe('workflow-retro skill starts only by hand', () => {
+  const skill = '.claude/skills/workflow-retro/SKILL.md';
+
+  test('G1 SKILL.md frontmatter is user-only', () => {
+    assert.ok(existsSync(join(root, skill)), `${skill}: expected file to exist, actual missing`);
+    const fm = frontmatter(read(skill));
+    assert.equal(fm.name, 'workflow-retro', `${skill}: expected name "workflow-retro", actual ${JSON.stringify(fm.name)}`);
+    assert.equal(
+      fm['disable-model-invocation'],
+      'true',
+      `${skill}: expected disable-model-invocation "true", actual ${JSON.stringify(fm['disable-model-invocation'])}`,
+    );
+  });
+
+  test('G2 openai.yaml disables implicit invocation', () => {
+    const f = '.claude/skills/workflow-retro/agents/openai.yaml';
+    assert.ok(existsSync(join(root, f)), `${f}: expected file to exist, actual missing`);
+    assert.match(read(f), /allow_implicit_invocation:\s*false/, `${f}: expected "allow_implicit_invocation: false"`);
+  });
+
+  test('G3 no settings, hook, role, or other skill starts it', () => {
+    const files = [
+      '.claude/settings.json',
+      ...readdirSync(join(root, '.claude/hooks')).map((f) => `.claude/hooks/${f}`),
+      ...readdirSync(join(root, '.claude/agents')).map((f) => `.claude/agents/${f}`),
+      ...readdirSync(join(root, '.codex/agents')).map((f) => `.codex/agents/${f}`),
+      ...readdirSync(join(root, '.claude/skills'))
+        .filter((d) => d !== 'workflow-retro' && existsSync(join(root, `.claude/skills/${d}/SKILL.md`)))
+        .map((d) => `.claude/skills/${d}/SKILL.md`),
+    ];
+    for (const f of files) {
+      assert.ok(!read(f).includes('workflow-retro'), `${f}: expected no reference to workflow-retro, actual one`);
+    }
+    for (const f of ['.claude/settings.local.json', '.codex/config.toml']) {
+      if (existsSync(join(root, f))) {
+        assert.ok(!read(f).includes('workflow-retro'), `${f}: expected no reference to workflow-retro, actual one`);
+      }
+    }
+  });
+
+  test('G4 skills README and AGENTS.md describe it as user-started', () => {
+    assert.ok(read('.claude/skills/README.md').includes('workflow-retro/SKILL.md'), 'skills README: expected a link');
+    assert.ok(read('AGENTS.md').includes('.claude/skills/workflow-retro/SKILL.md'), 'AGENTS.md: expected a link');
+  });
+
+  test('G5 scripts/workflow-retro.mjs exists', () => {
+    assert.ok(existsSync(join(root, 'scripts/workflow-retro.mjs')), 'scripts/workflow-retro.mjs: expected to exist');
+  });
+});
+
 describe('role parity', () => {
   test('B1 Claude and Codex define the same roles', () => {
     assert.deepEqual(

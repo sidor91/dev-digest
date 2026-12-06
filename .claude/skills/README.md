@@ -26,6 +26,8 @@ For each planning or implementation step, open only the implementation skills wh
 
 [sdd](sdd/SKILL.md) is a user-started workflow, not an implementation skill for subagents. It runs a change end to end through spec, plan, test-first implementation with a new `implementer` per plan task, `scripts/verify.sh`, one combined `reviewer` pass, docs, and a final `scripts/verify.sh`, with user approval gates. It reports the run's token use by role with `node scripts/sdd-usage.mjs`. PR Self Review is not part of it; run it before a push or a PR. Start it with `/sdd` in Claude Code or by naming the skill in Codex; the main session orchestrates the roles.
 
+[workflow-retro](workflow-retro/SKILL.md) is a user-started retrospective of a finished multi-agent run such as `/sdd`. It reports token use, agents and their launch order, rework, failed tool calls, and files read by several agents, from the session's context or, with `deep`, from the transcripts through `node scripts/workflow-retro.mjs`. It writes one ledger file per run in `docs/retro/ledger/` and proposes changes to roles, skills, and workflow stages, applying only those the user picks. No hook, role, or other skill starts it; `.claude/agent-config.test.mjs` checks that.
+
 ## What Are Skills?
 
 Skills are modular packages that extend the AI agent with specialized knowledge and workflows. Unlike rules (always applied) or agents (invoked for specific tasks), skills are loaded on-demand when the agent determines they're relevant.

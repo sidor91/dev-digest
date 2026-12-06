@@ -44,7 +44,7 @@ export function projectKey(cwd) {
   return cwd.replace(/[^A-Za-z0-9]/g, '-');
 }
 
-function checkSessionId(id, source) {
+export function checkSessionId(id, source) {
   if (!SESSION_ID.test(id)) throw new Error(`${source} must contain only letters, digits, and "-"`);
   return id;
 }
@@ -65,7 +65,7 @@ export function parseArgs(argv) {
   return options;
 }
 
-function readLines(file) {
+export function readLines(file) {
   const entries = [];
   for (const line of readFileSync(file, 'utf8').split('\n')) {
     if (!line.trim()) continue;
@@ -78,7 +78,7 @@ function readLines(file) {
   return entries;
 }
 
-function readMeta(file) {
+export function readMeta(file) {
   try {
     return JSON.parse(readFileSync(file, 'utf8'));
   } catch {
@@ -86,7 +86,7 @@ function readMeta(file) {
   }
 }
 
-function tokens(usage) {
+export function tokens(usage) {
   const n = (value) => (Number.isFinite(value) ? value : 0);
   const write = n(usage.cache_creation_input_tokens);
   const split = usage.cache_creation;
@@ -100,7 +100,7 @@ function tokens(usage) {
   };
 }
 
-const FIELDS = ['input', 'output', 'write5m', 'write1h', 'writeUnsplit', 'read'];
+export const FIELDS = ['input', 'output', 'write5m', 'write1h', 'writeUnsplit', 'read'];
 
 // Returns one row per role: main first, then subagent roles by name.
 export function sessionUsage(projectDir, sessionId) {
@@ -171,7 +171,7 @@ export function latestSession(projectDir) {
 
 const num = (value) => value.toLocaleString('en-US');
 const total = (row) => FIELDS.reduce((sum, field) => sum + row[field], 0);
-const inputEquivalent = (row) => Math.round(Object.entries(WEIGHTS).reduce((sum, [field, weight]) => sum + row[field] * weight, 0));
+export const inputEquivalent = (row) => Math.round(Object.entries(WEIGHTS).reduce((sum, [field, weight]) => sum + row[field] * weight, 0));
 
 export function formatTable(rows) {
   const header = '| Role | Agents | Models | Input | Output | Cache write 5m | Cache write 1h | Cache write (unsplit) | Cache read | Total | Input-equivalent |';
@@ -189,6 +189,30 @@ export function formatTable(rows) {
     : '');
 }
 
+// Resolves the session and its project folder from --session, --project-dir,
+// CLAUDE_CODE_SESSION_ID, or the latest session of the cwd project (with a
+// warning on stderr prefixed by `name`). Throws with a reason when none fits.
+export function resolveSession(options, name) {
+  const projectsRoot = join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects');
+  const envSession = process.env.CLAUDE_CODE_SESSION_ID;
+  let session = options.session ?? (envSession ? checkSessionId(envSession, 'CLAUDE_CODE_SESSION_ID') : undefined);
+  let projectDir = options.projectDir;
+  if (session && !projectDir) {
+    projectDir = findSessionProject(projectsRoot, session);
+    if (!projectDir) throw new Error(`no project folder in ${projectsRoot} holds ${session}.jsonl`);
+  }
+  projectDir ??= join(projectsRoot, projectKey(process.cwd()));
+  if (!existsSync(projectDir)) throw new Error(`no Claude Code project folder at ${projectDir}`);
+  if (!session) {
+    session = latestSession(projectDir);
+    if (!session) throw new Error(`no session transcripts in ${projectDir}`);
+    process.stderr.write(
+      `${name}: warning: no session given and CLAUDE_CODE_SESSION_ID is not set; using the latest session in ${projectDir}\n`,
+    );
+  }
+  return { session, projectDir };
+}
+
 function main(argv) {
   let options;
   try {
@@ -201,24 +225,8 @@ function main(argv) {
     process.stdout.write(`${USAGE}\n`);
     return 0;
   }
-  const projectsRoot = join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects');
   try {
-    const envSession = process.env.CLAUDE_CODE_SESSION_ID;
-    let session = options.session ?? (envSession ? checkSessionId(envSession, 'CLAUDE_CODE_SESSION_ID') : undefined);
-    let projectDir = options.projectDir;
-    if (session && !projectDir) {
-      projectDir = findSessionProject(projectsRoot, session);
-      if (!projectDir) throw new Error(`no project folder in ${projectsRoot} holds ${session}.jsonl`);
-    }
-    projectDir ??= join(projectsRoot, projectKey(process.cwd()));
-    if (!existsSync(projectDir)) throw new Error(`no Claude Code project folder at ${projectDir}`);
-    if (!session) {
-      session = latestSession(projectDir);
-      if (!session) throw new Error(`no session transcripts in ${projectDir}`);
-      process.stderr.write(
-        `sdd-usage: warning: no session given and CLAUDE_CODE_SESSION_ID is not set; using the latest session in ${projectDir}\n`,
-      );
-    }
+    const { session, projectDir } = resolveSession(options, 'sdd-usage');
     const rows = sessionUsage(projectDir, session);
     process.stdout.write(`Session: ${session}\nProject folder: ${projectDir}\n\n${formatTable(rows)}`);
     return 0;
