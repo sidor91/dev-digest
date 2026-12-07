@@ -89,13 +89,14 @@ function stubApi({
   return Object.assign(calls, { posts });
 }
 
-function renderPage() {
+function renderPage({ providerNow = NOW, onError }: { providerNow?: Date | null; onError?: (error: unknown) => void } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <NextIntlClientProvider
       locale="en"
       timeZone="UTC"
-      now={NOW}
+      now={providerNow ?? undefined}
+      onError={onError}
       messages={{ onboarding: messages, shell: shellMessages, common: commonMessages }}
     >
       <QueryClientProvider client={client}>
@@ -149,6 +150,17 @@ it("shows the subtitle with the indexed file count and the time since generation
   renderPage();
 
   expect(await screen.findByText("Generated from index of 12,450 files · last refreshed 2 hours ago")).toBeInTheDocument();
+});
+
+it("reads the time since generation against the current time, with no provider-level now (AC-18)", async () => {
+  // The app's provider sets no `now`; a formatter call without one reports ENVIRONMENT_FALLBACK on each render.
+  const onError = vi.fn();
+  const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+  stubApi({ state: withTour({ tour: { ...storedTour, generated_at: twoHoursAgo } }) });
+  renderPage({ providerNow: null, onError });
+
+  expect(await screen.findByText("Generated from index of 12,450 files · last refreshed 2 hours ago")).toBeInTheDocument();
+  expect(onError).not.toHaveBeenCalled();
 });
 
 it("shows tokens in and out with the cost in US dollars (AC-21)", async () => {

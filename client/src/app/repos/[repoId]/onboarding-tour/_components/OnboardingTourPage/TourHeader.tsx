@@ -1,6 +1,6 @@
 "use client";
 
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useNow, useTranslations } from "next-intl";
 import { Button } from "@devdigest/ui";
 import type { OnboardingTour } from "@devdigest/shared";
 import { ShareLink } from "./ShareLink";
@@ -21,6 +21,8 @@ interface TourHeaderProps {
 export function TourHeader({ title, tour, outOfDate, canGenerate, generating, onGenerate }: TourHeaderProps) {
   const t = useTranslations("onboarding.header");
   const format = useFormatter();
+  // Without an explicit `now` the formatter reports ENVIRONMENT_FALLBACK and never advances; tick each minute.
+  const now = useNow({ updateInterval: 60_000 });
 
   return (
     <header className={styles.header}>
@@ -29,7 +31,7 @@ export function TourHeader({ title, tour, outOfDate, canGenerate, generating, on
         {tour && (
           <>
             <p className={styles.subtitle}>
-              {t("subtitle", { files: tour.files_indexed, time: format.relativeTime(new Date(tour.generated_at)) })}
+              {t("subtitle", { files: tour.files_indexed, time: format.relativeTime(new Date(tour.generated_at), now) })}
             </p>
             <p className={styles.subtitle}>
               {tour.cost_usd === null
