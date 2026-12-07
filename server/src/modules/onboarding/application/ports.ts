@@ -42,9 +42,19 @@ export interface GenerationFailure {
 
 /** An error that already knows its generation code. */
 export class GenerationError extends Error {
-  constructor(readonly code: GenerationErrorCode, options?: { cause?: unknown }) {
+  /**
+   * Set when the failed operation may still be running, such as a provider
+   * call abandoned at the deadline (the OpenAI and Anthropic SDKs keep their
+   * request and retries going). Resolves, never rejects, once it has settled.
+   * The service keeps the repository busy until then, so a retry cannot
+   * overlap a call that is still billed.
+   */
+  readonly settled?: Promise<void>;
+
+  constructor(readonly code: GenerationErrorCode, options?: { cause?: unknown; settled?: Promise<void> }) {
     super(GENERATION_ERROR_MESSAGES[code], options);
     this.name = 'GenerationError';
+    if (options?.settled) this.settled = options.settled;
   }
 }
 
@@ -78,6 +88,11 @@ export interface TourPromptInput {
   criticalPaths: readonly { path: string; importers: number }[];
   readingPath: readonly string[];
   endpointFiles: readonly EndpointFile[];
+  /**
+   * File ranks used to choose which endpoint files the model gets (highest
+   * first). Without it, or for an unranked file, the given order decides.
+   */
+  endpointRanks?: ReadonlyMap<string, number>;
   repoMap: string;
   /** Read run files with their `runFileText` text, in run-file order. */
   runFiles: readonly { path: string; text: string }[];

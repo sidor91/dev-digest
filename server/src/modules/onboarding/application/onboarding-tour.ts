@@ -6,15 +6,16 @@ import { buildReadingPath, choosePrimaryEntry, rankMap } from '../domain/reading
 import { attachReasons } from '../domain/reasons.js';
 import { runFileText, selectRunFiles } from '../domain/run-files.js';
 import { keepRunSteps, runFolders } from '../domain/run-steps.js';
-import type {
-  BuildTourPrompt,
-  CheckoutReader,
-  ClassifyGenerationError,
-  GenerationFailure,
-  ResolveTourWriter,
-  StoredTour,
-  TourRepo,
-  TourStore,
+import {
+  GenerationError,
+  type BuildTourPrompt,
+  type CheckoutReader,
+  type ClassifyGenerationError,
+  type GenerationFailure,
+  type ResolveTourWriter,
+  type StoredTour,
+  type TourRepo,
+  type TourStore,
 } from './ports.js';
 
 /**
@@ -210,11 +211,23 @@ export class OnboardingTourService {
       );
     } catch (error) {
       const failure = this.deps.classifyError(error);
-      this.failures.set(scope.repoId, failure);
+      const draining = error instanceof GenerationError ? error.settled : undefined;
       this.deps.log.warn(
-        { repoId: scope.repoId, commit, code: failure.code, ...errorFields(error), durationMs: Date.now() - started },
+        {
+          repoId: scope.repoId,
+          commit,
+          code: failure.code,
+          draining: draining !== undefined,
+          ...errorFields(error),
+          durationMs: Date.now() - started,
+        },
         'onboarding tour generation failed',
       );
+      // A call abandoned at the deadline may still run and be billed: the
+      // repository stays running (no error shown yet, no new start) until it
+      // settles, and only then reports the failure (AC-11, G-3).
+      if (draining) await draining;
+      this.failures.set(scope.repoId, failure);
     }
   }
 
@@ -228,7 +241,7 @@ export class OnboardingTourService {
     // Resolved first: a missing API key fails before any file read or call.
     const writer = await this.deps.resolveWriter(scope.workspaceId);
 
-    const [ranked, eligibleRanked, edges, endpointFiles, repoMap] = await Promise.all([
+    const [ranked, eligible, edges, endpointFiles, repoMap] = await Promise.all([
       this.deps.index.getRankedFiles(repoId),
       this.deps.index.getEligibleRanked(repoId),
       this.deps.index.getImportEdges(repoId),
@@ -236,6 +249,10 @@ export class OnboardingTourService {
       this.deps.index.getRepoMap(repoId),
     ]);
     const rankOf = rankMap(ranked);
+    // The eligible read orders by rank only; take the ranked order (rank
+    // descending, then path) so files of equal rank always list the same way.
+    const eligibleSet = new Set(eligible);
+    const eligibleRanked = [...new Set(ranked.map((file) => file.path))].filter((path) => eligibleSet.has(path));
     const criticalPaths = selectCriticalPaths(eligibleRanked, edges);
     const readingPath = buildReadingPath(choosePrimaryEntry({ ranked, eligibleRanked, endpointFiles }), edges, rankOf);
 
@@ -263,7 +280,15 @@ export class OnboardingTourService {
       rankOf,
     );
 
-    const prompt = await this.deps.buildPrompt({ criticalPaths, readingPath, endpointFiles, repoMap, runFiles });
+    const prompt = await this.deps.buildPrompt({
+      criticalPaths,
+      readingPath,
+      endpointFiles,
+      // The prompt keeps only the top endpoint files; rank decides which.
+      endpointRanks: rankOf,
+      repoMap,
+      runFiles,
+    });
     const draft = await writer.write(prompt.messages);
 
     const criticalReasons = attachReasons(

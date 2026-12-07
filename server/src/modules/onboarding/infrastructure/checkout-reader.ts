@@ -8,6 +8,21 @@ import type { TreeFile } from '../domain/run-files.js';
 export type CheckoutGit = Pick<GitClient, 'clonePathFor' | 'listFilesAt' | 'readFilesAt'>;
 
 /**
+ * The clone has its own `.git` folder. The one rule behind both the
+ * `not_cloned` availability reason and `checkout_unavailable`: without it Git
+ * would walk up and read an enclosing work tree (server INSIGHTS 2026-12-06).
+ * An unsafe clone path counts as no checkout.
+ */
+export async function hasCheckout(git: Pick<GitClient, 'clonePathFor'>, repo: RepoRef): Promise<boolean> {
+  try {
+    await access(join(git.clonePathFor(repo), '.git'));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Reads the tour's repository files through the Git tree of the tour commit,
  * never the working tree (server INSIGHTS 2026-11-28 and 2026-12-06):
  * `listFilesAt` lists regular files only, and `readFilesAt` skips symbolic
@@ -21,8 +36,8 @@ export type CheckoutGit = Pick<GitClient, 'clonePathFor' | 'listFilesAt' | 'read
  */
 export function createCheckoutReader(git: CheckoutGit): CheckoutReader {
   const withCheckout = async <T>(repo: RepoRef, work: () => Promise<T>): Promise<T> => {
+    if (!(await hasCheckout(git, repo))) throw new GenerationError('checkout_unavailable');
     try {
-      await access(join(git.clonePathFor(repo), '.git'));
       return await work();
     } catch (error) {
       throw new GenerationError('checkout_unavailable', { cause: error });

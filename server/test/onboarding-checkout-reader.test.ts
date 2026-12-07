@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SimpleGitClient } from '../src/adapters/git/simple-git.js';
 import { GenerationError } from '../src/modules/onboarding/application/ports.js';
-import { createCheckoutReader } from '../src/modules/onboarding/infrastructure/checkout-reader.js';
+import { createCheckoutReader, hasCheckout } from '../src/modules/onboarding/infrastructure/checkout-reader.js';
 
 /**
  * T6 checkout reader (AC-15, AC-41, AC-47): reads through the commit tree at
@@ -129,5 +129,15 @@ describe('onboarding checkout reader', () => {
     expect(await codeOf(reader().listTree(noGitRepo, enclosingSha))).toBe('checkout_unavailable');
     expect(await codeOf(reader().readRunFiles(noGitRepo, enclosingSha, ['README.md']))).toBe('checkout_unavailable');
     expect(await codeOf(reader().readScanFiles(noGitRepo, enclosingSha, ['README.md']))).toBe('checkout_unavailable');
+  });
+});
+
+describe('hasCheckout: the one rule for not_cloned and checkout_unavailable', () => {
+  it('is true only for a clone with its own .git, and false for a missing .git or an unsafe clone path', async () => {
+    const git = new SimpleGitClient(cloneDir);
+    expect(await hasCheckout(git, repo)).toBe(true);
+    expect(await hasCheckout(git, noGitRepo)).toBe(false);
+    expect(await hasCheckout(git, { owner: 'acme', name: 'absent' })).toBe(false);
+    expect(await hasCheckout(git, { owner: '..', name: 'tour' })).toBe(false);
   });
 });

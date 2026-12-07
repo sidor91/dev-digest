@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Tokenizer } from '../src/adapters/tokenizer/index.js';
 import type { TourPromptInput } from '../src/modules/onboarding/application/ports.js';
-import { RUN_FILE_PROMPT_CHARS } from '../src/modules/onboarding/domain/limits.js';
+import {
+  PROMPT_ENDPOINT_CHARS,
+  PROMPT_ENDPOINT_FILE_LIMIT,
+  PROMPT_ENDPOINTS_PER_FILE,
+  RUN_FILE_PROMPT_CHARS,
+} from '../src/modules/onboarding/domain/limits.js';
 import { createTourPromptBuilder } from '../src/modules/onboarding/infrastructure/prompt.js';
 
 /**
@@ -108,7 +113,7 @@ describe('onboarding prompt: untrusted repository content', () => {
     expect(user.match(/x/g)).toHaveLength(RUN_FILE_PROMPT_CHARS);
   });
 
-  it('adds blocks in order until the next one would pass the 24,000-token budget, then stops', async () => {
+  it('adds blocks in order while their total fits the 24,000-token budget', async () => {
     const { prompt, user } = await build(flatTokenizer(9000));
 
     expect(prompt.included).toEqual(['critical-paths', 'reading-path']);
@@ -120,15 +125,76 @@ describe('onboarding prompt: untrusted repository content', () => {
     expect(user).not.toContain('RUNFILE-MARKER');
   });
 
-  it('stops at the first block over the budget even when a later block would fit', async () => {
+  it('leaves out a block that alone passes the remaining budget and still adds the later blocks that fit', async () => {
     const tokenizer: Tokenizer = {
       count: (text) => (text.includes('source="repository-map"') ? 30_000 : 10),
     };
 
     const { prompt, user } = await build(tokenizer);
 
-    expect(prompt.included).toEqual(['critical-paths', 'reading-path', 'endpoint-files']);
-    expect(prompt.omitted).toEqual(['repository-map', 'run-file:README.md']);
-    expect(user).not.toContain('RUNFILE-MARKER');
+    expect(prompt.included).toEqual(['critical-paths', 'reading-path', 'endpoint-files', 'run-file:README.md']);
+    expect(prompt.omitted).toEqual(['repository-map']);
+    expect(user).not.toContain('MAP-MARKER');
+    expect(user).toContain('RUNFILE-MARKER');
+  });
+});
+
+/** The parsed JSON content of the endpoint-files block, or null when it was not sent. */
+function endpointBlock(user: string): { path: string; endpoints: string[] }[] | null {
+  const match = /<untrusted source="endpoint-files">\n([\s\S]*?)\n<\/untrusted>/.exec(user);
+  return match ? JSON.parse(match[1]!) : null;
+}
+
+describe('onboarding prompt: endpoint files', () => {
+  it('keeps the run files and the repository map when the repository has 3,000 endpoint files', async () => {
+    const endpointFiles = Array.from({ length: 3000 }, (_, index) => ({
+      path: `src/routes/route-${index}.ts`,
+      endpoints: [`GET /route-${index}`, `POST /route-${index}/items`],
+    }));
+
+    const { prompt, user } = await build(charTokenizer(), input({ endpointFiles }));
+
+    expect(prompt.included).toContain('run-file:README.md');
+    expect(prompt.included).toContain('repository-map');
+    expect(prompt.included).toContain('endpoint-files');
+    expect(user).toContain('RUNFILE-MARKER');
+  });
+
+  it('drops endpoint files that are test files', async () => {
+    const endpointFiles = [
+      { path: 'server/test/repos.it.test.ts', endpoints: ['GET /TEST-REQUEST-MARKER'] },
+      { path: 'e2e/flows/login.ts', endpoints: ['POST /E2E-REQUEST-MARKER'] },
+      { path: 'src/api/users.ts', endpoints: ['GET /users'] },
+    ];
+
+    const { user } = await build(charTokenizer(), input({ endpointFiles }));
+
+    expect(endpointBlock(user)).toEqual([{ path: 'src/api/users.ts', endpoints: ['GET /users'] }]);
+    expect(user).not.toContain('TEST-REQUEST-MARKER');
+    expect(user).not.toContain('E2E-REQUEST-MARKER');
+  });
+
+  it('sends the 50 highest-ranked endpoint files, at most 10 endpoints each, each endpoint cut to 200 characters', async () => {
+    const endpointFiles = Array.from({ length: 60 }, (_, index) => ({
+      path: `src/api/file-${String(index).padStart(2, '0')}.ts`,
+      endpoints: Array.from({ length: 12 }, (_, n) => `GET /file-${index}/endpoint-${n}`),
+    }));
+    endpointFiles[59]!.endpoints[0] = `GET /${'x'.repeat(500)}`;
+    // Rank grows with the index, so the files arrive lowest rank first.
+    const endpointRanks = new Map(endpointFiles.map((file, index) => [file.path, index / 100]));
+
+    const { user } = await build(charTokenizer(), input({ endpointFiles, endpointRanks }));
+
+    const block = endpointBlock(user)!;
+    expect(block).toHaveLength(PROMPT_ENDPOINT_FILE_LIMIT);
+    expect(block.map((file) => file.path)).toEqual(
+      endpointFiles
+        .slice(60 - PROMPT_ENDPOINT_FILE_LIMIT)
+        .map((file) => file.path)
+        .reverse(),
+    );
+    expect(block.every((file) => file.endpoints.length === PROMPT_ENDPOINTS_PER_FILE)).toBe(true);
+    expect(block[0]!.endpoints[0]).toHaveLength(PROMPT_ENDPOINT_CHARS);
+    expect(block[0]!.endpoints[1]).toBe('GET /file-59/endpoint-1');
   });
 });

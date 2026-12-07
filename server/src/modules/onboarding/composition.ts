@@ -1,16 +1,16 @@
-import { access } from 'node:fs/promises';
-import { join } from 'node:path';
 import type { FastifyPluginAsync } from 'fastify';
 import { getContext } from '../_shared/context.js';
 import { MAX_INDEXED_FILES } from '../repo-intel/constants.js';
 import { resolveFeatureModel } from '../settings/feature-models.js';
 import { OnboardingTourService } from './application/onboarding-tour.js';
-import type { TourRepo } from './application/ports.js';
 import { onboardingRoutes } from './http/routes.js';
-import { createCheckoutReader } from './infrastructure/checkout-reader.js';
+import { createCheckoutReader, hasCheckout } from './infrastructure/checkout-reader.js';
 import { createTourPromptBuilder } from './infrastructure/prompt.js';
 import { DrizzleTourStore } from './infrastructure/tour-store.js';
 import { classifyGenerationError, createTourWriter } from './infrastructure/tour-writer.js';
+
+/** How long closing the app waits for a generation in flight. */
+const CLOSE_WAIT_MS = 5000;
 
 /**
  * Wires the Onboarding Tour. Generation starts only from its POST route: no
@@ -31,16 +31,6 @@ export const onboarding: FastifyPluginAsync = async (app) => {
       ),
   });
 
-  /** Without its own `.git`, Git would read an enclosing work tree (server INSIGHTS 2026-12-06). */
-  const hasCheckout = async (repo: TourRepo) => {
-    try {
-      await access(join(container.git.clonePathFor(repo), '.git'));
-      return true;
-    } catch {
-      return false;
-    }
-  };
-
   const service = new OnboardingTourService({
     store,
     index: {
@@ -57,7 +47,7 @@ export const onboarding: FastifyPluginAsync = async (app) => {
       listFilesAt: (repo, sha) => container.git.listFilesAt(repo, sha),
       readFilesAt: (repo, sha, paths, opts) => container.git.readFilesAt(repo, sha, paths, opts),
     }),
-    hasCheckout,
+    hasCheckout: (repo) => hasCheckout(container.git, repo),
     // The tokenizer is built on first use, not at startup.
     buildPrompt: (input) => createTourPromptBuilder(container.tokenizer)(input),
     resolveWriter: async (workspaceId) => {
@@ -69,6 +59,20 @@ export const onboarding: FastifyPluginAsync = async (app) => {
     classifyError: classifyGenerationError,
     repoIntelEnabled: container.config.repoIntelEnabled,
     log: app.log,
+  });
+
+  // A generation in flight finishes before the app (and its database pool)
+  // goes away, within a short bound so shutdown never hangs on a model call.
+  app.addHook('onClose', async () => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const bound = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, CLOSE_WAIT_MS);
+    });
+    try {
+      await Promise.race([service.idle(), bound]);
+    } finally {
+      clearTimeout(timer);
+    }
   });
 
   await app.register(onboardingRoutes, {

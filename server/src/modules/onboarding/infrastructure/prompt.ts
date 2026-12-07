@@ -3,12 +3,17 @@ import { countUpTo, type Tokenizer } from '../../../adapters/tokenizer/index.js'
 import { wrapUntrusted } from '../../../platform/prompt.js';
 import { loadPromptTemplate, renderTemplate } from '../../../platform/prompts.js';
 import type { BuildTourPrompt, TourPromptInput } from '../application/ports.js';
+import type { EndpointFile } from '../domain/index-rows.js';
 import {
   CRITICAL_PATH_COUNT,
   MODEL_INPUT_TOKEN_BUDGET,
+  PROMPT_ENDPOINT_CHARS,
+  PROMPT_ENDPOINT_FILE_LIMIT,
+  PROMPT_ENDPOINTS_PER_FILE,
   READING_PATH_LENGTH,
   RUN_FILE_PROMPT_CHARS,
 } from '../domain/limits.js';
+import { isTestPath } from '../domain/paths.js';
 
 /**
  * The one prompt of a tour generation (AC-26, AC-51, AC-52).
@@ -20,11 +25,17 @@ import {
  *   (paths, endpoints, the repository map, run-file text) is inside a block;
  *   `wrapUntrusted` neutralises a closing delimiter in the content and
  *   escapes the label.
- * - Blocks go in a fixed order (assumption A5) while their token total stays
- *   within `MODEL_INPUT_TOKEN_BUDGET`; adding stops at the first block that
- *   would pass it. Each block is counted only up to the remaining budget, so a
- *   large repository map costs about the budget's worth of encoding (server
- *   INSIGHTS 2026-12-07 on `countUpTo`).
+ * - Blocks go in a fixed order (assumption A5) and their token total never
+ *   passes `MODEL_INPUT_TOKEN_BUDGET`. A block that does not fit the
+ *   remaining budget is left out and the later blocks are still tried, so one
+ *   oversized block cannot push out every run file (review fix P4). Each
+ *   block is counted only up to the remaining budget, so a block that cannot
+ *   fit costs about the budget's worth of encoding (server INSIGHTS
+ *   2026-12-07 on `countUpTo`); run files are cut before counting.
+ * - The endpoint-files block holds no test files (their requests are not
+ *   endpoints of the repository) and is capped: the highest-ranked
+ *   `PROMPT_ENDPOINT_FILE_LIMIT` files, `PROMPT_ENDPOINTS_PER_FILE` endpoints
+ *   each, each cut to `PROMPT_ENDPOINT_CHARS` characters.
  */
 
 export const ONBOARDING_SYSTEM_TEMPLATE = 'onboarding.system.md';
@@ -63,7 +74,7 @@ export function createTourPromptBuilder(
     let used = 0;
     for (const block of blocksOf(input)) {
       const wrapped = wrapUntrusted(block.label, block.content);
-      const tokens = omitted.length === 0 ? countUpTo(tokenizer, wrapped, MODEL_INPUT_TOKEN_BUDGET - used) : null;
+      const tokens = countUpTo(tokenizer, wrapped, MODEL_INPUT_TOKEN_BUDGET - used);
       if (tokens === null) {
         omitted.push(block.label);
         continue;
@@ -107,7 +118,7 @@ function blocksOf(input: TourPromptInput): Block[] {
     {
       label: 'endpoint-files',
       purpose: 'Endpoint files: files with HTTP endpoints, for the architecture overview.',
-      content: json(input.endpointFiles.map(({ path, endpoints }) => ({ path, endpoints }))),
+      content: json(promptEndpointFiles(input.endpointFiles, input.endpointRanks)),
     },
   ];
   if (input.repoMap.trim() !== '') {
@@ -125,6 +136,32 @@ function blocksOf(input: TourPromptInput): Block[] {
     });
   }
   return blocks;
+}
+
+/**
+ * The endpoint files the model gets: non-test files, highest rank first
+ * (unranked files after ranked ones, otherwise in the given order), at most
+ * `PROMPT_ENDPOINT_FILE_LIMIT` files with their first
+ * `PROMPT_ENDPOINTS_PER_FILE` endpoints, each cut to `PROMPT_ENDPOINT_CHARS`.
+ */
+function promptEndpointFiles(
+  files: readonly EndpointFile[],
+  ranks: ReadonlyMap<string, number> = new Map(),
+): EndpointFile[] {
+  const rank = (path: string) => ranks.get(path) ?? -Infinity;
+  return files
+    .map((file, index) => ({ file, index }))
+    .filter(({ file }) => !isTestPath(file.path))
+    .sort((a, b) => {
+      const ra = rank(a.file.path);
+      const rb = rank(b.file.path);
+      return ra === rb ? a.index - b.index : rb > ra ? 1 : -1;
+    })
+    .slice(0, PROMPT_ENDPOINT_FILE_LIMIT)
+    .map(({ file }) => ({
+      path: file.path,
+      endpoints: file.endpoints.slice(0, PROMPT_ENDPOINTS_PER_FILE).map((e) => cutChars(e, PROMPT_ENDPOINT_CHARS)),
+    }));
 }
 
 function json(value: unknown): string {

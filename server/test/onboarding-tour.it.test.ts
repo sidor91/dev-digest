@@ -415,6 +415,10 @@ suite('Onboarding tour routes', () => {
       expect(outside).not.toContain(text);
     }
     expect(user).not.toContain('uncommitted edit');
+    // First tasks are read without the model, and source bodies are never sent (AC-26, AC-47).
+    for (const sourceText of ['read the port from config', 'handle errors', 'app.listen()', 'export const routes']) {
+      expect(user).not.toContain(sourceText);
+    }
   });
 
   it('answers running to a second request while a generation runs and makes one call (AC-11)', async () => {
@@ -447,6 +451,11 @@ suite('Onboarding tour routes', () => {
     const cases: [() => void, string][] = [
       [() => {
         llm.answer = async () => {
+          throw new Error('upstream returned 502');
+        };
+      }, 'provider_error'],
+      [() => {
+        llm.answer = async () => {
           throw new Error('OpenAI structured output failed schema validation after 1 attempt');
         };
       }, 'invalid_output'],
@@ -470,6 +479,33 @@ suite('Onboarding tour routes', () => {
     }
     states.set(repoId, fullIndex(sha));
     llm.answer = async () => ({});
+  });
+
+  it('waits on close for a generation in flight, so it finishes before the app goes away', async () => {
+    const closing = await build();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    llm.answer = async () => {
+      await gate;
+      return { tokensIn: 7777 };
+    };
+    const before = llm.requests.length;
+    try {
+      expect((await closing.inject({ method: 'POST', url: generateUrl(repoId) })).statusCode).toBe(202);
+      // Let the pipeline reach the model call before closing.
+      for (let attempt = 0; attempt < 200 && llm.requests.length === before; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      setTimeout(release, 100);
+      await closing.close();
+      const [row] = await pg.handle.db.select().from(t.onboarding).where(eq(t.onboarding.repoId, repoId));
+      expect(row?.tokensIn).toBe(7777);
+    } finally {
+      release();
+      llm.answer = async () => ({});
+    }
   });
 
   it('fails with missing_api_key and makes no call when the provider has no key (AC-16)', async () => {

@@ -26,3 +26,9 @@ export const MODEL_INPUT_TOKEN_BUDGET = 24000;
 export const ONBOARDING_MODEL_TIMEOUT_MS = 120000;
 /** Output token cap of the one model call. */
 export const MODEL_MAX_OUTPUT_TOKENS = 4000;
+/** Endpoint files given to the model, highest rank first; test files are dropped before the cut. */
+export const PROMPT_ENDPOINT_FILE_LIMIT = 50;
+/** Endpoints listed per endpoint file in the prompt. */
+export const PROMPT_ENDPOINTS_PER_FILE = 10;
+/** Characters kept of one endpoint string in the prompt. */
+export const PROMPT_ENDPOINT_CHARS = 200;

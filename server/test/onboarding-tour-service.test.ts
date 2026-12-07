@@ -15,6 +15,7 @@ import {
   type TourPromptInput,
   type TourRepo,
 } from '../src/modules/onboarding/application/ports.js';
+import { createTourPromptBuilder } from '../src/modules/onboarding/infrastructure/prompt.js';
 
 /**
  * T7 use cases with stub ports: the in-memory running and failed status, one
@@ -222,6 +223,11 @@ describe('onboarding tour service', () => {
         ],
         readingPath: ['src/server.ts', 'src/app.ts', 'src/util.ts'],
         endpointFiles: [],
+        endpointRanks: new Map([
+          ['src/server.ts', 0.9],
+          ['src/app.ts', 0.8],
+          ['src/util.ts', 0.5],
+        ]),
         repoMap: 'src/server.ts: main()',
         runFiles: [
           { path: 'README.md', text: README },
@@ -336,6 +342,89 @@ describe('onboarding tour service', () => {
     pending.resolve();
     await service.idle();
     expect((await service.readTour(SCOPE))?.generation).toEqual({ status: 'idle', error: null });
+  });
+
+  it('stays running after a timeout until the abandoned provider call settles, so a retry cannot overlap it (AC-11)', async () => {
+    const inner = deferred<void>();
+    let attempt = 0;
+    const h = harness({
+      write: () => {
+        attempt += 1;
+        return attempt === 1
+          ? Promise.reject(new GenerationError('timeout', { settled: inner.promise }))
+          : success();
+      },
+    });
+    const service = new OnboardingTourService(h.deps);
+    await service.startGeneration(SCOPE);
+    // Let the pipeline reach the model call and fail with the timeout.
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(h.writes).toHaveLength(1);
+
+    expect((await service.readTour(SCOPE))?.generation).toEqual({ status: 'running', error: null });
+    expect(await service.startGeneration(SCOPE)).toEqual({ kind: 'running', generation: { status: 'running', error: null } });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(h.writes).toHaveLength(1);
+
+    inner.resolve();
+    await service.idle();
+    expect((await service.readTour(SCOPE))?.generation).toEqual({
+      status: 'failed',
+      error: { code: 'timeout', message: GENERATION_ERROR_MESSAGES.timeout },
+    });
+
+    await service.startGeneration(SCOPE);
+    await service.idle();
+    expect(h.writes).toHaveLength(2);
+    expect((await service.readTour(SCOPE))?.generation).toEqual({ status: 'idle', error: null });
+  });
+
+  it('orders equally ranked critical paths by path, whatever order the eligible list has', async () => {
+    const h = harness();
+    const service = new OnboardingTourService({
+      ...h.deps,
+      index: {
+        ...h.deps.index,
+        getRankedFiles: async () => [
+          { path: 'src/a.ts', rank: 0.5 },
+          { path: 'src/b.ts', rank: 0.5 },
+        ],
+        getEligibleRanked: async () => ['src/b.ts', 'src/a.ts'],
+        getImportEdges: async () => [],
+      },
+    });
+    await service.startGeneration(SCOPE);
+    await service.idle();
+    expect(h.prompts[0]!.criticalPaths.map((file) => file.path)).toEqual(['src/a.ts', 'src/b.ts']);
+  });
+
+  it('caps the endpoint files sent to the model by file rank, not by the order the index gave them', async () => {
+    const endpointPaths = Array.from({ length: 60 }, (_, index) => `src/e${String(index).padStart(2, '0')}.ts`);
+    const h = harness();
+    const service = new OnboardingTourService({
+      ...h.deps,
+      index: {
+        ...h.deps.index,
+        getRankedFiles: async () => [
+          { path: 'src/server.ts', rank: 0.9 },
+          { path: 'src/app.ts', rank: 0.8 },
+          { path: 'src/util.ts', rank: 0.5 },
+          // e59 ranks highest, e00 lowest.
+          ...endpointPaths.map((path, index) => ({ path, rank: index / 1000 })).reverse(),
+        ],
+        // Lowest rank first: a cap in the given order would keep e00..e49.
+        getEndpointFiles: async () => endpointPaths.map((path) => ({ path, endpoints: ['GET /x'] })),
+      },
+      buildPrompt: createTourPromptBuilder({ count: () => 1 }, { loadSystemTemplate: async () => 'System.' }),
+    });
+    await service.startGeneration(SCOPE);
+    await service.idle();
+
+    const user = h.writes[0]!.find((message) => message.role === 'user')!.content as string;
+    expect(user).toContain('src/e59.ts');
+    expect(user).toContain('src/e10.ts');
+    expect(user).not.toContain('src/e09.ts');
+    expect(user).not.toContain('src/e00.ts');
   });
 
   it('discards the result and goes back to idle when the repository is removed during the generation', async () => {

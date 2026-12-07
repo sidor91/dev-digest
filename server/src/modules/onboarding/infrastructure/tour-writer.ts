@@ -67,23 +67,27 @@ export function createTourWriter(
   return {
     model,
     async write(messages) {
+      const call = llm.completeStructured({
+        model,
+        schemaName: TOUR_DRAFT_SCHEMA_NAME,
+        schema: OnboardingTourDraft,
+        messages,
+        temperature: 0,
+        maxRetries: 0,
+        timeoutMs,
+        maxTokens: MODEL_MAX_OUTPUT_TOKENS,
+      });
       let result;
       try {
-        result = await withTimeout(
-          llm.completeStructured({
-            model,
-            schemaName: TOUR_DRAFT_SCHEMA_NAME,
-            schema: OnboardingTourDraft,
-            messages,
-            temperature: 0,
-            maxRetries: 0,
-            timeoutMs,
-            maxTokens: MODEL_MAX_OUTPUT_TOKENS,
-          }),
-          timeoutMs,
-        );
+        result = await withTimeout(call, timeoutMs);
       } catch (error) {
-        throw new GenerationError(providerErrorCode(error), { cause: error });
+        // `withTimeout` only stops waiting: the provider request may still run
+        // (and be billed). Hand its settling over so the caller stays busy.
+        const settled = call.then(
+          () => undefined,
+          () => undefined,
+        );
+        throw new GenerationError(providerErrorCode(error), { cause: error, settled });
       }
       // Adapters parse with the schema already; a provider that does not is caught here.
       const parsed = OnboardingTourDraft.safeParse(result.data);

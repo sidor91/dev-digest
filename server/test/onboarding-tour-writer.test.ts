@@ -163,6 +163,36 @@ describe('onboarding tour writer: failures', () => {
     expect(Date.now() - started).toBeLessThan(2000);
     expect(requests[0]!.timeoutMs).toBe(30);
   });
+
+  it('hands over the abandoned provider call on timeout: `settled` resolves only once that call settles', async () => {
+    let finish!: () => void;
+    const inner = new Promise<Partial<StructuredResult<unknown>>>((resolve) => {
+      finish = () => resolve({});
+    });
+    const { llm } = stubLlm(() => inner);
+
+    let caught: unknown;
+    try {
+      await createTourWriter(llm, MODEL, { timeoutMs: 20 }).write(MESSAGES);
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(GenerationError);
+    expect((caught as GenerationError).code).toBe('timeout');
+    const settled = (caught as { settled?: Promise<void> }).settled;
+    expect(settled).toBeInstanceOf(Promise);
+
+    let done = false;
+    void settled!.then(() => {
+      done = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(done).toBe(false);
+
+    finish();
+    await settled;
+    expect(done).toBe(true);
+  });
 });
 
 describe('classifyGenerationError', () => {
