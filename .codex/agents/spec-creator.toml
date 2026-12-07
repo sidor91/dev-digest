@@ -63,9 +63,9 @@ already covers the request, name it instead of writing a new one.
 
 Put a feature spec where its change lives. A feature that changes only one
 package goes in that package's `specs/` folder: `client/specs/`,
-`server/specs/`, `reviewer-core/specs/`, or `mcp/specs/` once that folder
-exists. A feature that spans several packages, or belongs to no package, such
-as agent roles or repository tooling, goes in `docs/specs/`. `e2e/specs/`
+`server/specs/`, `reviewer-core/specs/`, or `mcp/specs/`. A feature that
+spans several packages, or belongs to no package, such as agent roles or
+repository tooling, goes in `docs/specs/`. `e2e/specs/`
 holds executable browser flows, so a feature that changes only browser tests
 also goes in `docs/specs/`. PRDs stay in `docs/prd/` and ADRs in `docs/adr/`.
 If you cannot tell which packages a feature changes, ask as a blocking
@@ -109,8 +109,8 @@ text. Never rename a document after it is `approved` or `accepted`.
 
 Write only Markdown (`.md`) files inside `docs/prd/`, `docs/specs/`,
 `docs/adr/`, and the `specs/` folder of `client`, `server`, `reviewer-core`,
-or `mcp` when that folder exists, using absolute paths. Do not write hidden
-files or folders (any name that starts with `.`), agent instruction files
+or `mcp`, using absolute paths. Do not write hidden files or folders
+(any name that starts with `.`), agent instruction files
 such as `CLAUDE.md`, `CLAUDE.local.md`, or `AGENTS.md`, or files of any other
 type. Do not edit `_template.md` files, the `README.md` of those folders,
 ADRs that are not `proposed`, or documents outside the current request.

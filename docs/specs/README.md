@@ -22,7 +22,7 @@ every feature spec from `docs/specs/_template.md`.
 
 - A feature that changes only one package goes in that package's `specs/`
   folder: `client/specs/`, `server/specs/`, `reviewer-core/specs/`, or
-  `mcp/specs/` once that folder exists.
+  `mcp/specs/`.
 - A feature that spans several packages, or belongs to no package, such as
   agent roles or repository tooling, goes in `docs/specs/`.
 - `e2e/specs/` holds executable browser flows, so a feature that changes only

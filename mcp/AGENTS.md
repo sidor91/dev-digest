@@ -9,6 +9,7 @@ Local stdio MCP server that exposes DevDigest reviews to coding agents through t
 
 ## Read when
 
+- Before changing behavior, look for its specification in [specs/](specs/README.md), or in [docs/specs/](../docs/specs/README.md) when it spans several packages.
 - Before changing module dependencies, apply the [Onion Architecture skill](../.claude/skills/onion-architecture/SKILL.md) by analogy. The boundary script in `server/architecture/` does not cover this package. Its boundaries are checked by [`test/architecture.test.ts`](test/architecture.test.ts), which `npm test` runs.
 - Before changing tool inputs, requests to the API, secret withholding, or the paid write, apply the [security skill](../.claude/skills/security/SKILL.md).
 - Before changing an API response schema, apply the [Zod skill](../.claude/skills/zod/SKILL.md) and read the [server API map](../server/README.md#api-map-starter).

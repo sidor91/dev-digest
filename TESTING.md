@@ -177,8 +177,9 @@ Docker.
 - **CI is path-filtered per package.** Cross-package source aliases are encoded
   in each workflow's `paths:` (e.g. `reviewer-core/**` triggers `server-unit`
   because the server type-checks against `../reviewer-core/src`). Feature
-  specs in `client/specs/`, `server/specs/`, and `reviewer-core/specs/` are
-  excluded with `!<package>/specs/**`, so a spec-only change runs no suite.
+  specs in `client/specs/`, `server/specs/`, `reviewer-core/specs/`, and
+  `mcp/specs/` are excluded with `!<package>/specs/**`, so a spec-only change
+  runs no suite.
   `e2e/specs/` holds test flows and stays in the filter.
 - **`server/clones/**` is runtime data** (git-ignored) and never collected by
   any suite.
