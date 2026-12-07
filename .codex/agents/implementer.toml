@@ -54,7 +54,10 @@ A decision belongs to the user when the task forces one of these:
 - an edit outside the task's authorized scope, including another task's work;
 - two reasonable readings of the spec or plan that lead to different
   behavior;
-- a missing plan, or a plan step that cannot work as written.
+- a missing plan, or a plan step that cannot work as written;
+- a test that is still not GREEN, or a check that still fails, after three
+  fix attempts, where an attempt is one code change followed by a rerun of
+  the same command. List each attempt and its result in the item.
 
 When one applies, leave that step unimplemented and keep the open point open.
 Continue the independent, authorized steps, then end your turn with status

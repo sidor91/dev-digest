@@ -186,6 +186,12 @@ Multi-agent:
    and the agent's recommendation. Record the answers under `## Decisions`
    and send them to the same `implementer`. Tasks that depend on the blocked
    one wait for it; independent tasks may go ahead.
+5. Claude Code stops an `implementer` at its `maxTurns` limit and returns
+   its output marked as partial. Treat that as `blocked`: tell the user what
+   is done and what is left, and ask whether to resume the same agent with
+   SendMessage, split the task, or stop. Codex has no turn limit; if a
+   Codex `implementer` keeps running long after its siblings finished,
+   interrupt it and ask the user the same question.
 
 Single-agent: implement each task test-first yourself with the same loop,
 and ask the user before deciding any case listed under "Stop and ask" in

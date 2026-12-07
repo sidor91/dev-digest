@@ -246,6 +246,17 @@ describe('model matrix', () => {
   }
 });
 
+// maxTurns caps a runaway implementer; 120 is about 40% above the longest
+// single plan task seen in past runs (86 API round-trips). Codex has no
+// equivalent setting.
+describe('turn limits', () => {
+  test('L1 implementer Claude maxTurns', () => {
+    const f = '.claude/agents/implementer.md';
+    const actual = frontmatter(mdOf('implementer')).maxTurns;
+    assert.equal(actual, '120', `${f}: expected maxTurns "120", actual ${JSON.stringify(actual)}`);
+  });
+});
+
 describe('Codex README role table', () => {
   const f = '.codex/agents/README.md';
   const cells = (line) => line.split('|').slice(1, -1).map((c) => c.trim());
