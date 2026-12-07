@@ -16,9 +16,13 @@ Record verified lessons from browser tests. Describe the symptom, cause, and reu
 
 ## Tool & Library Notes
 
+- 2026-12-07 — Reproducing a RED for a flow that depends on a merged UI task: `git checkout <task commit>^ -- client` (restore with `git checkout HEAD -- client`) before `./scripts/e2e.sh`. Flow 12 then passed the page-title and five section-title waits (the T9 shell) and failed on `wait --text src/middleware/ratelimit.ts` (T10 content), 11/12 flows; with the client restored it passed 12/12. Evidence in `e2e/specs/12-onboarding-tour.flow.json`.
+
 - 2026-12-06 — `agent-browser is checked <css>` prints `true` or `false`, so assert it with `stdoutIncludes`. `find role button ... --name Context` also matches longer names such as "Project Context"; add `--exact` for short names. Evidence in `e2e/specs/11-context-tabs.flow.json`.
 
 ## Recurring Errors & Fixes
+
+- 2026-12-07 — `./scripts/e2e.sh` hung at "waiting for web :3100" with `EADDRINUSE` for :3100 and :3101 in its log, because an orphaned `next dev -p 3100` and API on :3101 from an earlier run of the same worktree were still listening (`lsof -nP -iTCP -sTCP:LISTEN | grep -E ":(3100|3101)"`). The script's readiness `curl` then talked to the stale server and never returned, and its cleanup trap would have killed whatever holds those ports. Check the ports first and run with the documented knobs `E2E_PG_PORT=5440 E2E_API_PORT=3201 E2E_WEB_PORT=3200 E2E_PG_CONTAINER=<other name>`; that run passed 12/12. Evidence in `scripts/e2e.sh` (`wait for web`, `cleanup`).
 
 ## Session Notes
 
