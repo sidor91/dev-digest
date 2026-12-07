@@ -200,16 +200,18 @@ suite('Onboarding tour routes', () => {
     filesIndexed: 6,
     updatedAt: new Date('2026-12-07T08:00:00Z'),
   });
-  const build = (env: Record<string, string> = {}) =>
+  /** `ownPool`: buildApp creates and closes its own pool from DATABASE_URL, as in production. */
+  const build = (env: Record<string, string> = {}, { ownPool = false } = {}) =>
     buildApp({
       config: loadConfig({
         ...process.env,
         NODE_ENV: 'test',
         REPO_INTEL_ENABLED: 'true',
         DEVDIGEST_CLONE_DIR: cloneDir,
+        ...(ownPool ? { DATABASE_URL: pg.url } : {}),
         ...env,
       } as NodeJS.ProcessEnv),
-      db: pg.handle.db,
+      ...(ownPool ? {} : { db: pg.handle.db }),
       overrides: { secrets: new MockSecretsProvider(), git: gitClient(), repoIntel: intel.stub, llm: { openai: llm } },
     });
   const setModel = async (provider: string, model: string) => {
@@ -502,6 +504,33 @@ suite('Onboarding tour routes', () => {
       await closing.close();
       const [row] = await pg.handle.db.select().from(t.onboarding).where(eq(t.onboarding.repoId, repoId));
       expect(row?.tokensIn).toBe(7777);
+    } finally {
+      release();
+      llm.answer = async () => ({});
+    }
+  });
+
+  it('finishes a generation in flight before closing the database pool that the app owns', async () => {
+    const closing = await build({}, { ownPool: true });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    llm.answer = async () => {
+      await gate;
+      return { tokensIn: 8888 };
+    };
+    const before = llm.requests.length;
+    try {
+      expect((await closing.inject({ method: 'POST', url: generateUrl(repoId) })).statusCode).toBe(202);
+      for (let attempt = 0; attempt < 200 && llm.requests.length === before; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      expect(llm.requests.length).toBe(before + 1);
+      setTimeout(release, 100);
+      await closing.close();
+      const [row] = await pg.handle.db.select().from(t.onboarding).where(eq(t.onboarding.repoId, repoId));
+      expect(row?.tokensIn).toBe(8888);
     } finally {
       release();
       llm.answer = async () => ({});

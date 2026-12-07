@@ -61,9 +61,14 @@ export const onboarding: FastifyPluginAsync = async (app) => {
     log: app.log,
   });
 
-  // A generation in flight finishes before the app (and its database pool)
-  // goes away, within a short bound so shutdown never hangs on a model call.
-  app.addHook('onClose', async () => {
+  // A generation in flight finishes before the app's database pool closes,
+  // within a short bound so shutdown never hangs on a model call. `preClose`,
+  // not `onClose`: onClose hooks run last-registered-first, and `buildApp`
+  // registers its pool-close hook after the modules, so an onClose wait here
+  // would run after the pool is gone. Fastify runs every preClose hook,
+  // including this encapsulated one, before any onClose hook. The bound stays
+  // under Fastify's 10 s plugin timeout.
+  app.addHook('preClose', async () => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const bound = new Promise<void>((resolve) => {
       timer = setTimeout(resolve, CLOSE_WAIT_MS);

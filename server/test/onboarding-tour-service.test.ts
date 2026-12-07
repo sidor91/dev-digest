@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChatMessage, RepoRef } from '@devdigest/shared/adapters';
 import {
   OnboardingTourService,
@@ -16,6 +16,7 @@ import {
   type TourRepo,
 } from '../src/modules/onboarding/application/ports.js';
 import { createTourPromptBuilder } from '../src/modules/onboarding/infrastructure/prompt.js';
+import { ONBOARDING_MODEL_TIMEOUT_MS } from '../src/modules/onboarding/domain/limits.js';
 
 /**
  * T7 use cases with stub ports: the in-memory running and failed status, one
@@ -377,6 +378,75 @@ describe('onboarding tour service', () => {
     await service.idle();
     expect(h.writes).toHaveLength(2);
     expect((await service.readTour(SCOPE))?.generation).toEqual({ status: 'idle', error: null });
+  });
+
+  describe('a provider call that never settles after the timeout', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('stops waiting at the model deadline plus a 15 s grace, then reports the timeout and allows a new start', async () => {
+      vi.useFakeTimers();
+      let attempt = 0;
+      const h = harness({
+        write: () => {
+          attempt += 1;
+          return attempt === 1
+            ? Promise.reject(new GenerationError('timeout', { settled: new Promise<void>(() => {}) }))
+            : success();
+        },
+      });
+      const service = new OnboardingTourService(h.deps);
+      await service.startGeneration(SCOPE);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.writes).toHaveLength(1);
+
+      await vi.advanceTimersByTimeAsync(ONBOARDING_MODEL_TIMEOUT_MS + 15_000 - 1);
+      expect((await service.readTour(SCOPE))?.generation).toEqual({ status: 'running', error: null });
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect((await service.readTour(SCOPE))?.generation).toEqual({
+        status: 'failed',
+        error: { code: 'timeout', message: GENERATION_ERROR_MESSAGES.timeout },
+      });
+
+      await service.startGeneration(SCOPE);
+      await vi.advanceTimersByTimeAsync(0);
+      await service.idle();
+      expect(h.writes).toHaveLength(2);
+    });
+  });
+
+  it('never reports idle together with the tour read before the generation stored the new one', async () => {
+    const pending = deferred<TourDraftResult>();
+    const h = harness({ previous: PREVIOUS, write: () => pending.promise });
+    const holdRead = deferred<void>();
+    let hold = false;
+    const service = new OnboardingTourService({
+      ...h.deps,
+      store: {
+        ...h.deps.store,
+        // Reads the row at call time, then answers late (a slow query).
+        read: async (repoId) => {
+          const value = h.stored.get(repoId) ?? null;
+          if (hold) await holdRead.promise;
+          return value;
+        },
+      },
+    });
+    await service.startGeneration(SCOPE);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    hold = true;
+    const reading = service.readTour(SCOPE);
+    pending.resolve(await success());
+    await service.idle();
+    holdRead.resolve();
+    const state = await reading;
+
+    // The read began while the generation ran: running with the old tour, so the client polls again.
+    expect(state?.generation).toEqual({ status: 'running', error: null });
+    expect(state?.tour).toEqual(PREVIOUS);
   });
 
   it('orders equally ranked critical paths by path, whatever order the eligible list has', async () => {

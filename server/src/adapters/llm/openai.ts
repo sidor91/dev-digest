@@ -16,6 +16,17 @@ const DEFAULT_TIMEOUT = 60_000;
 const EMBED_MODEL = 'text-embedding-3-small';
 
 /**
+ * SDK request options for a caller-set deadline: the SDK aborts the HTTP
+ * request itself at `timeoutMs`, with no SDK retries, so a timed-out call does
+ * not keep running and billing behind `withTimeout` (which only stops
+ * waiting). Without `timeoutMs` the SDK defaults stay. The adapter's own
+ * `withRetry` is unchanged.
+ */
+function sdkRequestOptions(timeoutMs: number | undefined): { timeout: number; maxRetries: 0 } | undefined {
+  return timeoutMs === undefined ? undefined : { timeout: timeoutMs, maxRetries: 0 };
+}
+
+/**
  * GPT-5 and the o-series reasoning models reject a custom `temperature` (only
  * the default is allowed) and use `max_completion_tokens` instead of
  * `max_tokens`. Detect them so we can omit/remap those params.
@@ -72,7 +83,7 @@ export class OpenAIProvider implements LLMProvider {
       model: req.model,
       messages: req.messages,
       ...tuningParams(req.model, req.temperature ?? 0.2, req.maxTokens),
-    });
+    }, sdkRequestOptions(req.timeoutMs));
     const text = res.choices?.[0]?.message?.content ?? '';
     const tokensIn = res.usage?.prompt_tokens ?? 0;
     const tokensOut = res.usage?.completion_tokens ?? 0;
@@ -109,7 +120,7 @@ export class OpenAIProvider implements LLMProvider {
               type: 'json_schema',
               json_schema: { name: req.schemaName, schema: jsonSchema.schema, strict: true },
             },
-          }),
+          }, sdkRequestOptions(req.timeoutMs)),
           req.timeoutMs ?? DEFAULT_TIMEOUT,
         ),
       );

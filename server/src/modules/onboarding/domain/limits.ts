@@ -32,3 +32,9 @@ export const PROMPT_ENDPOINT_FILE_LIMIT = 50;
 export const PROMPT_ENDPOINTS_PER_FILE = 10;
 /** Characters kept of one endpoint string in the prompt. */
 export const PROMPT_ENDPOINT_CHARS = 200;
+/**
+ * Extra wait, after the model deadline, for a timed-out call to settle before
+ * its repository may start a new generation. The SDK aborts at the deadline,
+ * so this only bounds a promise that never settles.
+ */
+export const ABANDONED_CALL_GRACE_MS = 15_000;

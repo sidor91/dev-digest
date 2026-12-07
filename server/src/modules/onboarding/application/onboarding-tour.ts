@@ -2,6 +2,7 @@ import { availabilityFor, isOutOfDate, type Availability, type AvailabilityReaso
 import { selectCriticalPaths } from '../domain/critical-paths.js';
 import { pickFirstTasks, scanMarkers, selectScanFiles } from '../domain/first-tasks.js';
 import type { EndpointFile, ImportEdge, RankedFile } from '../domain/index-rows.js';
+import { ABANDONED_CALL_GRACE_MS, ONBOARDING_MODEL_TIMEOUT_MS } from '../domain/limits.js';
 import { buildReadingPath, choosePrimaryEntry, rankMap } from '../domain/reading-path.js';
 import { attachReasons } from '../domain/reasons.js';
 import { runFileText, selectRunFiles } from '../domain/run-files.js';
@@ -121,10 +122,14 @@ export class OnboardingTourService {
   async readTour(scope: TourScope): Promise<TourState | undefined> {
     const repo = await this.deps.store.findRepo(scope.workspaceId, scope.repoId);
     if (!repo) return undefined;
+    // Taken before the tour read starts: "idle" then means any generation has
+    // already stored its tour, so idle never comes with a tour read earlier
+    // (the client stops polling on idle).
+    const generation = this.generationOf(scope.repoId);
     const [tour, snapshot] = await Promise.all([this.deps.store.read(scope.repoId), this.snapshot(scope.repoId, repo)]);
     return {
       availability: snapshot.availability,
-      generation: this.generationOf(scope.repoId),
+      generation,
       outOfDate: isOutOfDate(snapshot.indexState.lastIndexedSha, tour?.commit_sha ?? null),
       tour,
     };
@@ -225,8 +230,9 @@ export class OnboardingTourService {
       );
       // A call abandoned at the deadline may still run and be billed: the
       // repository stays running (no error shown yet, no new start) until it
-      // settles, and only then reports the failure (AC-11, G-3).
-      if (draining) await draining;
+      // settles, at most the model deadline plus a grace, and only then
+      // reports the failure (AC-11, G-3).
+      if (draining) await settledWithin(draining, ONBOARDING_MODEL_TIMEOUT_MS + ABANDONED_CALL_GRACE_MS);
       this.failures.set(scope.repoId, failure);
     }
   }
@@ -320,6 +326,22 @@ export class OnboardingTourService {
       first_tasks: firstTasks.map(({ path, line, marker, text }) => ({ path, line, marker, text })),
     };
     return { tour, included: prompt.included.length, omitted: prompt.omitted.length };
+  }
+}
+
+/**
+ * Waits for an abandoned call to settle, at most `ms`: a promise that never
+ * settles must not keep its repository running forever.
+ */
+async function settledWithin(settled: Promise<void>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, ms);
+  });
+  try {
+    await Promise.race([settled, limit]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 

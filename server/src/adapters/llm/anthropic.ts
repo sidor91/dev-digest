@@ -16,6 +16,17 @@ import { ExternalServiceError } from '../../platform/errors.js';
 const DEFAULT_TIMEOUT = 60_000;
 const DEFAULT_MAX_TOKENS = 4096;
 
+/**
+ * SDK request options for a caller-set deadline: the SDK aborts the HTTP
+ * request itself at `timeoutMs`, with no SDK retries, so a timed-out call does
+ * not keep running and billing behind `withTimeout` (which only stops
+ * waiting). Without `timeoutMs` the SDK defaults stay. The adapter's own
+ * `withRetry` is unchanged.
+ */
+function sdkRequestOptions(timeoutMs: number | undefined): { timeout: number; maxRetries: 0 } | undefined {
+  return timeoutMs === undefined ? undefined : { timeout: timeoutMs, maxRetries: 0 };
+}
+
 /** Anthropic has no embeddings API; embeddings come from the OpenAI Embedder. */
 function splitSystem(messages: ChatMessage[]): {
   system: string;
@@ -70,7 +81,7 @@ export class AnthropicProvider implements LLMProvider {
       messages: rest,
       max_tokens: req.maxTokens ?? DEFAULT_MAX_TOKENS,
       temperature: req.temperature ?? 0.2,
-    });
+    }, sdkRequestOptions(req.timeoutMs));
     const text = res.content
       .filter((b): b is Anthropic.TextBlock => b.type === 'text')
       .map((b) => b.text)
@@ -119,7 +130,7 @@ export class AnthropicProvider implements LLMProvider {
               },
             ],
             tool_choice: { type: 'tool', name: toolName },
-          }),
+          }, sdkRequestOptions(req.timeoutMs)),
           req.timeoutMs ?? DEFAULT_TIMEOUT,
         ),
       );
