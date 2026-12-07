@@ -20,7 +20,7 @@ export function OnboardingTourPage({ repoId }: { repoId: string }) {
 
   return (
     <AppShell crumb={crumb}>
-      {notFound ? <RepoNotFound /> : repo ? <TourBody repoId={repoId} repoName={repo.name} /> : null}
+      {notFound ? <RepoNotFound /> : repo ? <TourBody repoId={repoId} repoName={repo.name} repoFullName={repo.full_name} /> : null}
     </AppShell>
   );
 }

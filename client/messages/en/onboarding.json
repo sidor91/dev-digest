@@ -56,7 +56,11 @@
     "noCriticalPaths": "The index ranks no eligible file.",
     "noReadingPath": "The index has no non-test file to start a reading path from.",
     "noRunSteps": "No run command was found in the run files.",
-    "noFirstTasks": "No TODO or FIXME marker was found in the reading path files.",
-    "runWarning": "Commands come from the repository files. Review them before you run them."
+    "noFirstTasks": "No TODO or FIXME marker was found in the scanned files.",
+    "runWarning": "Commands come from the repository files. Review them before you run them.",
+    "open": "Open",
+    "openFile": "Open {path}",
+    "copyCommand": "Copy command",
+    "copied": "Copied"
   }
 }

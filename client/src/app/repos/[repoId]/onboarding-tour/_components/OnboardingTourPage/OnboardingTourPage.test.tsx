@@ -396,3 +396,50 @@ it("shows the URL field when the browser offers no clipboard (AC-24)", async () 
 
   expect(await screen.findByRole("textbox", { name: "Page link" })).toHaveValue(window.location.href);
 });
+
+// ---- Section bodies (T10) ----
+
+const filledTour: OnboardingTour = {
+  ...storedTour,
+  architecture: { summary_md: "Requests enter through **server**.", diagram: null },
+  critical_paths: [{ path: "src/server.ts", importers: 14, reason: "App bootstrap" }],
+  run_steps: [{ folder: "client", command: "pnpm dev", note: null, source_path: "client/package.json" }],
+  reading_path: [{ path: "src/api/index.ts", reason: null }],
+  first_tasks: [{ path: "src/pay.ts", line: 7, marker: "TODO", text: "TODO: retry" }],
+};
+
+it("fills each of the five cards with its section body, linked to the tour commit of the repository", async () => {
+  stubApi({ state: withTour({ tour: filledTour }) });
+  renderPage();
+
+  const card = async (title: string) => (await screen.findByRole("heading", { name: title })).closest("section") as HTMLElement;
+  const sha = storedTour.commit_sha;
+
+  expect(within(await card(messages.sections.architecture)).getByText("server").tagName).toBe("STRONG");
+  const critical = within(await card(messages.sections.criticalPaths));
+  expect(critical.getByText("imported by 14 files")).toBeInTheDocument();
+  expect(critical.getByRole("link", { name: /Open/ })).toHaveAttribute(
+    "href",
+    `https://github.com/acme/payments/blob/${sha}/src/server.ts`,
+  );
+  const run = within(await card(messages.sections.runLocally));
+  expect(run.getByText(messages.cards.runWarning)).toBeInTheDocument();
+  expect(run.getByText("pnpm dev")).toBeInTheDocument();
+  const reading = within(await card(messages.sections.readingPath));
+  expect(reading.getByText("src/api/index.ts")).toBeInTheDocument();
+  const tasks = within(await card(messages.sections.firstTasks));
+  expect(tasks.getByRole("link", { name: "src/pay.ts:7" })).toHaveAttribute(
+    "href",
+    `https://github.com/acme/payments/blob/${sha}/src/pay.ts#L7`,
+  );
+});
+
+it("shows the empty message in each list card when the stored tour has no entries (AC-39, AC-40, AC-46, AC-50)", async () => {
+  stubApi({ state: withTour() });
+  renderPage();
+
+  expect(await screen.findByText(messages.cards.noCriticalPaths)).toBeInTheDocument();
+  expect(screen.getByText(messages.cards.noRunSteps)).toBeInTheDocument();
+  expect(screen.getByText(messages.cards.noReadingPath)).toBeInTheDocument();
+  expect(screen.getByText(messages.cards.noFirstTasks)).toBeInTheDocument();
+});

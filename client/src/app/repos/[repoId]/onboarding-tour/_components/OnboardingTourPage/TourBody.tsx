@@ -9,17 +9,19 @@ import { SectionCard } from "./SectionCard";
 import { TOUR_SECTIONS, sectionDomId } from "./helpers";
 import { TourEmptyState } from "./TourEmptyState";
 import { TourHeader } from "./TourHeader";
+import { TourSectionBody } from "./TourSectionBody";
 import { TourStatus } from "./TourStatus";
 import styles from "./OnboardingTourPage.module.css";
 
 /** The page body for one repository: reads the tour state and lays out header, status, and sections. */
-export function TourBody({ repoId, repoName }: { repoId: string; repoName: string }) {
+export function TourBody({ repoId, repoName, repoFullName }: { repoId: string; repoName: string; repoFullName: string }) {
   const t = useTranslations("onboarding.page");
   const tSections = useTranslations("onboarding.sections");
   const tour = useOnboardingTour(repoId);
   const generate = useGenerateOnboardingTour(repoId);
   const title = t("title", { name: repoName });
   const state = tour.data;
+  const stored = state?.tour ?? null;
   const generating = state?.generation.status === "running" || generate.isPending;
   const startError = generate.isError ? generate.error.message : null;
   const canGenerate = !!state?.availability.can_generate && !generating;
@@ -61,10 +63,11 @@ export function TourBody({ repoId, repoName }: { repoId: string; repoName: strin
             <TourStatus state={state} startError={startError} canGenerate={canGenerate} onRetry={start} />
           )}
           {state && !state.tour && state.availability.can_generate && <TourEmptyState />}
-          {state?.tour &&
+          {stored &&
             TOUR_SECTIONS.map(({ key, icon }) => (
-              // The card bodies are filled by the section components.
-              <SectionCard key={key} id={sectionDomId(key)} title={tSections(key)} icon={icon} />
+              <SectionCard key={key} id={sectionDomId(key)} title={tSections(key)} icon={icon}>
+                <TourSectionBody section={key} tour={stored} repoFullName={repoFullName} />
+              </SectionCard>
             ))}
         </div>
       </div>
