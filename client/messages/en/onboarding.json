@@ -15,9 +15,9 @@
     "firstTasks": "First tasks"
   },
   "header": {
-    "subtitle": "Generated from index of {files} files · last refreshed {time}",
-    "tokens": "{tokensIn} tokens in · {tokensOut} tokens out",
-    "tokensWithCost": "{tokensIn} tokens in · {tokensOut} tokens out · {cost}",
+    "subtitle": "Generated from index of {files, number} files · last refreshed {time}",
+    "tokens": "{tokensIn, number} tokens in · {tokensOut, number} tokens out",
+    "tokensWithCost": "{tokensIn, number} tokens in · {tokensOut, number} tokens out · {cost}",
     "generate": "Generate",
     "regenerate": "Regenerate",
     "outOfDate": "Out of date",
@@ -28,6 +28,7 @@
   "status": {
     "generating": "The tour is being generated. The previous tour stays visible until the new one is ready.",
     "failed": "The last generation failed: {message}",
+    "startFailed": "Could not start the generation: {message}",
     "failedSettings": "Add an API key for the Onboarding Tour model in Settings.",
     "settingsLink": "Open Settings",
     "retry": "Try again",
@@ -51,8 +52,6 @@
     "body": "Generate a tour of this repository with five sections: Architecture overview, Critical paths, How to run locally, Guided reading path, and First tasks."
   },
   "cards": {
-    "collapse": "Collapse {section}",
-    "expand": "Expand {section}",
     "importedBy": "imported by {count} files",
     "noCriticalPaths": "The index ranks no eligible file.",
     "noReadingPath": "The index has no non-test file to start a reading path from.",
