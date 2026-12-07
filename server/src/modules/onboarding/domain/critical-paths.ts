@@ -1,6 +1,6 @@
 import type { ImportEdge } from './index-rows.js';
 import { CRITICAL_PATH_COUNT } from './limits.js';
-import { isStylesOrConstants, isTestPath } from './paths.js';
+import { isMigrationOrFixturePath, isStylesOrConstants, isTestPath } from './paths.js';
 
 /** One Critical paths row before the model's reason is attached. */
 export interface CriticalPath {
@@ -12,12 +12,15 @@ export interface CriticalPath {
 /**
  * The files AC-29 allows, in the given order. `eligibleRanked` is the facade's
  * junk-filtered ranking (tests, configs, declarations, migrations, fixtures
- * dropped), rank descending; this drops `styles.*` and `constants.*` names
- * and any test file that filter missed (decision 4), such as a root-level
- * `test/` folder. The rank rule of the entry point (AC-33) reads the same list.
+ * dropped), rank descending; this drops `styles.*` and `constants.*` names,
+ * any test file that filter missed (decision 4), such as a root-level `test/`
+ * folder, and migration and fixture files it missed, such as a root-level
+ * `migrations/` or a plain `fixtures/` folder. The rank rule of the entry point (AC-33) reads the same list.
  */
 export function criticalPathCandidates(eligibleRanked: readonly string[]): string[] {
-  return eligibleRanked.filter((path) => !isStylesOrConstants(path) && !isTestPath(path));
+  return eligibleRanked.filter(
+    (path) => !isStylesOrConstants(path) && !isTestPath(path) && !isMigrationOrFixturePath(path),
+  );
 }
 
 /**

@@ -146,6 +146,16 @@ describe('selectCriticalPaths', () => {
     expect(selectCriticalPaths(eligible, []).map((c) => c.path)).toEqual(['src/core.ts']);
   });
 
+  it('drops migration and fixture files the index filter missed, such as root-level folders', () => {
+    const eligible = ['migrations/0001_init.ts', 'fixtures/user.ts', 'src/a.ts'];
+    expect(selectCriticalPaths(eligible, []).map((c) => c.path)).toEqual(['src/a.ts']);
+  });
+
+  it('drops migration and fixture files at any depth', () => {
+    const eligible = ['server/db/migrations/0002_add.ts', 'packages/api/fixtures/orders.ts', 'src/migrationsHelper.ts', 'src/fixtures.ts'];
+    expect(selectCriticalPaths(eligible, []).map((c) => c.path)).toEqual(['src/migrationsHelper.ts', 'src/fixtures.ts']);
+  });
+
   it('counts distinct importing files, ignoring duplicate edges and self-imports', () => {
     const edges = [
       { from: 'src/a.ts', to: 'src/core.ts' },
@@ -232,6 +242,13 @@ describe('choosePrimaryEntry', () => {
     expect(
       choosePrimaryEntry({ ranked, eligibleRanked: ['src/styles.ts', 'src/core.ts', 'test/x.ts', 'src/util.ts'], endpointFiles }),
     ).toEqual({ rule: 'rank', candidates: ['src/core.ts', 'src/util.ts'] });
+  });
+
+  it('never chooses a migration or fixture file under the rank rule', () => {
+    const ranked = ranks(['migrations/0001_init.ts', 0.9], ['fixtures/user.ts', 0.8], ['src/a.ts', 0.1]);
+    expect(
+      choosePrimaryEntry({ ranked, eligibleRanked: ['migrations/0001_init.ts', 'fixtures/user.ts', 'src/a.ts'], endpointFiles: [] }),
+    ).toEqual({ rule: 'rank', candidates: ['src/a.ts'] });
   });
 
   it('returns null when no rule has a candidate', () => {
