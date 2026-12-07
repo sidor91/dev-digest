@@ -16,13 +16,15 @@ it("shortens a longer path in the middle to the limit plus the ellipsis, keeping
   expect(shown.endsWith("/index.ts")).toBe(true);
 });
 
-it("keeps text of at most 200 characters whole and cuts longer text with an ellipsis", () => {
+it("keeps text of at most 200 characters whole and cuts longer text to 200 including the ellipsis (AC-49)", () => {
   const exact = "t".repeat(MAX_TASK_CHARS);
   expect(truncateText(exact)).toBe(exact);
-  expect(truncateText(exact + "u")).toBe(exact + "…");
+  const cut = truncateText(exact + "u");
+  expect(Array.from(cut)).toHaveLength(MAX_TASK_CHARS);
+  expect(cut).toBe("t".repeat(MAX_TASK_CHARS - 1) + "…");
 });
 
 it("does not split a character outside the basic plane when cutting", () => {
   const text = "😀".repeat(MAX_TASK_CHARS + 5);
-  expect(truncateText(text)).toBe("😀".repeat(MAX_TASK_CHARS) + "…");
+  expect(truncateText(text)).toBe("😀".repeat(MAX_TASK_CHARS - 1) + "…");
 });

@@ -52,7 +52,7 @@
     "body": "Generate a tour of this repository with five sections: Architecture overview, Critical paths, How to run locally, Guided reading path, and First tasks."
   },
   "cards": {
-    "importedBy": "imported by {count} files",
+    "importedBy": "imported by {count, plural, one {# file} other {# files}}",
     "noCriticalPaths": "The index ranks no eligible file.",
     "noReadingPath": "The index has no non-test file to start a reading path from.",
     "noRunSteps": "No run command was found in the run files.",
@@ -61,6 +61,7 @@
     "open": "Open",
     "openFile": "Open {path}",
     "copyCommand": "Copy command",
-    "copied": "Copied"
+    "copied": "Copied",
+    "copyFailed": "Copy failed"
   }
 }

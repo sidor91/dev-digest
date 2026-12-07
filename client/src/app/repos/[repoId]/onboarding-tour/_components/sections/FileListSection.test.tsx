@@ -20,6 +20,21 @@ it("shows path, importer count, and reason for each critical path (AC-30, AC-36)
   expect(within(row).getByText("App bootstrap")).toBeInTheDocument();
 });
 
+it("says \"1 file\" for a single importer and \"N files\" otherwise (AC-30)", () => {
+  renderWithMessages(
+    <FileListSection
+      variant="critical"
+      items={[
+        { path: "a.ts", importers: 1, reason: null },
+        { path: "b.ts", importers: 0, reason: null },
+      ]}
+      {...base}
+    />,
+  );
+  expect(screen.getByText("imported by 1 file")).toBeInTheDocument();
+  expect(screen.getByText("imported by 0 files")).toBeInTheDocument();
+});
+
 it("shows a file without a reason when the model gave none (AC-38)", () => {
   renderWithMessages(<FileListSection variant="critical" items={critical} {...base} />);
   const row = screen.getByText("src/lib/redis.ts").closest("li") as HTMLElement;

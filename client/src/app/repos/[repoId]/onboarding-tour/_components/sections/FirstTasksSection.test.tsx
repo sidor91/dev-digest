@@ -24,13 +24,14 @@ it("shows marker, path:line, and text, linked to the line at the tour commit in 
   expect(link.getAttribute("rel")).toContain("noopener");
 });
 
-it("cuts a 300-character task to 200 characters (AC-49)", () => {
+it("cuts a 300-character task to 200 characters including the ellipsis (AC-49)", () => {
   const text = "a".repeat(200) + "b".repeat(100);
   renderWithMessages(
     <FirstTasksSection tasks={[{ path: "x.ts", line: 1, marker: "FIXME", text }]} {...base} />,
   );
   const shown = screen.getByText(/^a+/);
-  expect(shown.textContent).toBe("a".repeat(200) + "…");
+  expect(shown.textContent).toBe("a".repeat(199) + "…");
+  expect(Array.from(shown.textContent!)).toHaveLength(200);
   expect(screen.queryByText(/b/)).not.toBeInTheDocument();
 });
 

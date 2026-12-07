@@ -13,8 +13,9 @@ export function shortenPath(path: string): string {
   return `${path.slice(0, keep - tail)}${ELLIPSIS}${path.slice(path.length - tail)}`;
 }
 
-/** Cuts text to `MAX_TASK_CHARS` characters (whole code points) and marks the cut with an ellipsis. */
+/** Cuts text to at most `MAX_TASK_CHARS` code points; the cut ends with an ellipsis that counts in the limit. */
 export function truncateText(text: string): string {
   const chars = Array.from(text);
-  return chars.length <= MAX_TASK_CHARS ? text : `${chars.slice(0, MAX_TASK_CHARS).join("")}${ELLIPSIS}`;
+  if (chars.length <= MAX_TASK_CHARS) return text;
+  return `${chars.slice(0, MAX_TASK_CHARS - ELLIPSIS.length).join("")}${ELLIPSIS}`;
 }

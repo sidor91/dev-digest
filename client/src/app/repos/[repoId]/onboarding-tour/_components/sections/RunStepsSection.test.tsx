@@ -93,12 +93,35 @@ it("confirms the copy on the clicked row only, then clears the confirmation", as
   }
 });
 
-it("shows no confirmation when the clipboard refuses the write", async () => {
-  writeText.mockRejectedValue(new Error("denied"));
+it("shows \"Copy failed\" on that row, not \"Copied\", when the clipboard refuses the write", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    writeText.mockRejectedValue(new Error("denied"));
+    renderWithMessages(<RunStepsSection steps={steps} />);
+    const rows = screen.getAllByRole("listitem");
+    await act(async () => {
+      fireEvent.click(within(rows[0]!).getByRole("button", { name: /copy/i }));
+    });
+    expect(writeText).toHaveBeenCalledWith("pnpm install");
+    expect(within(rows[0]!).getByText("Copy failed")).toBeInTheDocument();
+    expect(within(rows[1]!).queryByText("Copy failed")).not.toBeInTheDocument();
+    expect(screen.queryByText(messages.cards.copied)).not.toBeInTheDocument();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1600);
+    });
+    expect(screen.queryByText("Copy failed")).not.toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("shows \"Copy failed\" when the browser offers no clipboard", async () => {
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
   renderWithMessages(<RunStepsSection steps={steps} />);
   await act(async () => {
     fireEvent.click(within(screen.getAllByRole("listitem")[0]!).getByRole("button", { name: /copy/i }));
   });
+  expect(screen.getByText("Copy failed")).toBeInTheDocument();
   expect(screen.queryByText(messages.cards.copied)).not.toBeInTheDocument();
 });
 
