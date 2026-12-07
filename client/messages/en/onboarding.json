@@ -1,17 +1,63 @@
 {
-  "title": "Onboarding Tour",
-  "sections": "Sections",
-  "sectionCount": "{count} sections",
-  "regenerate": "Regenerate",
-  "regenerating": "Regenerating…",
-  "unknownError": "Unknown error",
-  "generate": {
-    "title": "Generate onboarding tour",
-    "body": "DevDigest indexes the repo and specs, then writes a 5-section guided tour: overview, architecture, key modules, getting started, and conventions & gotchas.",
-    "cta": "Generate onboarding tour",
-    "generating": "Generating…"
+  "page": {
+    "title": "Onboarding for {name}",
+    "crumb": "Onboarding Tour",
+    "loading": "Loading the onboarding tour…",
+    "loadError": "Could not load the onboarding tour.",
+    "retry": "Retry"
   },
-  "loadError": {
-    "title": "Couldn’t load the onboarding tour"
+  "sections": {
+    "onThisPage": "On this page",
+    "architecture": "Architecture overview",
+    "criticalPaths": "Critical paths",
+    "runLocally": "How to run locally",
+    "readingPath": "Guided reading path",
+    "firstTasks": "First tasks"
+  },
+  "header": {
+    "subtitle": "Generated from index of {files} files · last refreshed {time}",
+    "tokens": "{tokensIn} tokens in · {tokensOut} tokens out",
+    "tokensWithCost": "{tokensIn} tokens in · {tokensOut} tokens out · {cost}",
+    "generate": "Generate",
+    "regenerate": "Regenerate",
+    "outOfDate": "Out of date",
+    "share": "Share link",
+    "linkCopied": "Link copied",
+    "linkField": "Page link"
+  },
+  "status": {
+    "generating": "The tour is being generated. The previous tour stays visible until the new one is ready.",
+    "failed": "The last generation failed: {message}",
+    "failedSettings": "Add an API key for the Onboarding Tour model in Settings.",
+    "settingsLink": "Open Settings",
+    "retry": "Try again",
+    "unavailable": {
+      "not_cloned": "This repository has no local copy yet.",
+      "not_indexed": "This repository has not been indexed yet.",
+      "index_failed": "The last indexing of this repository failed.",
+      "index_incomplete": "The index of this repository is incomplete.",
+      "repo_intel_off": "Repository indexing is turned off on the server."
+    },
+    "nextStep": {
+      "not_cloned": "Wait for cloning and indexing to finish, then generate the tour.",
+      "not_indexed": "Wait for indexing to finish, then generate the tour.",
+      "index_failed": "Resync the repository, then generate the tour.",
+      "index_incomplete": "Resync the repository, then generate the tour.",
+      "repo_intel_off": "Turn repository indexing on, then generate the tour."
+    }
+  },
+  "empty": {
+    "title": "No onboarding tour yet",
+    "body": "Generate a tour of this repository with five sections: Architecture overview, Critical paths, How to run locally, Guided reading path, and First tasks."
+  },
+  "cards": {
+    "collapse": "Collapse {section}",
+    "expand": "Expand {section}",
+    "importedBy": "imported by {count} files",
+    "noCriticalPaths": "The index ranks no eligible file.",
+    "noReadingPath": "The index has no non-test file to start a reading path from.",
+    "noRunSteps": "No run command was found in the run files.",
+    "noFirstTasks": "No TODO or FIXME marker was found in the reading path files.",
+    "runWarning": "Commands come from the repository files. Review them before you run them."
   }
 }
