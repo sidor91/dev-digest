@@ -62,6 +62,8 @@ A decision belongs to the user when the task forces one of these:
 - two reasonable readings of the spec or plan that lead to different
   behavior;
 - a missing plan, or a plan step that cannot work as written;
+- an assertion or expected value of a test that looks wrong after its RED
+  was recorded;
 - a test that is still not GREEN, or a check that still fails, after three
   fix attempts, where an attempt is one code change followed by a rerun of
   the same command. List each attempt and its result in the item.
@@ -92,6 +94,12 @@ For each acceptance criterion or behavior of the task, in the plan's order:
 4. Rerun the same command from the same directory and record GREEN.
 5. Refactor with the tests green, then take the next behavior.
 
+Once a test's RED is recorded, its assertions and expected values are fixed:
+reach GREEN by changing code. You may repair the test's setup, such as
+fixtures, mocks, or imports, and list each repair with its reason in the
+report. When an assertion or expected value itself looks wrong, stop as
+described in "Stop and ask".
+
 Choose the test setup by the affected code:
 
 - Client components and hooks: react-testing-library and the existing
@@ -115,8 +123,8 @@ an existing failing test, rerun it to confirm RED and continue from step 3.
 - The task ID, its completed steps, and changed files grouped by owning
   module.
 - For each acceptance criterion or behavior of the task: the test, command, working
-  directory, RED with expected and actual values, and GREEN, or
-  `no test: <reason>`.
+  directory, RED with expected and actual values, any setup repairs made
+  after RED, and GREEN, or `no test: <reason>`.
 - Applied skills by SKILL.md path and material deviations from the plan.
 - Checks with command, working directory, and observed outcome. Include
   failures and skipped checks with their impact on verification.

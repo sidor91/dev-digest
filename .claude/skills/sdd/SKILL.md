@@ -194,6 +194,7 @@ Multi-agent:
    interrupt it and ask the user the same question.
 
 Single-agent: implement each task test-first yourself with the same loop,
+record RED and GREEN evidence as an `implementer` report would,
 and ask the user before deciding any case listed under "Stop and ask" in
 [implementer](../../agents/implementer.md#stop-and-ask).
 Stages 5 to 9 still run with their roles.
@@ -214,8 +215,10 @@ Stages 5 to 9 still run with their roles.
    allow you to run them. Run `scripts/verify.sh` again after that.
 4. Exit code 2: the script could not start, for example because the base
    branch is missing. Show the message to the user and ask how to continue.
-5. Launch one `reviewer` with the diff, the plan path, the spec, and the
-   latest `scripts/verify.sh` output. It reviews architecture boundaries,
+5. Launch one `reviewer` with the diff, the plan path, the spec, the RED
+   and GREEN evidence of every task (from the `implementer` reports, or
+   your own record in single-agent mode), and the latest
+   `scripts/verify.sh` output. It reviews architecture boundaries,
    checks every plan item and acceptance criterion, names the tests that
    are missing for each criterion, and reviews security
    when the change touches API endpoints, authentication, authorization,
@@ -235,7 +238,7 @@ Stages 5 to 9 still run with their roles.
    test-first when behavior changes.
 4. Run `scripts/verify.sh` again and handle its exit code as in stage 5,
    including SETUP. Then run the same `reviewer` only for the picked items
-   and the files the fixes changed.
+   and the files the fixes changed, with the fixes' RED and GREEN evidence.
 5. Open items are picked items still reported and new findings. The loop
    ends when the user picks nothing or a rerun finds nothing open. Run up to
    three rounds. If items are still open after round 3, stop and ask the
