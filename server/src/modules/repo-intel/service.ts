@@ -383,7 +383,7 @@ export class RepoIntelService implements RepoIntel {
 
     return {
       changedSymbols,
-      callers: callers.slice(0, MAX_CALLERS_PER_SYMBOL),
+      callers: capCallersPerSymbol(callers, MAX_CALLERS_PER_SYMBOL),
       impactedEndpoints: [...endpoints],
       factsByFile,
       degraded: false,
@@ -738,6 +738,21 @@ function enclosingFromRows(rows: FullSymbolRow[], line: number): string | null {
     .filter((s) => !s.name.includes('.') && (s.line ?? 0) <= line)
     .sort((a, b) => (b.line ?? 0) - (a.line ?? 0))[0];
   return hit?.name ?? null;
+}
+
+/**
+ * Keep at most `limit` callers for each changed symbol (`viaSymbol`). Expects
+ * `callers` already sorted by rank DESC, so each symbol keeps its
+ * highest-ranked callers and the result stays in rank-DESC order.
+ */
+function capCallersPerSymbol(callers: BlastCallerRow[], limit: number): BlastCallerRow[] {
+  const keptPerSymbol = new Map<string, number>();
+  return callers.filter((c) => {
+    const kept = keptPerSymbol.get(c.viaSymbol) ?? 0;
+    if (kept >= limit) return false;
+    keptPerSymbol.set(c.viaSymbol, kept + 1);
+    return true;
+  });
 }
 
 // ---------------------------------------------------------------------------

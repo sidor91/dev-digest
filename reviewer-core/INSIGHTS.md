@@ -14,6 +14,8 @@ Record verified lessons from review engine work. Describe the symptom, cause, an
 
 - 2026-11-29 — Separate map requests can return the same issue ID for unrelated problems. Read-only audits grounded both findings and exposed collisions across files and on a single line. Require matching rationale and compatible file, category, and citation evidence before treating matching IDs as duplicates. `reviewer-core/test/run.test.ts` verifies both collision cases and exact serious deduplication without saved Intent.
 
+- 2026-12-01 — A model-set finding `kind` does not establish what the finding is. In the recorded Test Quality Reviewer runs, all six test-coverage findings are labeled `secret_leak`. Base redaction and display decisions on content. These labels also skip line grounding. Evidence in `docs/skills-validation/results.json` and `reviewer-core/src/grounding.ts` (`FULL_FILE_KINDS`).
+
 ## Codebase Patterns
 
 - 2026-11-26 — The OpenRouter retry accounting gap recorded above is resolved by pricing each structured-output attempt before aggregating it. A retry with no reported cost and no usable estimate makes the run cost unknown. A run with a mix of reported and estimated amounts is estimated. Evidence: `reviewer-core/test/openrouter.test.ts` and `reviewer-core/test/run.test.ts` (map-reduce cost cases).
@@ -23,6 +25,8 @@ Record verified lessons from review engine work. Describe the symptom, cause, an
 - 2026-11-29 — Truthy prompt inputs can overstate submitted sections, including whitespace-only skills. Measure each rendered block after filtering, truncation, and wrapping. In map-reduce, observe the submitted chunks at the provider boundary. `reviewer-core/test/run.test.ts` verifies the omitted skill, Unicode character count, and one metadata report per chunk.
 
 ## Tool & Library Notes
+
+- 2026-12-04 — A review request sets no `max_tokens`, so OpenRouter requires credit for the model's largest output before it accepts the call. With `deepseek/deepseek-v4-flash` it refused with HTTP 402: up to 131072 tokens requested, 20979 affordable, although earlier reviews with this model cost well under a cent. A small balance or key limit can therefore fail every review at once. Weigh a request limit before changing it, because it also cuts long answers. Observed with one probe through `OpenRouterProvider`. Evidence: `reviewer-core/src/review/run.ts` (`completeStructured` call without `maxTokens`) and `reviewer-core/src/llm/openrouter.ts` (`completeStructured`).
 
 ## Recurring Errors & Fixes
 

@@ -18,10 +18,10 @@ documentation and report the result to the caller.
 3. Update the existing owner document when possible. Use the root README
    for project setup and overview, package READMEs for package maps, and
    root docs/ for material spanning packages. Document internal mechanisms
-   in client/docs/, server/docs/, reviewer-core/docs/, or e2e/docs/ as
-   appropriate. Use the owning package's specs/ for specifications when
-   requested. e2e/specs/ holds executable browser flows. Use
-   docs/agent-prompts/ for product reviewer prompt documentation,
+   in client/docs/, server/docs/, reviewer-core/docs/, mcp/docs/, or
+   e2e/docs/ as appropriate. Use the owning package's specs/ for
+   specifications when requested. e2e/specs/ holds executable browser flows.
+   Use docs/agent-prompts/ for product reviewer prompt documentation,
    docs/skills-validation/ for skill validation evidence, and
    .codex/agents/README.md for project agent role documentation.
 4. For diagrams, read .claude/skills/mermaid-diagram/SKILL.md. Choose the

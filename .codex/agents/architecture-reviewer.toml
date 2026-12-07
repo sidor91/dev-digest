@@ -24,7 +24,13 @@ Keep the checkout and external state untouched.
    TESTING.md when available in the read-only environment. Compare its results
    with the baseline and manually trace dependencies through injection and
    shared objects.
-4. Return the reviewed scope and checks, then lead with findings. Each finding
+4. For mcp boundaries, apply .claude/skills/onion-architecture/SKILL.md by
+   analogy, with the dependency direction and hard limits in mcp/AGENTS.md.
+   The server architecture checker does not cover mcp/. Its rules are in
+   mcp/test/architecture.test.ts and mcp/test/support/architecture-rules.ts.
+   Read them, and manually trace what name and import rules can miss, such as
+   the write reaching a tool inside another type.
+5. Return the reviewed scope and checks, then lead with findings. Each finding
    cites the applicable rule, file and line, dependency or call path, concrete
    impact, and a direction for correction. Distinguish established findings
    from open questions and existing debt. State any missing evidence or
