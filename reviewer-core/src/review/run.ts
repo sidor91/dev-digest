@@ -8,7 +8,7 @@ import type {
   UnifiedDiff,
 } from '@devdigest/shared';
 import { IntentReview as IntentReviewSchema, Review as ReviewSchema } from '@devdigest/shared';
-import { assemblePrompt, type PromptParts } from '../prompt.js';
+import { assemblePrompt, type ProjectContextInput, type PromptParts } from '../prompt.js';
 import type { PromptSection } from '../domain/prompt-metadata.js';
 import { groundFindings, groundingSummary } from '../grounding.js';
 import { reduceReviews, scoreFromFindings, sliceDiff } from './reduce.js';
@@ -24,8 +24,9 @@ import { reduceReviews, scoreFromFindings, sliceDiff } from './reduce.js';
  * (no DB, GitHub, fs, memory retrieval, intent, or persistence) — those stay in
  * the caller (server persists + streams SSE; runner posts + writes an artifact).
  *
- * Skill bodies / memory / specs are RESOLVED strings here: the caller turns
- * AgentManifest skill slugs into bodies (DB in the studio, fs in the runner).
+ * Skill bodies / memory are RESOLVED strings and specs are RESOLVED documents
+ * here: the caller turns AgentManifest skill slugs into bodies (DB in the
+ * studio, fs in the runner) and reads each project context document.
  */
 
 /** Default map-reduce threshold (matches the server's FILE_MAP_THRESHOLD_LINES). */
@@ -59,8 +60,11 @@ export interface ReviewInput {
   skills?: string[];
   /** Curated memory items. */
   memory?: string[];
-  /** Project-context spec chunks (untrusted; delimiter-wrapped downstream). */
-  specs?: string[];
+  /**
+   * Project context documents in send order (untrusted; each is wrapped in
+   * delimiters labelled with its path). Empty/undefined → section omitted.
+   */
+  specs?: ProjectContextInput[];
   /**
    * Optional callers-of-changed-symbols digest (T1.3). Untrusted; rendered
    * before the diff section. Empty/undefined → section omitted.

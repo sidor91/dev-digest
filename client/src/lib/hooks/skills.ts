@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Skill, SkillStats, SkillSummary, SkillVersion } from "@devdigest/shared";
 import { api } from "../api";
+import { contextAttachmentKeys, projectContextLists } from "./project-context";
 
 export type SkillFields = Pick<Skill, "name" | "description" | "type" | "body">;
 type EditableSkill = SkillFields & Pick<Skill, "enabled">;
@@ -53,7 +54,11 @@ export function useUpdateSkill() {
         qc.invalidateQueries({ queryKey: catalogKey }),
         qc.invalidateQueries({ queryKey: versionsKey(skill.id) }),
         qc.invalidateQueries({ queryKey: skillStatsKey }),
-        ...(patch.enabled !== undefined ? [qc.invalidateQueries({ queryKey: ["agents"] })] : []),
+        // Agents' inherited documents name the skill and follow its enabled flag.
+        qc.invalidateQueries({ queryKey: contextAttachmentKeys.agents }),
+        ...(patch.enabled !== undefined
+          ? [qc.invalidateQueries({ queryKey: ["agents"] }), qc.invalidateQueries(projectContextLists)]
+          : []),
       ]);
     },
   });
@@ -71,6 +76,8 @@ export function useDeleteSkill() {
         qc.invalidateQueries({ queryKey: ["agent-skills"] }),
         qc.invalidateQueries({ queryKey: ["agents"] }),
         qc.invalidateQueries({ queryKey: skillStatsKey }),
+        qc.invalidateQueries({ queryKey: contextAttachmentKeys.agents }),
+        qc.invalidateQueries(projectContextLists),
       ]);
     },
   });

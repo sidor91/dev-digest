@@ -83,6 +83,14 @@ jobs:
         working-directory: reviewer-core
         run: npm ci
 
+      # The Project Context flows (10, 11) list documents from the seeded repo's
+      # local copy. Build a throwaway one under RUNNER_TEMP and point the API at
+      # it; the seed and repos.clone_path stay unchanged.
+      - name: Create the Project Context fixture checkout
+        run: |
+          echo "DEVDIGEST_CLONE_DIR=$RUNNER_TEMP/devdigest-clones" >> "$GITHUB_ENV"
+          bash e2e/fixtures/create-context-checkout.sh "$RUNNER_TEMP/devdigest-clones"
+
       - name: Start API (:3001)
         working-directory: server
         run: |

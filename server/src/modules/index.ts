@@ -9,6 +9,7 @@ import agents from './agents/composition.js';
 import { skills } from './skills/composition.js';
 import { reviews } from './reviews/composition.js';
 import repoIntel from './repo-intel/routes.js';
+import { projectContext } from './project-context/composition.js';
 
 /**
  * Module registry. Each feature module is a Fastify plugin in
@@ -34,4 +35,5 @@ export const modules: Record<string, FastifyPluginAsync> = {
   reviews,
   repoIntel,
   conventions,
+  projectContext,
 };

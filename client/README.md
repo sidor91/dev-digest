@@ -27,14 +27,31 @@ flowchart TD
   ONB["/onboarding<br/>add repo"] -->|"POST /repos"| API[("Fastify API")]
   PULLS --> PR["/pulls/:number<br/>review detail<br/>(overview · diff · findings)"]
 
-  AGENTS["/agents"] --> AGENT["/agents/:id<br/>editor (config)"]
+  PULLS -.->|"sidebar"| CTX["/repos/:repoId/context<br/>Project Context"]
+  AGENTS["/agents"] --> AGENT["/agents/:id<br/>editor (config · Context tab)"]
+  SKILLS["/skills"] --> SKILL["skill editor<br/>(Context tab)"]
   SETTINGS["/settings/:section<br/>API keys · models"]
 
   PULLS -->|"GET /repos/:id/pulls · /repos/:id/index-state"| API
   PR -->|"GET /pulls/:id · /reviews · /pulls/:id/comments<br/>POST /pulls/:id/review · /findings/:id/(accept|dismiss)"| API
   AGENTS -->|"/agents · /agents/:id"| API
+  CTX -->|"GET /repos/:id/context · POST …/refresh · GET …/document"| API
+  AGENT -->|"GET|PUT /agents/:id/context"| API
+  SKILL -->|"GET|PUT /skills/:id/context"| API
   SETTINGS -->|"/settings · /providers"| API
 ```
+
+**Project Context** (`/repos/[repoId]/context`, sidebar item "Project Context")
+lists the Markdown documents of the active repository's local copy that match the
+server's pattern, with type badge, token count, "used by N agents", a preview, and
+Refresh. The **Context** tab of the agent editor (`?tab=context`) and of the skill
+editor attaches documents to that agent or skill. Both tabs edit a local draft and
+write it only on **Save** (`PUT /agents|skills/:id/context`); leaving the tab drops
+unsaved edits. The agent tab also lists documents inherited from enabled skills.
+Shared pieces live in `src/components/project-context`, hooks in
+`src/lib/hooks/project-context.ts`, strings in `messages/en/context.json`. The run
+trace drawer shows the documents a run sent. Server behavior:
+[server/README.md](../server/README.md#project-context-documents).
 
 Cross-cutting chrome lives in `src/components/app-shell` (nav, breadcrumbs,
 `g`-then-key shortcuts). Pages are thin; feature logic sits in colocated

@@ -7,3 +7,6 @@ import { timestamp } from 'drizzle-orm/pg-core';
 
 /** Standard `created_at` column: timestamptz, defaults to now(), not null. */
 export const now = () => timestamp('created_at', { withTimezone: true }).defaultNow().notNull();
+
+/** One stored project context attachment (`agents`/`skills.context_attachments`). */
+export type ContextAttachmentRow = { repo_id: string; path: string };

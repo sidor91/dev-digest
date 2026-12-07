@@ -72,6 +72,47 @@ export const RunStats = z.object({
 });
 export type RunStats = z.infer<typeof RunStats>;
 
+/** Outcome of one attached project context document in a run. */
+export const ProjectContextDocumentStatus = z.enum(['read', 'missing', 'unreadable', 'over_limit']);
+export type ProjectContextDocumentStatus = z.infer<typeof ProjectContextDocumentStatus>;
+
+/** Where a document was read: the PR head commit or the local working copy. */
+export const ProjectContextDocumentVersion = z.enum(['head', 'working_copy']);
+export type ProjectContextDocumentVersion = z.infer<typeof ProjectContextDocumentVersion>;
+
+/** Who attached a document: the agent itself or one of its enabled skills. */
+export const ProjectContextOrigin = z.union([
+  z.literal('agent'),
+  z.object({ skill_id: z.string(), skill_name: z.string() }),
+]);
+export type ProjectContextOrigin = z.infer<typeof ProjectContextOrigin>;
+
+/** One considered document, in combined attachment order. */
+export const ProjectContextDocumentRecord = z.object({
+  path: z.string(),
+  origin: ProjectContextOrigin,
+  status: ProjectContextDocumentStatus,
+  /** Null when the document was found in neither version. */
+  version: ProjectContextDocumentVersion.nullable(),
+  /**
+   * Raw token count of the document text; null when it could not be read, and
+   * for an over_limit document skipped without counting its tokens.
+   */
+  tokens: z.number().int().nonnegative().nullable(),
+  /** The exact wrapped segment sent for an included document; null otherwise. */
+  text: z.string().nullable(),
+});
+export type ProjectContextDocumentRecord = z.infer<typeof ProjectContextDocumentRecord>;
+
+/** Per-run project context records. Absent on traces saved before the feature. */
+export const ProjectContextTrace = z.object({
+  limit_tokens: z.number().int().positive(),
+  /** Sum of the included documents' tokens. */
+  total_tokens: z.number().int().nonnegative(),
+  documents: z.array(ProjectContextDocumentRecord),
+});
+export type ProjectContextTrace = z.infer<typeof ProjectContextTrace>;
+
 /** The single-document trace stored in `run_traces.trace`. */
 export const RunTrace = z.object({
   config: z.object({
@@ -94,7 +135,9 @@ export const RunTrace = z.object({
   tool_calls: z.array(ToolCall),
   raw_output: z.string(),
   memory_pulled: z.array(MemoryPulled),
+  /** Paths of the included project context documents, in prompt order. */
   specs_read: z.array(z.string()),
+  project_context: ProjectContextTrace.optional(),
   log: z.array(RunLogLine),
 });
 export type RunTrace = z.infer<typeof RunTrace>;

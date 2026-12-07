@@ -24,6 +24,8 @@ Record verified lessons from review engine work. Describe the symptom, cause, an
 
 ## Tool & Library Notes
 
+- 2026-12-06 — `npm run typecheck` in `reviewer-core/` and `pnpm typecheck` in `server/` cover only `src/**`, so a change to the `PromptParts` or `ReviewInput` shape (here `specs` from `string[]` to `{path, text}[]`) is not reported for `server/test/**`. Grep `server/test` for the changed field; `server/test/prompt-structured.test.ts` and `server/test/prompt-callers.test.ts` needed updates that only a run revealed.
+
 ## Recurring Errors & Fixes
 
 ## Session Notes

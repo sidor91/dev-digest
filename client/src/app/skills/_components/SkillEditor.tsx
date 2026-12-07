@@ -3,6 +3,7 @@ import { useTranslations } from "next-intl";
 import { Badge, Button, Markdown, Tabs, Toggle } from "@devdigest/ui";
 import type { Skill } from "@devdigest/shared";
 import { useDeleteSkill, useRestoreSkillVersion, useUpdateSkill, type SkillFields as Fields } from "@/lib/hooks/skills";
+import { SkillContextTab } from "./SkillContextTab";
 import { SkillFields } from "./SkillFields";
 import { SkillStatsPanel } from "./SkillStatsPanel";
 import { SkillVersions } from "./SkillVersions";
@@ -44,7 +45,7 @@ export function SkillEditor({ skill }: { skill: Skill }) {
       </header>
       <div className={styles.tabs}>
         <Tabs
-          tabs={["config", "preview", "stats", "versions"].map((key) => ({ key, label: t(`tabs.${key}`) }))}
+          tabs={["config", "context", "preview", "stats", "versions"].map((key) => ({ key, label: t(`tabs.${key}`) }))}
           value={tab}
           onChange={setTab}
           pad="0 12px"
@@ -114,6 +115,7 @@ export function SkillEditor({ skill }: { skill: Skill }) {
           </div>
         </form>
       )}
+      {tab === "context" && <SkillContextTab key={skill.id} skillId={skill.id} />}
       {tab === "preview" && (
         <section className={`${styles.content} ${styles.markdown}`} aria-label={t("tabs.preview")}>
           <Markdown>{value.body}</Markdown>

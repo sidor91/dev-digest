@@ -15,6 +15,10 @@ import {
   Settings,
   Repo,
   PrDetail,
+  ProjectContextList,
+  ProjectContextFile,
+  ContextAttachments,
+  AgentContextAttachments,
 } from '@devdigest/shared';
 
 /**
@@ -167,6 +171,63 @@ describe('AI contracts parse fixtures', () => {
     });
     expect(trace.tool_calls).toHaveLength(1);
   });
+
+  describe('project context records (AC-37)', () => {
+    const base = {
+      config: { agent: 'Security Reviewer', model: 'gpt-4.1' },
+      stats: { duration_ms: 10, tokens_in: 1, tokens_out: 1, findings: 0, grounding: '0/0 passed' },
+      prompt_assembly: { system: 's', specs: '## Project context\n…', user: 'u' },
+      tool_calls: [],
+      raw_output: '{}',
+      memory_pulled: [],
+      specs_read: ['docs/architecture.md'],
+      log: [],
+    };
+    const projectContext = {
+      limit_tokens: 16000,
+      total_tokens: 120,
+      documents: [
+        {
+          path: 'docs/architecture.md',
+          origin: 'agent',
+          status: 'read',
+          version: 'head',
+          tokens: 120,
+          text: '<untrusted label="docs/architecture.md">\nrule\n</untrusted>',
+        },
+        {
+          path: 'specs/api.md',
+          origin: { skill_id: 'skill-1', skill_name: 'API rules' },
+          status: 'over_limit',
+          version: 'working_copy',
+          tokens: 20000,
+          text: null,
+        },
+        { path: 'docs/gone.md', origin: 'agent', status: 'missing', version: null, tokens: null, text: null },
+        { path: 'docs/bin.md', origin: 'agent', status: 'unreadable', version: 'head', tokens: null, text: null },
+      ],
+    };
+
+    it('keeps parsing a trace saved without per-document records', () => {
+      const trace = RunTrace.parse(base);
+      expect(trace.specs_read).toEqual(['docs/architecture.md']);
+      expect(trace.prompt_assembly.specs).toBe('## Project context\n…');
+      expect(trace.project_context).toBeUndefined();
+    });
+
+    it('parses per-document records with origin, status, version, tokens and text', () => {
+      const trace = RunTrace.parse({ ...base, project_context: projectContext });
+      expect(trace.project_context).toEqual(projectContext);
+    });
+
+    it('rejects an unknown document status or version', () => {
+      const [first] = projectContext.documents;
+      for (const document of [{ ...first, status: 'skipped' }, { ...first, version: 'base' }]) {
+        const result = RunTrace.safeParse({ ...base, project_context: { ...projectContext, documents: [document] } });
+        expect(result.success).toBe(false);
+      }
+    });
+  });
 });
 
 describe('platform DTOs', () => {
@@ -206,5 +267,62 @@ describe('platform DTOs', () => {
         commits: [],
       }),
     ).not.toThrow();
+  });
+});
+
+describe('project context API contracts', () => {
+  const repoId = '6f1c1d4e-8a2b-4c3d-9e0f-112233445566';
+  const document = {
+    path: 'server/docs/api.md',
+    name: 'api.md',
+    folder: 'server/docs',
+    type: 'docs',
+    bytes: 512,
+    tokens: 128,
+    used_by: 2,
+  };
+
+  it('parses both document list shapes', () => {
+    expect(ProjectContextList.parse({ status: 'not_cloned', pattern: '**/INSIGHTS.md', limit_tokens: 16000 }))
+      .toEqual({ status: 'not_cloned', pattern: '**/INSIGHTS.md', limit_tokens: 16000 });
+    const ready = {
+      status: 'ready',
+      pattern: '**/INSIGHTS.md',
+      limit_tokens: 16000,
+      scanned_at: '2026-12-06T10:00:00.000Z',
+      files: 2,
+      tokens_total: 128,
+      documents: [document, { ...document, path: 'notes.md', name: 'notes.md', folder: '', type: null, tokens: null }],
+    };
+    expect(ProjectContextList.parse(ready)).toEqual(ready);
+    expect(ProjectContextList.safeParse({ ...ready, documents: [{ ...document, type: 'adr' }] }).success).toBe(false);
+  });
+
+  it('parses a document preview without readable content', () => {
+    expect(ProjectContextFile.parse({ path: 'docs/a.md', content: null, tokens: null }))
+      .toEqual({ path: 'docs/a.md', content: null, tokens: null });
+  });
+
+  it('parses agent attachments with inherited rows', () => {
+    const body = {
+      attachments: [{ repo_id: repoId, path: 'docs/a.md' }],
+      inherited: [{ repo_id: repoId, path: 'specs/b.md', skill_id: repoId, skill_name: 'API rules' }],
+    };
+    expect(AgentContextAttachments.parse(body)).toEqual(body);
+  });
+
+  it('rejects attachments with a bad repository id, path or count', () => {
+    const invalid = [
+      [{ repo_id: 'not-a-uuid', path: 'docs/a.md' }],
+      [{ repo_id: repoId, path: '' }],
+      [{ repo_id: repoId, path: 'docs/\0a.md' }],
+      [{ repo_id: repoId, path: `docs/${'a'.repeat(1021)}` }],
+      Array.from({ length: 501 }, (_, i) => ({ repo_id: repoId, path: `docs/${i}.md` })),
+    ];
+    for (const attachments of invalid) {
+      expect(ContextAttachments.safeParse({ attachments }).success).toBe(false);
+    }
+    expect(ContextAttachments.safeParse({ attachments: [{ repo_id: repoId, path: `docs/${'a'.repeat(1019)}` }] }).success)
+      .toBe(true);
   });
 });

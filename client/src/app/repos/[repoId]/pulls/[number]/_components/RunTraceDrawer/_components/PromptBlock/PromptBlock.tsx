@@ -1,5 +1,7 @@
 /* PromptBlock — one labelled, collapsible prompt segment with copy + fullscreen
-   actions; fullscreen opens PromptModalBody in a Modal. */
+   actions; fullscreen opens PromptModalBody in a Modal. When `children` are
+   given, expanding shows them instead of the raw text; copy and fullscreen
+   still use `text`. */
 "use client";
 
 import React from "react";
@@ -20,11 +22,12 @@ const miniBtnStyle: React.CSSProperties = {
   cursor: "pointer",
 };
 
-export function PromptBlock({ label, text, color, detail }: {
+export function PromptBlock({ label, text, color, detail, children }: {
   label: string;
   text: string;
   color: string;
   detail?: string;
+  children?: React.ReactNode;
 }) {
   const t = useTranslations("runs");
   const [open, setOpen] = React.useState(false);
@@ -65,7 +68,8 @@ export function PromptBlock({ label, text, color, detail }: {
           <Icon.ExternalLink size={12} />
         </button>
       </div>
-      {open && (
+      {open && children != null && <div style={s.promptChildren}>{children}</div>}
+      {open && children == null && (
         <pre className="mono" style={s.promptPre}>
           {text || "—"}
         </pre>

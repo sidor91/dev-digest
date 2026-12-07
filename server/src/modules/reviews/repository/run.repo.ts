@@ -1,9 +1,11 @@
 import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import type { Db } from '../../../db/client.js';
+import { parseContextAttachments } from '../../../db/rows.js';
 import * as t from '../../../db/schema.js';
 import type { RunCostSource, RunSummary, RunTrace } from '@devdigest/shared';
 import type { RunSkill, RunSkillSnapshot } from '../application/run-skill.js';
 import type { EnqueueReview, QueuedReviewRun } from '../application/intent-launch.js';
+import { combineAttachments, type RunContextAttachment, type SkillContextAttachments } from '../domain/project-context.js';
 
 // ---- in-flight / history --------------------------------------------------
 
@@ -135,18 +137,32 @@ export async function reapStaleRunningRuns(db: Db): Promise<number> {
 
 // ---- observability: agent_runs + run_traces -------------------------------
 
-/** Read every selected agent's effective skills in one PostgreSQL statement. */
-async function snapshotRunSkills(
+interface RunLaunchSnapshot {
+  skills: RunSkillSnapshot[];
+  contextAttachments: RunContextAttachment[];
+}
+
+/**
+ * Read every selected agent's effective skills and project context documents.
+ * Skills with an empty body send no Skills text but still contribute their
+ * attachments, because an enabled link to an enabled skill is what counts.
+ */
+async function snapshotRunInputs(
   db: Pick<Db, 'select'>,
   workspaceId: string,
   agentIds: string[],
-): Promise<Map<string, RunSkillSnapshot[]>> {
-  const byAgent = new Map<string, RunSkillSnapshot[]>();
+  prRepoId: string,
+): Promise<Map<string, RunLaunchSnapshot>> {
+  const byAgent = new Map<string, RunLaunchSnapshot>();
   if (agentIds.length === 0) return byAgent;
 
+  const agents = await db.select({ id: t.agents.id, contextAttachments: t.agents.contextAttachments })
+    .from(t.agents)
+    .where(and(inArray(t.agents.id, agentIds), eq(t.agents.workspaceId, workspaceId)));
   const rows = await db.select({
     agentId: t.agentSkills.agentId,
     skill: { id: t.skills.id, name: t.skills.name, version: t.skills.version, body: t.skills.body },
+    contextAttachments: t.skills.contextAttachments,
   }).from(t.agentSkills)
     .innerJoin(t.skills, eq(t.skills.id, t.agentSkills.skillId))
     .innerJoin(t.agents, eq(t.agents.id, t.agentSkills.agentId))
@@ -159,11 +175,23 @@ async function snapshotRunSkills(
     ))
     .orderBy(asc(t.agentSkills.agentId), asc(t.agentSkills.order), asc(t.skills.id));
 
-  for (const { agentId, skill } of rows) {
+  const skillAttachments = new Map<string, SkillContextAttachments[]>();
+  for (const { agentId, skill, contextAttachments } of rows) {
+    const attached = skillAttachments.get(agentId) ?? [];
+    attached.push({ skill_id: skill.id, skill_name: skill.name, attachments: parseContextAttachments(contextAttachments) });
+    skillAttachments.set(agentId, attached);
     if (!skill.body.trim()) continue;
-    const skills = byAgent.get(agentId);
+    const skills = byAgent.get(agentId)?.skills;
     if (skills) skills.push(skill);
-    else byAgent.set(agentId, [skill]);
+    else byAgent.set(agentId, { skills: [skill], contextAttachments: [] });
+  }
+  for (const { id, contextAttachments } of agents) {
+    const snapshot = byAgent.get(id) ?? { skills: [], contextAttachments: [] };
+    snapshot.contextAttachments = combineAttachments(
+      { direct: parseContextAttachments(contextAttachments), skills: skillAttachments.get(id) ?? [] },
+      prRepoId,
+    );
+    byAgent.set(id, snapshot);
   }
   return byAgent;
 }
@@ -198,18 +226,19 @@ async function createAgentRun(
 
 export function createReviewQueue(db: Db): EnqueueReview {
   return (workspaceId, prId, targets) => db.transaction(async (tx) => {
-    const [pull] = await tx.select({ attempt: t.pullRequests.intentAttempt }).from(t.pullRequests)
+    const [pull] = await tx.select({ attempt: t.pullRequests.intentAttempt, repoId: t.pullRequests.repoId })
+      .from(t.pullRequests)
       .where(and(eq(t.pullRequests.workspaceId, workspaceId), eq(t.pullRequests.id, prId)))
       .for('update');
     if (!pull) return undefined;
 
-    const skillSnapshots = await snapshotRunSkills(tx, workspaceId, targets.map(({ id }) => id));
+    const snapshots = await snapshotRunInputs(tx, workspaceId, targets.map(({ id }) => id), pull.repoId);
     const queued: QueuedReviewRun[] = [];
     for (const { id: agentId, provider, model } of targets) {
-      const skills = skillSnapshots.get(agentId) ?? [];
+      const { skills, contextAttachments } = snapshots.get(agentId) ?? { skills: [], contextAttachments: [] };
       const skillsUsed = skills.map(({ id, name, version }) => ({ id, name, version }));
       const runId = await createAgentRun(tx, { workspaceId, agentId, prId, provider, model, skillsUsed });
-      queued.push({ runId, skills, skillsUsed });
+      queued.push({ runId, skills, skillsUsed, contextAttachments });
     }
     return { attempt: pull.attempt, queued };
   });

@@ -55,6 +55,7 @@
     "tabs": {
       "config": "Config",
       "skills": "Skills",
+      "context": "Context",
       "evals": "Evals",
       "stats": "Stats",
       "ci": "CI"
@@ -117,6 +118,13 @@
     "reset": "Discard changes",
     "save": "Save skills",
     "saved": "Agent skills saved"
+  },
+  "context": {
+    "title": "Project context",
+    "hint": "Repository documents sent with each review. The agent’s own documents come first, then those of its enabled skills in skill order.",
+    "loading": "Loading attached documents",
+    "loadError": "Could not load the agent’s project context.",
+    "footer": "Injected as an untrusted block (## Project context) into every run."
   },
   "mount": {
     "body": "Mount point for {owner}. The Agent Editor shell + tab routing are wired by A2 — {owner} renders this tab."

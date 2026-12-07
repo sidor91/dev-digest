@@ -99,6 +99,12 @@ export const s = {
     overflow: "auto",
   } satisfies CSSProperties,
 
+  promptChildren: {
+    padding: "10px 12px 2px",
+    borderTop: "1px solid var(--border)",
+    background: "var(--bg-surface)",
+  } satisfies CSSProperties,
+
   // ---- Stat ----
   stat: {
     flex: 1,

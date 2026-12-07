@@ -4,6 +4,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import { skillStatsKey } from "./skills";
+import { contextAttachmentKeys, projectContextLists } from "./project-context";
 import type { Agent, AgentListItem, AgentSkillLink, ModelInfo, Provider, ReviewStrategy } from "@devdigest/shared";
 
 export function useAgents() {
@@ -79,6 +80,8 @@ export function useDeleteAgent() {
       qc.invalidateQueries({ queryKey: ["agents"] });
       qc.removeQueries({ queryKey: ["agent", id] });
       qc.invalidateQueries({ queryKey: skillStatsKey });
+      // "Used by N agents" no longer counts the deleted agent.
+      qc.invalidateQueries(projectContextLists);
     },
   });
 }
@@ -115,6 +118,10 @@ export function useSaveAgentSkills(id: string) {
         qc.invalidateQueries({ queryKey: agentSkillsKey(id) }),
         qc.invalidateQueries({ queryKey: ["agents"] }),
         qc.invalidateQueries({ queryKey: skillStatsKey }),
+        // The Context tab's inherited documents and "Used by N agents" follow
+        // the enabled links.
+        qc.invalidateQueries({ queryKey: contextAttachmentKeys.agent(id) }),
+        qc.invalidateQueries(projectContextLists),
       ]);
     },
   });

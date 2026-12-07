@@ -529,3 +529,38 @@
     padding: 10px;
   }
 }
+
+.contextTab {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.contextTitle {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+
+.serializes {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.serializes h4 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.serializes pre {
+  margin: 0;
+  padding: 12px;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-elevated);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

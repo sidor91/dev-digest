@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { LLMProvider, PromptAssembly, StructuredResult } from '@devdigest/shared';
 import { MockLLMProvider, MockGitClient } from '../../server/src/adapters/mocks.js';
-import { reviewPullRequest, wrapUntrusted } from '../src/index.js';
+import { PROJECT_CONTEXT_PREAMBLE, reviewPullRequest, wrapUntrusted } from '../src/index.js';
 
 /**
  * Engine-level test for reviewPullRequest (the core lifted out of the server's
@@ -193,7 +193,7 @@ describe('reviewPullRequest (engine)', () => {
 
     await reviewPullRequest({
       systemPrompt: 'reviewer', model: 'gpt-4.1', task, diff, llm, strategy: 'map-reduce',
-      skills: ['   '], prDescription: description, specs: ['PRIVATE_SPECIFICATION'],
+      skills: ['   '], prDescription: description, specs: [{ path: 'docs/private.md', text: 'PRIVATE_SPECIFICATION' }],
       onModelCall: (_call, sections) => descriptions.push(sections),
     });
 
@@ -326,5 +326,56 @@ describe('reviewPullRequest (engine)', () => {
     expect(result.mode).toBe('map-reduce');
     expect(result.costUsd).toBe(runCost);
     expect(result.costSource).toBe(runSource);
+  });
+});
+
+describe('reviewPullRequest — project context adds no model call (AC-32)', () => {
+  const clean = { verdict: 'approve', summary: 'ok', score: 100, findings: [] };
+  const specs = [
+    { path: 'docs/architecture.md', text: 'api/ does not import db/.' },
+    { path: 'INSIGHTS.md', text: 'Keep reads pure.' },
+  ];
+
+  function countingProvider() {
+    const inner = new MockLLMProvider('openai', { structured: clean });
+    const calls = { listModels: 0, complete: 0, completeStructured: 0, embed: 0 };
+    const users: string[] = [];
+    const llm: LLMProvider = {
+      id: 'openai',
+      listModels: () => { calls.listModels++; return inner.listModels(); },
+      complete: (request) => { calls.complete++; return inner.complete(request); },
+      completeStructured: (request) => {
+        calls.completeStructured++;
+        users.push(request.messages[1]!.content);
+        return inner.completeStructured(request);
+      },
+      embed: (texts) => { calls.embed++; return inner.embed(texts); },
+    };
+    return { llm, calls, users };
+  }
+
+  it('single-pass: one structured call carrying the block, and no other model call', async () => {
+    const { llm, calls, users } = countingProvider();
+    const diff = await new MockGitClient().diff();
+
+    const outcome = await reviewPullRequest({ systemPrompt: 'reviewer', model: 'mock', diff, llm, specs, strategy: 'single-pass' });
+
+    expect(calls).toEqual({ listModels: 0, complete: 0, completeStructured: 1, embed: 0 });
+    expect(outcome.assembly.specs).toContain(PROJECT_CONTEXT_PREAMBLE);
+    expect(users[0]).toContain(outcome.assembly.specs!);
+  });
+
+  it('map-reduce: one structured call per chunk, each carrying the same block with the preamble', async () => {
+    const { llm, calls, users } = countingProvider();
+    const { raw } = await new MockGitClient().diff();
+    const diff = await new MockGitClient({ diff: `${raw}\n${raw.replaceAll('src/config.ts', 'src/other.ts')}` }).diff();
+
+    const outcome = await reviewPullRequest({ systemPrompt: 'reviewer', model: 'mock', diff, llm, specs, strategy: 'map-reduce' });
+
+    expect(outcome.chunks).toHaveLength(2);
+    expect(calls).toEqual({ listModels: 0, complete: 0, completeStructured: 2, embed: 0 });
+    const block = outcome.assembly.specs!;
+    expect(block.startsWith(`## Project context\n${PROJECT_CONTEXT_PREAMBLE}\n\n`)).toBe(true);
+    for (const user of users) expect(user).toContain(block);
   });
 });
