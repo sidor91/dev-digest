@@ -136,7 +136,12 @@ Each finding in any section has:
   speculative issue is at most `WARNING`;
 - what is wrong and its concrete impact;
 - the proposed fix and the plan task it belongs to;
-- cost to fix: small, medium, or large.
+- cost to fix: small, medium, or large;
+- for a performance or denial-of-service finding, the worst-case input
+  (its shape and size) and the time or size budget a fix must meet, with
+  your measurement when you could take one. The fix adds a test for that
+  input and budget. On a rerun, judge such a fix by that input and budget,
+  not only by whether the proposed change was made.
 
 Recheck every tentative `CRITICAL` before reporting it. Drop duplicates
 across sections and keep the finding in the section that owns it.

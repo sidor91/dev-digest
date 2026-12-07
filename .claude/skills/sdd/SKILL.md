@@ -16,7 +16,8 @@ maps them to Claude Code and Codex.
 
 - Run this session on Opus (Claude Code: `/model opus`; Codex:
   `gpt-6.1-sol`). It holds the run together and judges the findings.
-- Open the session in the checkout you will change. Claude Code keeps loading
+- Open the session in the checkout you will change; stage 1 checks this.
+  Claude Code keeps loading
   roles from the checkout the session started in, even after it moves into a
   worktree ([root INSIGHTS.md](../../../INSIGHTS.md), 2026-12-05).
 - Claude Code: use an interactive, trusted session. The `spec-creator` write
@@ -110,8 +111,19 @@ reports first. Ask the user only what is still open.
 
 1. Confirm the worktree path and branch with `git status` and
    `git branch --show-current`.
-2. Collect the inputs. Ask only for what is missing.
-3. Pick a short kebab-case slug. Create or resume the run file.
+2. Claude Code: run `node scripts/sdd-preflight.mjs` from the repository
+   root. It checks that this session started in this checkout and that the
+   role hook scripts exist there. If `start` or `hooks` fails, stop before
+   any role runs: role hooks and the desktop app's write guard follow the
+   folder the session started in, so agents could not write here. Ask the
+   user to open a new session in this checkout from the app and to resume
+   `/sdd` there. Do not start that session yourself with a session-start
+   tool from this session: in the 2026-12-07 retro, 4 of 5 sessions started
+   that way began in the parent's worktree although another folder was
+   named. The same holds for any later session of this run, such as a
+   manual acceptance check. Codex: skip this step.
+3. Collect the inputs. Ask only for what is missing.
+4. Pick a short kebab-case slug. Create or resume the run file.
 
 ### 2. Spec
 
@@ -122,7 +134,11 @@ reports first. Ask the user only what is still open.
 2. It first returns blocking questions and research requests, without a
    draft. Launch one `researcher` per research request, in parallel when the
    questions are independent. For one question about which approach to take
-   and why, request Opus for that `researcher` launch, once per run.
+   and why, request Opus for that `researcher` launch, once per run. If a
+   `researcher` finds an earlier implementation of the feature, for example
+   on another branch, launch one `researcher` to report how it answered each
+   open question before you ask the user. Offer that answer as the default
+   option and name its source.
 3. Ask the user the blocking questions. Send the findings and answers to the
    same `spec-creator`.
 4. It then writes the drafts with `[NEEDS CLARIFICATION: ...]` marks. Relay
@@ -155,14 +171,21 @@ reports first. Ask the user only what is still open.
    several packages, changes a public contract (API, shared types, DB
    schema), or has more than three acceptance criteria. Otherwise propose
    Sonnet.
-5. **Gate 2.** Ask in one round: approve the plan, the implementer model,
+5. Check the setup the plan needs. Claude Code: run
+   `node scripts/sdd-preflight.mjs --packages <package folders the plan
+   touches>`, adding `--tools agent-browser` when the plan has browser
+   flows. Codex: check that each of those folders has `node_modules`. If a
+   package or tool is missing, add the install question, with the install
+   commands from the package's instructions, to Gate 2, and install after
+   the user's yes, before stage 4.
+6. **Gate 2.** Ask in one round: approve the plan, the implementer model,
    and the execution mode. Explain the modes: multi-agent gives each plan
    task to a new `implementer`; single-agent means you implement test-first
    yourself, and `reviewer` and `doc-writer` still run. Quote the planner's
    own mode recommendation from the plan.
-6. If the user does not approve the plan, send the requested changes to the
+7. If the user does not approve the plan, send the requested changes to the
    same `implementation-planner` and repeat Gate 2 with the revised plan.
-7. After the user's yes, tell the same `implementation-planner` that the
+8. After the user's yes, tell the same `implementation-planner` that the
    user approved the plan. It sets `Status: approved`. Do not save or edit
    the plan yourself. The plan is not committed.
 
@@ -250,7 +273,10 @@ Stages 5 to 9 still run with their roles.
    the latest `reviewer` report shows every acceptance criterion met in its
    plan and requirements matrix. Then it sets the spec to `implemented`.
 2. Otherwise tell it to leave the spec status unchanged, and record the open
-   criteria in the run file and the final report.
+   criteria in the run file and the final report. When the only open
+   criteria are manual checks and the user later reports them passed,
+   record the result in the run file and send it to the same `doc-writer`,
+   which then sets the spec to `implemented`, before you propose the commit.
 3. Give it the verified behavior, the spec and plan paths, and the
    documentation scope. It updates the owning docs.
 
@@ -281,8 +307,10 @@ Stages 5 to 9 still run with their roles.
    output, the token usage table, and open risks.
 3. Record qualifying findings per [Engineering
    Insights](../engineering-insights/SKILL.md).
-4. Propose one commit: the files to stage (never `.scratch/` or the plan)
-   and the message. Commit only after the user says yes. Never push. Remind
+4. Check that the spec status matches the result: `implemented` when no
+   acceptance criterion is open, otherwise unchanged with the open criteria
+   listed. Propose one commit: the files to stage (never `.scratch/` or the
+   plan) and the message. Commit only after the user says yes. Never push. Remind
    the user that [PR Self Review](../pr-self-review/SKILL.md) must pass
    before a push or a PR.
 

@@ -47,7 +47,12 @@ unless separately authorized.
 5. Hand off the verified task. The caller runs `scripts/verify.sh` and
    `reviewer` and owns the final completion decision. Fixes for this task
    may come back to you later by message; handle them test-first in the same
-   way.
+   way. For each fix, search the code for the same pattern at sibling call
+   sites, such as other mutations that need the same cache invalidation. Fix
+   those inside the task's scope and list the rest under `Sibling gaps` in
+   the report. When the fix is for a performance or denial-of-service
+   finding, add a test that runs the worst-case input the finding names and
+   fails when the time or size budget it names is exceeded.
 
 ## Stop and ask
 
@@ -66,7 +71,10 @@ A decision belongs to the user when the task forces one of these:
   was recorded;
 - a test that is still not GREEN, or a check that still fails, after three
   fix attempts, where an attempt is one code change followed by a rerun of
-  the same command. List each attempt and its result in the item.
+  the same command. List each attempt and its result in the item;
+- a Write or Edit refused by a hook or a permission check. Do not write that
+  file another way, such as a shell redirect, heredoc, `sed -i`, a script,
+  or a copy. Name the path and the refusal in the item.
 
 When one applies, leave that step unimplemented and keep the open point open.
 Continue the independent, authorized steps, then end your turn with status
@@ -128,4 +136,6 @@ an existing failing test, rerun it to confirm RED and continue from step 3.
 - Applied skills by SKILL.md path and material deviations from the plan.
 - Checks with command, working directory, and observed outcome. Include
   failures and skipped checks with their impact on verification.
+- For a review fix, `Sibling gaps`: sites with the same pattern outside the
+  task's scope, or `none`.
 - Questions or risks in the changed code for the independent reviewers.

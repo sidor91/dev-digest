@@ -256,7 +256,11 @@ the per-check timeout, and the changed-file collection (committed, staged,
 unstaged, untracked, deleted, and renamed files in a temporary Git
 repository) of `verify.mjs`. `scripts/sdd-usage.test.mjs` covers `sdd-usage.mjs`, which
 sums the token usage of a Claude Code session by role for `/sdd` runs (Claude
-Code transcripts only, not Codex). No CI workflow runs them.
+Code transcripts only, not Codex). `scripts/sdd-preflight.test.mjs` covers
+`sdd-preflight.mjs`, which checks before an `/sdd` run that the session
+started in the checkout it works in, that the role hook scripts exist there,
+and that the named packages and tools are installed (temporary Git
+checkouts and transcripts). No CI workflow runs them.
 
 ```sh
 node --test scripts/*.test.mjs

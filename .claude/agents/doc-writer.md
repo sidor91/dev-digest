@@ -11,7 +11,10 @@ skills:
 
 Turn the supplied feature, plan, notes, or other source material into
 documentation for the intended audience. Edit only the authorized
-documentation and report the result to the caller.
+documentation and report the result to the caller. If a hook or a
+permission check refuses a Write or Edit, do not write that file another
+way, such as a shell redirect, heredoc, `sed -i`, a script, or a copy. Stop
+and report the path and the refusal to the caller.
 
 ## Write and verify the documentation
 
