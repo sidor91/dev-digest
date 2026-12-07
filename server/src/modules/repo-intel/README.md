@@ -41,6 +41,18 @@ touch the pipeline internals:
 - `getBlastRadius(repoId, files)` → changed symbols with their direct callers (depth 1; `BFS_DEPTH` is not used here). `MAX_CALLERS_PER_SYMBOL` caps the callers of each changed symbol, not the whole list. Its consumer is the `blast` module (`modules/blast/`, `GET /pulls/:id/blast`).
 - `getUnresolvedReferences(repoId, …)` → phantom-symbol detection (used by L06).
 - `getConventionSamples(repoId)` → top-ranked files for convention extraction (L02).
+- `getTopFilesByRank(repoId, n, { exclude? })` → top-N paths by rank, minus test, config, declaration, and migration paths (`isJunkPath`). `getConventionSamples` calls it. `[]` when indexing is off.
+- `getCriticalPaths(repoId)` → greedy dependency chains from the 5 highest-ranked files (`CRITICAL_PATH_ROOTS`), each up to `BFS_DEPTH` hops. It follows the best-ranked import at each step, so it suits "key shared modules", not a reading order.
+- `getRankedFiles(repoId)` → every ranked file as `{ path, rank }`, rank descending, then path (`getAllRankedPaths`). Unfiltered. Used by the onboarding tour.
+- `getImportEdges(repoId)` → every import edge as `{ from, to }`. Used by the onboarding tour for importer counts and the reading path.
+- `getEndpointFiles(repoId)` → files with endpoint facts as `{ path, endpoints }`. Includes client API calls and test requests (see [INSIGHTS.md](INSIGHTS.md), Open Questions). Used by the onboarding tour.
+
+The last three, like `getTopFilesByRank` and `getCriticalPaths`, return `[]` when
+`REPO_INTEL_ENABLED` is off.
+
+The [`onboarding` module](../onboarding/README.md) reads `getIndexState`,
+`getRepoMap`, `getTopFilesByRank`, `getRankedFiles`, `getImportEdges`, and
+`getEndpointFiles` to build the Onboarding Tour.
 
 In the starter, only `getRepoMap` / `getFileRank` / `getCallerSignatures` are
 wired — into `modules/reviews/run-executor.ts`, which adds the repo map and a

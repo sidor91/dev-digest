@@ -58,7 +58,8 @@ Docker is unavailable.
 and a `run` with a stubbed model → grounded findings. No DB / GitHub / FS.
 
 **e2e web** — see `e2e/README.md`. Deterministic agent-browser flows over the
-main journeys (boot → PR list → PR detail; agents; skills; Project Context) against
+main journeys (boot → PR list → PR detail; agents; skills; Project Context;
+Onboarding Tour, seeded tour only) against
 a real seeded stack. The Project Context flows read a throwaway local copy built by
 `e2e/fixtures/create-context-checkout.sh` (see
 [e2e/README.md](e2e/README.md#fixture-checkout-for-flows-10-and-11)). No `chat`, no model key.

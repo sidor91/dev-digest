@@ -104,6 +104,7 @@ a CI artifact by `.github/workflows/e2e-web.yml`).
 | `09-skill-import-layout` | skill import form keeps a long Markdown line inside the form; cancels without saving |
 | `10-project-context` | sidebar → Project Context → default pattern, three fixture documents, "Indexed: 3 files"; never presses Refresh |
 | `11-context-tabs` | agent and skill Context tabs list the same three documents, none attached; never presses Save |
+| `12-onboarding-tour` | sidebar → Onboarding Tour → seeded tour: five sections, seeded content, run-command warning, `not_cloned` reason; never presses Generate (no model call) |
 
 ### Fixture checkout for flows 10 and 11
 

@@ -28,6 +28,7 @@ flowchart TD
   PULLS --> PR["/pulls/:number<br/>review detail<br/>(overview · diff · findings)"]
 
   PULLS -.->|"sidebar"| CTX["/repos/:repoId/context<br/>Project Context"]
+  PULLS -.->|"sidebar"| TOUR["/repos/:repoId/onboarding-tour<br/>Onboarding Tour"]
   AGENTS["/agents"] --> AGENT["/agents/:id<br/>editor (config · Context tab)"]
   SKILLS["/skills"] --> SKILL["skill editor<br/>(Context tab)"]
   SETTINGS["/settings/:section<br/>API keys · models"]
@@ -36,6 +37,7 @@ flowchart TD
   PR -->|"GET /pulls/:id · /reviews · /pulls/:id/comments<br/>POST /pulls/:id/review · /findings/:id/(accept|dismiss)"| API
   AGENTS -->|"/agents · /agents/:id"| API
   CTX -->|"GET /repos/:id/context · POST …/refresh · GET …/document"| API
+  TOUR -->|"GET /repos/:id/onboarding-tour · POST …/generate"| API
   AGENT -->|"GET|PUT /agents/:id/context"| API
   SKILL -->|"GET|PUT /skills/:id/context"| API
   SETTINGS -->|"/settings · /providers"| API
@@ -52,6 +54,14 @@ Shared pieces live in `src/components/project-context`, hooks in
 `src/lib/hooks/project-context.ts`, strings in `messages/en/context.json`. The run
 trace drawer shows the documents a run sent. Server behavior:
 [server/README.md](../server/README.md#project-context-documents).
+
+**Onboarding Tour** (`/repos/[repoId]/onboarding-tour`, sidebar item "Onboarding
+Tour", between "Pull Requests" and "Project Context") shows a five-card tour of
+the active repository: Architecture overview, Critical paths, How to run locally,
+Guided reading path, and First tasks. It polls `GET /repos/:id/onboarding-tour`
+while a generation runs and starts one with Generate or Regenerate
+(`POST …/generate`). It is not the add-repository page: `/onboarding` is that
+form. Server behavior: [onboarding module](../server/src/modules/onboarding/README.md).
 
 Cross-cutting chrome lives in `src/components/app-shell` (nav, breadcrumbs,
 `g`-then-key shortcuts). Pages are thin; feature logic sits in colocated

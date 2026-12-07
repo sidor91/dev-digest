@@ -1,7 +1,7 @@
 # Spec: Onboarding Generator
 
 Spec ID: SPEC-2026-12-07-onboarding-generator
-Status: approved
+Status: implemented
 Supersedes: none
 
 ## Problem and why
@@ -142,6 +142,14 @@ Generation
 - AC-11: WHILE a generation for a repository runs, the system shall answer
   every further generate request for that repository with the running status
   and start no second model call. (Source: G-3. Verify: integration.)
+  Clarification 2026-12-08: after a model timeout the repository stays
+  `running` until the abandoned provider call settles, for at most 135 seconds
+  (the 120-second model deadline plus a 15-second grace), so a retry cannot
+  overlap that call. The OpenAI and Anthropic adapters pass the deadline to the
+  SDK as `timeout` with `maxRetries: 0` and retry SDK connection errors, but
+  not connection timeouts, when a `timeoutMs` is set. Known deferred risk: two
+  5xx answers in a row near the deadline can still overlap one call, because
+  the retry has no overall deadline.
 - AC-12: IF more than 6 generate requests from one client arrive within one
   minute, THEN the system shall reject the extra requests with a rate-limit
   error and make no model call for them. (Source: G-3. Verify: integration.)
@@ -199,7 +207,10 @@ Architecture overview
 - AC-26: The system shall give the model only facts from the repository at
   the tour commit: the repository map, the critical-path files, the
   reading-path files, the files with endpoint facts, and the run files named
-  in AC-41. (Source: G-2. Verify: integration.)
+  in AC-41. Clarification 2026-12-08: the endpoint-files block drops test
+  files and holds at most the 50 highest-ranked files, at most 10 endpoints
+  each, each endpoint cut to 200 characters. (Source: G-2. Verify:
+  integration.)
 - AC-27: IF the diagram cannot be rendered, THEN the page shall show the
   summary without the diagram and without an error message. (Source: US-1.
   Verify: unit.)
@@ -212,8 +223,12 @@ Critical paths and Guided reading path
 - AC-29: The system shall fill Critical paths with the 5 indexed files of
   highest file rank, excluding test, configuration, declaration, migration,
   and fixture files and files whose name starts with `styles.` or
-  `constants.`, in descending rank order. (Source: US-2, G-2. Verify:
-  integration.)
+  `constants.`, in descending rank order, equal ranks ordered by path.
+  Clarification 2026-12-08: the exclusion also covers every file under a
+  folder named `migrations` or `fixtures` at any depth, and the onboarding
+  test-file rule (a `.test.` or `.spec.` name, a `test`, `tests`,
+  `__tests__`, `__mocks__`, or `__fixtures__` folder, or a top-level `e2e`
+  folder). (Source: US-2, G-2. Verify: integration.)
 - AC-30: The Critical paths card shall show for each file "imported by <N>
   files", where N is the number of indexed files that import it according to
   the import graph at the tour commit. (Source: US-2, G-2. Verify:
@@ -229,8 +244,8 @@ Critical paths and Guided reading path
   integration.)
 - AC-33: IF no indexed non-test file matches the names in AC-31 and none has
   endpoint facts, THEN the system shall use as the primary entry point the
-  indexed file of highest rank that AC-29 does not exclude. (Source: US-4,
-  G-2. Verify: integration.)
+  indexed file of highest rank that AC-29 does not exclude, equal ranks
+  ordered by path. (Source: US-4, G-2. Verify: integration.)
 - AC-34: The system shall continue the Guided reading path breadth-first
   along the import graph from the primary entry point, taking the files that
   each listed file imports in descending rank order, listing each file once,
@@ -271,8 +286,13 @@ How to run locally
   command and its folder (the root or a folder one level below it), only if
   the command, ignoring leading and trailing spaces, appears literally in a
   run file of that folder or runs a target that a run file of that folder
-  declares under AC-43, and shall drop every other step. (Source: US-3, G-2.
-  Verify: unit.)
+  declares under AC-43, and shall drop every other step. Clarification
+  2026-12-08: a literal command counts only when it equals a whole command in
+  a run file of its folder, that is, a whole trimmed line (including a line in
+  a fenced code block), the full content of an inline code span (with a
+  leading `$ ` removed), or a full `package.json` script value. A command
+  written mid-sentence without backticks is dropped. The declared-target
+  forms of AC-43 are unchanged. (Source: US-3, G-2. Verify: unit.)
 - AC-43: The system shall accept these commands as running a declared target
   of a folder: `<pm> install`, `<pm> run <script>`, and, for pnpm, yarn, and
   bun, `<pm> <script>`, where `<script>` is a key of `scripts` in the
@@ -304,9 +324,13 @@ First tasks
   integration.)
 - AC-48: The system shall list at most 10 first tasks, ordered by file rank
   descending and then by line number. (Source: US-5. Verify: integration.)
+  Clarification 2026-12-08: the order is file rank descending, then path,
+  then line number, so files of equal rank stay grouped by file.
 - AC-49: The page shall show each first task's text as plain text cut to 200
   characters, with a link to its file and line on GitHub at the tour commit,
-  opened in a new tab. (Source: US-5, G-5. Verify: unit.)
+  opened in a new tab. Clarification 2026-12-08: the cut keeps at most 200
+  code points including the ellipsis that marks it. (Source: US-5, G-5.
+  Verify: unit.)
 - AC-50: IF the scanned files contain no `TODO` or `FIXME` line, THEN the
   First tasks card shall show that none were found. (Source: US-5. Verify:
   unit.)
@@ -361,8 +385,10 @@ Demo data
   UTF-8: it is skipped, and the model gets the remaining files.
 - A Python, Go, Rust, or JVM repository has no `package.json`: its commands
   come from the README, the Makefile, and the docker-compose file; a command
-  such as `pip install -r requirements.txt` is kept only if a run file
-  contains it literally.
+  such as `pip install -r requirements.txt` is kept only if it equals a whole
+  command in a run file: a whole line, a full inline code span, or a full
+  `package.json` script value. The same command written mid-sentence without
+  backticks is dropped (AC-42, clarified 2026-12-08).
 - A package in a folder one level down has its own `package.json` but no
   lockfile: the root lockfile decides the package manager, and npm applies
   when neither folder has one (AC-43).
@@ -372,7 +398,8 @@ Demo data
 - `.env.example` is absent: `cp .env.example .env` is dropped (AC-43).
 - A `TODO` sits inside a string literal: it is still listed, a known false
   positive. A lower-case `todo` is not listed.
-- A `TODO` line is very long: the text is cut to 200 characters (AC-49).
+- A `TODO` line is very long: the text is cut to at most 200 code points,
+  ellipsis included (AC-49).
 - The provider reports no cost: the header shows tokens only (AC-22).
 - The tour commit was removed from GitHub, for example by a force push: the
   "Open" link reaches a GitHub 404 page.
@@ -389,7 +416,9 @@ Demo data
   counts, and command checks add no model call.
 - The model input is capped at a fixed token budget set as a server constant.
   Each run file is cut to a fixed size before counting, and counting stops
-  once the budget is passed.
+  once the budget is passed. Clarification 2026-12-08: a block that does not
+  fit the remaining budget is left out and later blocks are still tried; the
+  total never exceeds 24,000 tokens.
 - The model call runs with temperature 0 and a fixed timeout set as a server
   constant.
 - The TODO scan reads files through the commit tree, at most 2,000 files, at
@@ -413,14 +442,17 @@ Demo data
 - Critical-path files: [deterministic: repo-intel]
   (`server/src/modules/repo-intel/service.ts`: `getTopFilesByRank`, with
   `isJunkPath` and `JUNK_PATH_PATTERNS` excluding test, config, declaration,
-  migration, and fixture paths). The style and constants exclusion is new.
+  and migration paths). The style and constants exclusion, and the fixture
+  and root-level migration exclusion, are applied in the onboarding module
+  (`server/src/modules/onboarding/domain/paths.ts`).
 - File ranks, import edges, and importer counts: [deterministic: repo-intel]
   (`server/src/modules/repo-intel/repository.ts`: `getRankedPaths`,
-  `getEdges`). No facade method returns them today; see Module interactions.
+  `getEdges`). Implemented as the facade reads `getRankedFiles` and
+  `getImportEdges`; see Module interactions.
 - Endpoint facts for the entry-point fallback: [deterministic: repo-intel]
   (`server/src/modules/repo-intel/repository.ts`: `getFileFacts`; table
-  `server/src/db/schema/repo-intel.ts`: `fileFacts`). No facade method returns
-  them today.
+  `server/src/db/schema/repo-intel.ts`: `fileFacts`). Implemented as the facade
+  read `getEndpointFiles`.
 - Repository map: [deterministic: repo-intel]
   (`server/src/modules/repo-intel/service.ts`: `getRepoMap`).
 - Run files, lockfiles, and TODO lines at the tour commit:

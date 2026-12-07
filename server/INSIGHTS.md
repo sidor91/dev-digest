@@ -102,6 +102,9 @@ Record verified lessons from server work. Describe the symptom, cause, and reusa
 
 - 2026-12-06 — `run-executor.ts` (application layer) may use the pure prompt helpers through `@devdigest/reviewer-core/prompt.js` (classified as domain) without a new dependency baseline entry; the package barrel is classified as infrastructure. Evidence in `server/src/modules/reviews/run-executor.ts` (`projectContextSegments` import).
 
+- 2026-12-08 — Polled status endpoints: capture the in-memory generation status before reading the stored result. Reading the row first let `idle` arrive together with the stale row (about 1 run in 6 of the integration test), and the client stops polling on `idle`. Evidence: `server/src/modules/onboarding/application/onboarding-tour.ts` (`OnboardingTourService.readTour`) and its unit test.
+- 2026-12-08 — Infrastructure code may not import `platform/errors` (`server/architecture/rules.mjs` classifies it as HTTP), so recognise a `ConfigError` by `code === 'config_error'`, as the onboarding `classifyGenerationError` does for `missing_api_key`. Evidence: `server/src/modules/onboarding/infrastructure/tour-writer.ts` (`classifyGenerationError`) and `server/architecture/rules.mjs`.
+
 ## Tool & Library Notes
 
 - 2026-11-26 — The Codex local test environment can supply multiple `GIT_CONFIG_KEY_n` and `GIT_CONFIG_VALUE_n` pairs. `gitAt` allows the count and slot 0 through simple-git, so a subprocess with a larger inherited count fails before reading `origin` with `missing config key GIT_CONFIG_KEY_1`. `scrubRemote` catches the read error and leaves the fixture URL in place. A temporary Git repo confirmed that the same local read and rewrite work with an explicit subprocess environment. Evidence: `server/src/adapters/git/simple-git.ts` (`gitAt`, `scrubRemote`) and `npm test -- test/git-adapter-safety.test.ts -t 'scrubs a PAT'` from `server/`.
@@ -121,6 +124,10 @@ Record verified lessons from server work. Describe the symptom, cause, and reusa
 - 2026-12-06 — `pnpm typecheck` in `server/` and `reviewer-core/` covers only `src/**` (`include` in each `tsconfig.json`), and vitest does not typecheck, so a `PromptParts` or `ReviewInput` shape change surfaced only at runtime in `server/test/prompt-structured.test.ts` and `server/test/prompt-callers.test.ts`. Grep `server/test` for a changed field before relying on a green typecheck.
 
 - 2026-12-06 — In a worktree without `server/.env`, `pnpm db:migrate` exits with `DATABASE_URL is required` because `src/db/migrate.ts` has no default, unlike `config.ts` and `drizzle.config.ts`; pass `DATABASE_URL` explicitly.
+
+- 2026-12-08 — Fastify `preClose` hooks run before `onClose` hooks, and `onClose` hooks run last-registered-first (avvio `_closeQ.unshift`). `buildApp` registers its pool-close `onClose` hook after the modules, so a module `onClose` that waits on database work runs after the pool is closed. Use `preClose` to wait for background work. The own-pool close test in `server/test/onboarding-tour.it.test.ts` was RED with `onClose` and GREEN with `preClose`; see `server/src/modules/onboarding/composition.ts`.
+- 2026-12-08 — `withTimeout` only stops waiting; it does not cancel the provider call. Since commits 2da5fe6 and 7efcb9a, an OpenAI or Anthropic request with `timeoutMs` gets the SDK options `{ timeout, maxRetries: 0 }`, and the adapter retries `APIConnectionError` but not `APIConnectionTimeoutError`. Known gap: two 5xx answers in a row near the deadline can still overlap one call (no overall retry deadline). Evidence: `server/test/llm-adapter-timeout.test.ts`, `server/src/adapters/llm/openai.ts`, `server/src/adapters/llm/anthropic.ts`.
+- 2026-12-08 — `buildApp` registers `@fastify/rate-limit` only when `nodeEnv !== 'test'`, so a route rate limit shows a 429 only on an app built with `NODE_ENV=production`. Evidence: the 429 test in `server/test/onboarding-tour.it.test.ts`.
 
 ## Recurring Errors & Fixes
 

@@ -65,9 +65,15 @@ Record verified lessons from client work. Describe the symptom, cause, and reusa
 - 2026-12-05 — TanStack Query polling (`refetchInterval`) and a `setTimeout` in a hook ran deterministically in a component test with `vi.useFakeTimers({ shouldAdvanceTime: true })` and `await act(async () => { await vi.advanceTimersByTimeAsync(ms) })`, while RTL `findBy`/`waitFor` still progressed. 170 s of fake time at a 1.5 s interval took about 80 ms. Restore with `vi.useRealTimers()` in `afterEach`. Evidence: the resync tests in `client/src/app/repos/[repoId]/pulls/[number]/_components/BlastRadiusCard/BlastRadiusCard.test.tsx`.
 - 2026-12-06 — Testing details for the Context UI. TanStack Query delivers `mutation.reset()` on a later tick, so wrap that assertion in `waitFor`. `fireEvent.click` on a disabled checkbox still toggled it in this jsdom and React 19 setup, so assert `toBeEnabled()` or `toBeDisabled()` explicitly. Match exact multi-line text in a `<pre>` with `getByText(text, { normalizer: (t) => t })`. Components that call `useActiveRepo` need the real `RepoProvider` with mocked `next/navigation`, a stubbed `GET /repos`, and `localStorage` `dd-repo` cleared. Evidence in `client/src/components/project-context/ContextAttachmentsPanel/ContextAttachmentsPanel.test.tsx` and `client/src/app/skills/_components/SkillContextTab.test.tsx`.
 
+- 2026-12-08 — `useFormatter().relativeTime` without `now` logs `ENVIRONMENT_FALLBACK` in the app, because the layout sets no global `now`. Pass `useNow({ updateInterval })`. Tests that set the provider `now` hide it. Evidence: the Onboarding Tour header under `client/src/app/repos/[repoId]/onboarding-tour/`.
+- 2026-12-08 — TanStack `useMutation` `isPending` reaches the button a tick late, so a fast double click sends two requests. Guard double clicks with a ref. Found on the Generate and Regenerate buttons of the Onboarding Tour page.
+- 2026-12-08 — Vitest path filters containing `[repoId]` match nothing, because the brackets are read as a pattern. Filter by a substring such as `onboarding-tour`.
+
 ## Recurring Errors & Fixes
 
 - 2026-12-05 — A test can pass in Vitest but fail `tsc --noEmit` with TS2493 when it reads `mock.calls[0]?.[0]` from a parameterless `vi.fn(() => …)` fetch stub, because the calls are typed as an empty tuple. Declare the argument, as in `vi.fn(async (_url: string) => …)`, following `client/src/app/repos/[repoId]/conventions/_components/ConventionsPanel.test.tsx`. Observed in `client/src/app/repos/[repoId]/pulls/[number]/_components/BlastRadiusCard/BlastRadiusCard.test.tsx`, where the typed stub cleared the error without changing any assertion.
+
+- 2026-12-08 — `activeKeyFor` must match whole path segments. The old `includes('/onboarding')` lit the Onboarding Tour sidebar item on the add-repository page `/onboarding`. Evidence: `client/src/components/app-shell/helpers.ts` (`activeKeyFor`) and its test.
 
 ## Session Notes
 

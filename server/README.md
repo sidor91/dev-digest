@@ -81,6 +81,7 @@ flowchart TB
   subgraph Intel["Repo intelligence"]
     repoIntel["repo-intel<br/>/repos/:id/index-state · /resync"]
     blast["blast<br/>/pulls/:id/blast"]
+    onboarding["onboarding<br/>/repos/:id/onboarding-tour · /generate"]
   end
   subgraph Platform["Platform"]
     settings["settings<br/>/settings · /providers"]
