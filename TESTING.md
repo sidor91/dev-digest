@@ -1,12 +1,12 @@
 # Testing & CI strategy
 
-DevDigest is four independent packages (no workspace), so testing is organised
+DevDigest is five independent packages (no workspace), so testing is organised
 as **one suite per package**, each with its own CI workflow, runner, and path
 filter. A package's suite runs only when that package (or a package it depends
 on at type-check time) changes.
 
 Run the [Onion Architecture check](#onion-architecture) locally for changes
-to either backend package.
+to either backend package. The boundaries of `mcp/` are checked by its own test.
 
 ## Philosophy — typological, not exhaustive
 
@@ -34,6 +34,8 @@ If a test wouldn't catch a class of regression we care about, we don't write it.
 | server-integration | `server/` | integration (real Postgres) | vitest | `server-integration.yml` | **yes** |
 | reviewer-core | `reviewer-core/` | unit (engine) | vitest | `reviewer-core.yml` | no |
 | e2e web | `e2e/` | browser e2e (deterministic) | agent-browser + `run.ts` | `e2e-web.yml` | yes (stack) |
+| mcp | `mcp/` | unit, contract, protocol, stdio, architecture | vitest | `mcp.yml`, job `tests` | no |
+| mcp API smoke | `mcp/` | built server against a real seeded API, **CI only** | vitest | `mcp.yml`, job `api-smoke` | yes (Postgres) |
 
 ## What each suite covers
 
@@ -61,12 +63,30 @@ a real seeded stack. The Project Context flows read a throwaway local copy built
 `e2e/fixtures/create-context-checkout.sh` (see
 [e2e/README.md](e2e/README.md#fixture-checkout-for-flows-10-and-11)). No `chat`, no model key.
 
+**mcp** — the local MCP server, hermetic (loopback only). Use cases with stub
+ports, the API client against a fake HTTP API, drift of the server's response
+contracts, tool behavior through a real MCP client in both protocol eras, the
+built command over stdio, and the package's
+[architecture rules](mcp/test/architecture.test.ts). The drift test loads
+contracts from `server/src/vendor/shared`, so `mcp.yml` also runs on changes in
+`server/` and `reviewer-core/` sources.
+
+**mcp API smoke** — the built server against a real API over a migrated and
+seeded database with no provider key or GitHub token. See
+[API smoke](mcp/README.md#api-smoke-ci-only). As of 2026-12-04 it has never run.
+
+> **Do not run the API smoke locally.** `npm run test:api` in `mcp/` ends with a
+> review run, which costs money if the API has a provider key. Its guard refuses
+> to run outside GitHub Actions. Do not get around that refusal, for example by
+> setting `GITHUB_ACTIONS` by hand.
+
 ## Running locally
 
 ```sh
 # per package
 cd client        && pnpm test           # + pnpm typecheck
 cd reviewer-core && npm test
+cd mcp           && npm run typecheck && npm test   # builds first; the API smoke is skipped
 
 # server — the unit/integration split (see note below)
 cd server && pnpm exec vitest run --exclude '**/*.it.test.ts'   # unit, no Docker

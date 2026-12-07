@@ -38,7 +38,7 @@ touch the pipeline internals:
 - `getRepoMap(repoId)` → the cached repo skeleton (fed into the **review prompt**).
 - `getFileRank(repoId, files)` → importance percentile per changed file.
 - `getCallerSignatures(repoId, files, limit)` → callers of changed symbols.
-- `getBlastRadius(repoId, files)` → impacted symbols / callers (used by L04).
+- `getBlastRadius(repoId, files)` → changed symbols with their direct callers (depth 1; `BFS_DEPTH` is not used here). `MAX_CALLERS_PER_SYMBOL` caps the callers of each changed symbol, not the whole list. Its consumer is the `blast` module (`modules/blast/`, `GET /pulls/:id/blast`).
 - `getUnresolvedReferences(repoId, …)` → phantom-symbol detection (used by L06).
 - `getConventionSamples(repoId)` → top-ranked files for convention extraction (L02).
 

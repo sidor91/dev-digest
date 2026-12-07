@@ -3,8 +3,8 @@
 The DevDigest UI: import repos, browse pull requests, run and read AI reviews,
 and author agents. App Router + React Server/Client components, data via
 **TanStack Query** hooks over the Fastify API. (This is the starter surface;
-later milestones add the Skills, Memory, Eval, Blast/Brief, multi-agent, CI, and
-dashboard screens.)
+later milestones add the Skills, Memory, Eval, Brief, multi-agent, CI, and
+dashboard screens. The Blast Radius card on the PR Overview tab has landed.)
 
 - **Stack:** Next.js 15 (App Router), React 19, TanStack Query, `next-intl`
   (messages in `messages/<locale>/*.json`), `recharts`, `mermaid`,

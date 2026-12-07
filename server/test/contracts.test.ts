@@ -69,6 +69,36 @@ describe('AI contracts parse fixtures', () => {
     expect(f.trifecta_components).toContain('exfil_path');
   });
 
+  it('BlastRadius keeps optional degraded / reason / link_sha and rejects an unknown reason', () => {
+    const base = {
+      changed_symbols: [{ name: 'rateLimit', file: 'a.ts', kind: 'function' }],
+      downstream: [],
+      summary: 's',
+    };
+
+    const degraded = BlastRadius.parse({
+      ...base,
+      degraded: true,
+      reason: 'index_partial',
+      link_sha: 'abc123',
+    });
+    expect(degraded).toMatchObject({
+      degraded: true,
+      reason: 'index_partial',
+      link_sha: 'abc123',
+    });
+
+    for (const reason of ['flag_off', 'index_failed', 'index_partial', 'repo_too_large', 'no_data']) {
+      expect(BlastRadius.safeParse({ ...base, degraded: true, reason }).success).toBe(true);
+    }
+
+    // A plain map without the new fields still parses.
+    expect(BlastRadius.safeParse(base).success).toBe(true);
+
+    // An unknown reason is rejected.
+    expect(BlastRadius.safeParse({ ...base, degraded: true, reason: 'stale' }).success).toBe(false);
+  });
+
   it('Intent / BlastRadius / Risks / PrHistory', () => {
     expect(() =>
       Intent.parse({ intent: 'x', in_scope: ['a'], out_of_scope: ['b'] }),

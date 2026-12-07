@@ -3,6 +3,7 @@
 import React from "react";
 import { Button, Icon, LiveLogStream, SectionLabel, type LogLine } from "@devdigest/ui";
 import type { PullIntent, RunEvent } from "@devdigest/shared";
+import { BlastRadiusCard, type BlastRadiusCardProps } from "../BlastRadiusCard";
 import { s } from "./styles";
 import styles from "./OverviewTab.module.css";
 
@@ -14,6 +15,7 @@ interface OverviewTabProps {
   onGenerate?: () => void;
   intentEvents?: RunEvent[];
   intentError?: boolean;
+  blast?: BlastRadiusCardProps;
 }
 
 function safeSourceUrl(url: string | null): string | undefined {
@@ -26,48 +28,51 @@ function safeSourceUrl(url: string | null): string | undefined {
   }
 }
 
-export function OverviewTab({ prBody, intent, generating = false, generationError = false, onGenerate, intentEvents = [], intentError = false }: OverviewTabProps) {
+export function OverviewTab({ prBody, intent, generating = false, generationError = false, onGenerate, intentEvents = [], intentError = false, blast }: OverviewTabProps) {
   const status = intent?.status;
   const pending = generating && (!intent || status === "not_generated");
   return (
     <>
-      <section className={styles.card} aria-label="PR intent">
-        <SectionLabel icon="Target">Intent</SectionLabel>
-        <Button kind="secondary" size="sm" onClick={onGenerate} disabled={generating}>Generate or update Intent</Button>
-        {generationError && <p role="alert" className={styles.message}>Could not update intent. Try again.</p>}
-        {intentEvents.length > 0 && <LiveLogStream log={intentEvents.map((event) => ({ t: event.t, k: event.kind as LogLine['k'], m: event.msg }))} running={generating} height={120} />}
-        {intentEvents.length === 0 && intent?.model_call && <div className={styles.sources}>
-          <h3>Intent model call</h3>
-          <p className={styles.message}>{intent.model_call.model} · estimated {intent.model_call.estimated_tokens} tokens</p>
-          <p className={styles.message}>Prompt blocks: {intent.model_call.blocks.join(', ')}</p>
-          <p className={styles.message}>Source IDs: {intent.model_call.source_ids.join(', ') || 'None'}</p>
-        </div>}
-        {generating && !pending && <p role="status" className={styles.message}>Updating intent…</p>}
-        {pending ? (
-          <p role="status" className={styles.message}>Preparing intent…</p>
-        ) : intentError ? (
-          <p role="alert" className={styles.message}>Could not load intent. Refresh to try again.</p>
-        ) : !intent ? (
-          <p role="status" className={styles.message}>Loading intent…</p>
-        ) : status === "not_generated" ? (
-          <p className={styles.message}>Generate intent to see the intended scope.</p>
-        ) : status === "unavailable" ? (
-          <div><p className={styles.status}>Intent unavailable</p><p className={styles.message}>{intent.reason ?? "Intent could not be prepared for this review."}</p><Sources sources={intent.sources} /></div>
-        ) : (
-          <>
-            {status === "incomplete" && <p className={styles.status}>Incomplete sources</p>}
-            {intent.reason && <p className={styles.message}>{intent.reason}</p>}
-            {(intent.summary ?? intent.intent) && <p className={styles.motivation}>{intent.summary ?? intent.intent}</p>}
-            {intent.confidence && <p className={styles.confidence}>{intent.confidence} confidence</p>}
-            <div className={styles.scopeGrid}>
-              <Scope kind="in" items={intent.in_scope} />
-              <Scope kind="out" items={intent.out_of_scope} />
-            </div>
-            <RiskAreas risks={intent.risk_area_details ?? intent.risk_areas.map((label) => ({ label, level: null }))} />
-            <Sources sources={intent.sources} />
-          </>
-        )}
-      </section>
+      <div className={styles.cardsRow}>
+        <section className={styles.card} aria-label="PR intent">
+          <SectionLabel icon="Target">Intent</SectionLabel>
+          <Button kind="secondary" size="sm" onClick={onGenerate} disabled={generating}>Generate or update Intent</Button>
+          {generationError && <p role="alert" className={styles.message}>Could not update intent. Try again.</p>}
+          {intentEvents.length > 0 && <LiveLogStream log={intentEvents.map((event) => ({ t: event.t, k: event.kind as LogLine['k'], m: event.msg }))} running={generating} height={120} />}
+          {intentEvents.length === 0 && intent?.model_call && <div className={styles.sources}>
+            <h3>Intent model call</h3>
+            <p className={styles.message}>{intent.model_call.model} · estimated {intent.model_call.estimated_tokens} tokens</p>
+            <p className={styles.message}>Prompt blocks: {intent.model_call.blocks.join(', ')}</p>
+            <p className={styles.message}>Source IDs: {intent.model_call.source_ids.join(', ') || 'None'}</p>
+          </div>}
+          {generating && !pending && <p role="status" className={styles.message}>Updating intent…</p>}
+          {pending ? (
+            <p role="status" className={styles.message}>Preparing intent…</p>
+          ) : intentError ? (
+            <p role="alert" className={styles.message}>Could not load intent. Refresh to try again.</p>
+          ) : !intent ? (
+            <p role="status" className={styles.message}>Loading intent…</p>
+          ) : status === "not_generated" ? (
+            <p className={styles.message}>Generate intent to see the intended scope.</p>
+          ) : status === "unavailable" ? (
+            <div><p className={styles.status}>Intent unavailable</p><p className={styles.message}>{intent.reason ?? "Intent could not be prepared for this review."}</p><Sources sources={intent.sources} /></div>
+          ) : (
+            <>
+              {status === "incomplete" && <p className={styles.status}>Incomplete sources</p>}
+              {intent.reason && <p className={styles.message}>{intent.reason}</p>}
+              {(intent.summary ?? intent.intent) && <p className={styles.motivation}>{intent.summary ?? intent.intent}</p>}
+              {intent.confidence && <p className={styles.confidence}>{intent.confidence} confidence</p>}
+              <div className={styles.scopeGrid}>
+                <Scope kind="in" items={intent.in_scope} />
+                <Scope kind="out" items={intent.out_of_scope} />
+              </div>
+              <RiskAreas risks={intent.risk_area_details ?? intent.risk_areas.map((label) => ({ label, level: null }))} />
+              <Sources sources={intent.sources} />
+            </>
+          )}
+        </section>
+        {blast && <BlastRadiusCard {...blast} />}
+      </div>
       {prBody && (
         <section>
           <SectionLabel icon="MessageSquare">Description</SectionLabel>

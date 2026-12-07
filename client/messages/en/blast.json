@@ -1,18 +1,38 @@
 {
+  "title": "Blast radius",
+  "directOnly": "Direct callers only. Transitive impact is not checked.",
+  "loading": "Loading blast radius…",
+  "error": "Could not load the blast radius.",
+  "endpointsLabel": "Affected endpoints",
+  "cronsLabel": "Affected crons",
   "stat": {
-    "symbols": "symbols",
-    "callers": "callers",
-    "endpoints": "endpoints",
-    "crons": "cron/jobs"
+    "label": "Blast radius counts",
+    "symbols": "{count, plural, one {symbol} other {symbols}}",
+    "callers": "{count, plural, one {caller} other {callers}}",
+    "endpoints": "{count, plural, one {endpoint} other {endpoints}}",
+    "crons": "{count, plural, one {cron} other {crons}}"
   },
   "view": {
     "tree": "tree",
     "graph": "graph"
   },
-  "callerCount": "{count} callers",
+  "callerCount": "{count, plural, one {# caller} other {# callers}}",
   "noDownstream": "{count} changed symbol(s), no downstream callers found.",
   "graph": {
     "empty": "No downstream callers to graph.",
     "ariaLabel": "Blast radius graph"
-  }
+  },
+  "degraded": {
+    "label": "Incomplete blast radius",
+    "reason": {
+      "flag_off": "Repository intelligence is turned off, so callers were not looked up.",
+      "index_failed": "The repository index failed to build, so callers may be missing.",
+      "index_partial": "The repository index is only partial, so some callers may be missing.",
+      "repo_too_large": "The repository is too large to index, so callers may be missing.",
+      "no_data": "There is no index data for this pull request's changes, so callers may be missing."
+    }
+  },
+  "resync": "Resync index",
+  "resyncing": "Resyncing…",
+  "resyncTimeout": "The reindex has not finished yet. Reload the page in a few minutes to see the updated map."
 }

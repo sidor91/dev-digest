@@ -26,8 +26,8 @@ documentation and report the result to the caller.
 3. Update the existing owner document when possible. Use the root README
    for project setup and overview, package READMEs for package maps, and
    root docs/ for material spanning packages. Document internal mechanisms
-   in client/docs/, server/docs/, reviewer-core/docs/, or e2e/docs/ as
-   appropriate. PRDs and ADRs live in docs/prd/ and docs/adr/. Feature
+   in client/docs/, server/docs/, reviewer-core/docs/, mcp/docs/, or
+   e2e/docs/ as appropriate. PRDs and ADRs live in docs/prd/ and docs/adr/. Feature
    specs live where docs/specs/README.md#where-a-feature-spec-lives says:
    the specs/ folder of the one package they change, or docs/specs/. Follow
    docs/specs/README.md and the templates there. e2e/specs/ holds

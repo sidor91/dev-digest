@@ -31,6 +31,10 @@ caller.
    stub ports or the existing stub LLMProvider for isolated behavior. Use
    the shared real-Postgres fixture and *.it.test.ts for database behavior.
    For a browser journey, use e2e/AGENTS.md and the isolated runner.
+   For mcp coverage, use onion-architecture by analogy, zod for schemas, and
+   the existing Vitest setup with stub ports, the fake HTTP API
+   (mcp/test/fake-api.ts), or the in-process protocol helpers in
+   mcp/test/support/. Never run `npm run test:api` in mcp/: it is CI-only.
 3. Write a focused test through the chosen interface. Derive expected values
    from the requirement and use project fixtures and mocks for external
    dependencies. Run the targeted package check before implementation.

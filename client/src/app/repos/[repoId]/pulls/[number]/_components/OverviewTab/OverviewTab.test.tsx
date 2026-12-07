@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { NextIntlClientProvider } from 'next-intl';
 import type { PullIntent } from '@devdigest/shared';
+import blastMessages from '../../../../../../../../messages/en/blast.json';
 import { OverviewTab } from './OverviewTab';
 
 afterEach(cleanup);
@@ -79,5 +82,24 @@ describe('PR overview intent', () => {
     expect(screen.getByText('Intent unavailable')).toBeInTheDocument();
     expect(screen.getByText('Classifier failed')).toBeInTheDocument();
     expect(screen.getByRole('listitem')).toHaveTextContent('API specification · blocked · Network policy blocked the document');
+  });
+
+  it('places the Blast radius card beside the Intent card', () => {
+    const fetch = vi.fn((_url: string) => new Promise<Response>(() => {}));
+    vi.stubGlobal('fetch', fetch);
+    const query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ blast: blastMessages }}>
+        <QueryClientProvider client={query}>
+          <OverviewTab prBody={null} intent={intent}
+            blast={{ prId: 'pr-1', repoId: 'repo-1', headSha: 'head-sha', repoFullName: 'acme/api' }} />
+        </QueryClientProvider>
+      </NextIntlClientProvider>,
+    );
+    const blast = screen.getByRole('region', { name: 'Blast radius' });
+    const pullIntent = screen.getByRole('region', { name: 'PR intent' });
+    expect(blast.parentElement).toBe(pullIntent.parentElement);
+    expect(String(fetch.mock.calls[0]?.[0])).toContain('/pulls/pr-1/blast');
+    vi.unstubAllGlobals();
   });
 });
