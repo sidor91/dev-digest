@@ -8,6 +8,7 @@ import {
   PERFORMANCE_REVIEWER_PROMPT,
 } from './seed-prompts.js';
 import { seedTestQualityReviewer } from './seed-test-quality.js';
+import { seedOnboardingTour } from './seed-onboarding.js';
 
 /** Default provider/model for the built-in reviewer agents. */
 const DEFAULT_PROVIDER = 'openrouter' as const;
@@ -102,6 +103,9 @@ async function seedDefaultWorkspace(db: Parameters<Parameters<Db['transaction']>
       .returning();
   }
   const repoId = repo!.id;
+
+  // ---- demo onboarding tour (a real generation is never overwritten) ----
+  await seedOnboardingTour(db, repoId);
 
   // ---- PR #482 (rate limiting) ----
   let [pr] = await db
