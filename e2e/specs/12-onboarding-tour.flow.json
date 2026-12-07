@@ -13,8 +13,11 @@
     { "cmd": ["wait", "--text", "How to run locally"], "label": "the run section renders" },
     { "cmd": ["wait", "--text", "Guided reading path"], "label": "the reading path section renders" },
     { "cmd": ["wait", "--text", "First tasks"], "label": "the first tasks section renders" },
+    { "cmd": ["wait", "--text", "small Fastify service"], "label": "the seeded architecture summary renders" },
     { "cmd": ["wait", "--text", "src/middleware/ratelimit.ts"], "label": "a seeded critical path is listed" },
+    { "cmd": ["wait", "--text", "Setup steps and the service overview."], "label": "a seeded reading-path reason is listed" },
     { "cmd": ["wait", "--text", "Commands come from the repository files. Review them before you run them."], "label": "the run commands carry the review warning" },
-    { "cmd": ["wait", "--text", "Retry failed deliveries with a backoff."], "label": "a seeded first task is listed" }
+    { "cmd": ["wait", "--text", "Retry failed deliveries with a backoff."], "label": "a seeded first task is listed" },
+    { "cmd": ["wait", "--text", "This repository has no local copy yet."], "label": "Generate is unavailable with the not_cloned reason" }
   ]
 }
