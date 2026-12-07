@@ -8,7 +8,9 @@ import {
   PrHistory,
   SmartDiff,
   Conformance,
-  Onboarding,
+  OnboardingTour,
+  OnboardingTourState,
+  OnboardingGenerateAccepted,
   EvalRun,
   MemoryItem,
   RunTrace,
@@ -151,18 +153,13 @@ describe('AI contracts parse fixtures', () => {
     expect(d.groups[0]!.role).toBe('core');
   });
 
-  it('Conformance / Onboarding / EvalRun / MemoryItem', () => {
+  it('Conformance / EvalRun / MemoryItem', () => {
     expect(() =>
       Conformance.parse({
         spec_id: 's1',
         spec_title: 'Spec',
         items: [{ requirement: 'r', status: 'implemented' }],
         completeness_pct: 80,
-      }),
-    ).not.toThrow();
-    expect(() =>
-      Onboarding.parse({
-        sections: [{ kind: 'architecture', title: 'T', body: 'b', links: [] }],
       }),
     ).not.toThrow();
     expect(() =>
@@ -354,5 +351,92 @@ describe('project context API contracts', () => {
     }
     expect(ContextAttachments.safeParse({ attachments: [{ repo_id: repoId, path: `docs/${'a'.repeat(1019)}` }] }).success)
       .toBe(true);
+  });
+});
+
+describe('Onboarding tour wire contract', () => {
+  const tour = () => ({
+    commit_sha: 'a'.repeat(40),
+    files_indexed: 120,
+    generated_at: '2026-12-07T10:00:00.000Z',
+    model: 'gpt-4o-mini',
+    tokens_in: 12000,
+    tokens_out: 900,
+    cost_usd: 0.0123,
+    architecture: { summary_md: '# Overview', diagram: 'flowchart LR\n  A --> B' },
+    critical_paths: [{ path: 'src/server.ts', importers: 7, reason: 'Boots the API' }],
+    run_steps: [{ folder: '', command: 'pnpm install', note: null, source_path: 'package.json' }],
+    reading_path: [{ path: 'src/server.ts', reason: null }],
+    first_tasks: [{ path: 'src/a.ts', line: 12, marker: 'TODO', text: 'TODO: tidy up' }],
+  });
+  const state = (over: Record<string, unknown> = {}) => ({
+    availability: { can_generate: true, reason: null },
+    generation: { status: 'idle', error: null },
+    out_of_date: false,
+    tour: tour(),
+    ...over,
+  });
+
+  it('parses a full OnboardingTour', () => {
+    expect(OnboardingTour).toBeDefined();
+    expect(OnboardingTour.safeParse(tour()).success).toBe(true);
+  });
+
+  it('parses an unknown cost (cost_usd null)', () => {
+    expect(OnboardingTour.safeParse({ ...tour(), cost_usd: null }).success).toBe(true);
+  });
+
+  it('parses the root folder as an empty string', () => {
+    const t = tour();
+    t.run_steps[0]!.folder = '';
+    expect(OnboardingTour.safeParse(t).success).toBe(true);
+  });
+
+  it('rejects a lower-case marker', () => {
+    const t = tour();
+    (t.first_tasks[0] as { marker: string }).marker = 'todo';
+    expect(OnboardingTour.safeParse(t).success).toBe(false);
+  });
+
+  it('rejects a sixth critical path', () => {
+    const t = tour();
+    t.critical_paths = Array.from({ length: 6 }, (_, i) => ({
+      path: `src/f${i}.ts`,
+      importers: i,
+      reason: null,
+    }));
+    expect(OnboardingTour.safeParse(t).success).toBe(false);
+  });
+
+  it('parses a page state with no tour and an unavailable reason', () => {
+    const s = state({
+      availability: { can_generate: false, reason: 'repo_intel_off' },
+      tour: null,
+    });
+    expect(OnboardingTourState.safeParse(s).success).toBe(true);
+  });
+
+  it('rejects an unknown availability reason', () => {
+    const s = state({ availability: { can_generate: false, reason: 'nope' } });
+    expect(OnboardingTourState.safeParse(s).success).toBe(false);
+  });
+
+  it('parses a failed generation with an error code and the accepted response', () => {
+    const generation = {
+      status: 'failed',
+      error: { code: 'missing_api_key', message: 'Add an API key in Settings.' },
+    };
+    expect(OnboardingTourState.safeParse(state({ generation })).success).toBe(true);
+    expect(OnboardingGenerateAccepted.safeParse({ generation }).success).toBe(true);
+    expect(
+      OnboardingGenerateAccepted.safeParse({
+        generation: { status: 'running', error: null },
+      }).success,
+    ).toBe(true);
+    expect(
+      OnboardingGenerateAccepted.safeParse({
+        generation: { status: 'failed', error: { code: 'bogus', message: 'x' } },
+      }).success,
+    ).toBe(false);
   });
 });
