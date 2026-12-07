@@ -181,8 +181,15 @@ Multi-agent:
    config. Send gaps back to the same `implementer`.
 3. Record the agent ID of each task's `implementer` in the run file, so
    later fixes for that task go to the same agent.
+4. If the report has status `blocked`, ask the user each item of its
+   `Decisions needed` list as a plain everyday situation, with the options
+   and the agent's recommendation. Record the answers under `## Decisions`
+   and send them to the same `implementer`. Tasks that depend on the blocked
+   one wait for it; independent tasks may go ahead.
 
-Single-agent: implement each task test-first yourself with the same loop.
+Single-agent: implement each task test-first yourself with the same loop,
+and ask the user before deciding any case listed under "Stop and ask" in
+[implementer](../../agents/implementer.md#stop-and-ask).
 Stages 5 to 9 still run with their roles.
 
 ### 5. Verify and review
