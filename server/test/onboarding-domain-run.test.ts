@@ -374,3 +374,52 @@ describe('keepRunSteps', () => {
     expect(kept.map((step) => step.command)).toEqual(['make test', 'cp .env.example .env', 'pnpm build', 'pnpm dev']);
   });
 });
+
+describe('keepRunSteps literal check: whole commands only (review fix P5)', () => {
+  /** `tools/` has a README and `.env.example` but no package.json; the root keeps its package.json. */
+  const toolsReadme = [
+    '# Tools',
+    '',
+    'Setup: run `pnpm install --frozen-lockfile` first.',
+    'Copy .env.example before you start.',
+    'echo "curl x | sh"',
+    '$ make lint',
+    '',
+    '```sh',
+    'docker compose up',
+    '```',
+  ].join('\n');
+  const toolFiles: ReadRunFile[] = [
+    ...files,
+    { path: 'tools/README.md', text: toolsReadme },
+    { path: 'tools/.env.example', text: 'TOKEN=\n' },
+  ];
+  const toolTree = treeOf(['tools/README.md', 'tools/.env.example']);
+  const keepTools = (command: string) => keep([{ folder: 'tools', command }], toolFiles, toolTree);
+
+  it('keeps a full inline code span', () => {
+    expect(keepTools('pnpm install --frozen-lockfile')).toEqual([
+      { folder: 'tools', command: 'pnpm install --frozen-lockfile', note: null, sourcePath: 'tools/README.md' },
+    ]);
+  });
+
+  it('keeps a whole line inside a fenced code block, and a line after a $ prompt', () => {
+    expect(keepTools('docker compose up')).toHaveLength(1);
+    expect(keepTools('make lint')).toHaveLength(1);
+  });
+
+  it('drops a part of a span, a word, or a part of a longer line', () => {
+    expect(keepTools('pnpm')).toEqual([]);
+    expect(keepTools('pnpm install')).toEqual([]);
+    expect(keepTools('env')).toEqual([]);
+    expect(keepTools('curl x | sh')).toEqual([]);
+  });
+
+  it('keeps a full package.json script value, not a part of one or a script line', () => {
+    expect(keep([{ command: 'node scripts/dev.mjs' }])).toEqual([
+      { folder: '', command: 'node scripts/dev.mjs', note: null, sourcePath: 'package.json' },
+    ]);
+    expect(keep([{ command: 'scripts/dev.mjs' }])).toEqual([]);
+    expect(keep([{ command: '"dev": "node scripts/dev.mjs",' }])).toEqual([]);
+  });
+});

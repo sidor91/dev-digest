@@ -18,7 +18,7 @@ import {
 /**
  * The run-step check (AC-42, AC-43): the model proposes run steps, and the
  * system keeps only those whose command a run file of the step's folder
- * contains literally or declares as a target. Model output is untrusted.
+ * states as a whole command or declares as a target. Model output is untrusted.
  */
 
 /** A run file that was read, with its `runFileText` text. */
@@ -79,8 +79,9 @@ export function runFolders(files: readonly ReadRunFile[], tree: readonly TreeFil
  * Keeps the model's run steps that pass the check, in the model's order. A
  * step is kept when its folder (spaces and trailing slashes trimmed) is the
  * root or a one-level folder with run files, its trimmed command is not
- * empty, and either a run file of that folder contains the command literally
- * or the command runs a target the folder declares (`declaredSource`).
+ * empty, and either a run file of that folder states the command as a whole
+ * command (`wholeCommands`) or the command runs a target the folder declares
+ * (`declaredSource`).
  * Everything else is dropped, including steps for deeper folders and
  * commands that only another folder declares.
  */
@@ -107,9 +108,67 @@ function normalizeFolder(folder: string): string {
   return trimmed.slice(0, end);
 }
 
-/** The first run file of the folder whose text contains the command. */
+/** The first run file of the folder that has the command as a whole command. */
 function literalSource(folder: RunFolder, command: string): string | null {
-  return folder.files.find((file) => file.text.includes(command))?.path ?? null;
+  return folder.files.find((file) => cachedWholeCommands(file).has(command))?.path ?? null;
+}
+
+/** Each run file is split once, however many steps the model proposes. */
+const wholeCommandCache = new WeakMap<ReadRunFile, Set<string>>();
+
+function cachedWholeCommands(file: ReadRunFile): Set<string> {
+  let commands = wholeCommandCache.get(file);
+  if (commands === undefined) {
+    commands = wholeCommands(file);
+    wholeCommandCache.set(file, commands);
+  }
+  return commands;
+}
+
+/**
+ * The whole commands a run file states (review fix P5), each trimmed, with a
+ * leading `$ ` prompt removed: for `package.json` every string value of its
+ * `scripts` object (the `runFileText` JSON); for any other run file every
+ * line, including lines inside fenced code blocks, and every full inline
+ * code span between a pair of backticks on one line. A part of a line or a
+ * part of a span is not a whole command.
+ */
+export function wholeCommands(file: ReadRunFile): Set<string> {
+  const commands = new Set<string>();
+  const add = (text: string) => {
+    const command = withoutPrompt(text.trim());
+    if (command !== '') commands.add(command);
+  };
+  if (baseName(file.path) === PACKAGE_JSON) {
+    for (const value of Object.values(scriptsOf(file.text))) if (typeof value === 'string') add(value);
+    return commands;
+  }
+  for (const rawLine of file.text.split('\n')) {
+    const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
+    add(line);
+    const parts = line.split('`');
+    // Odd parts lie between a pair of backticks; a last odd part without its closing backtick is no span.
+    for (let index = 1; index < parts.length - 1; index += 2) add(parts[index]!);
+  }
+  return commands;
+}
+
+function withoutPrompt(text: string): string {
+  return text.startsWith('$ ') ? text.slice(2).trim() : text;
+}
+
+function scriptsOf(scriptsText: string): Record<string, unknown> {
+  try {
+    const parsed: unknown = JSON.parse(scriptsText);
+    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function baseName(path: string): string {
+  const slash = path.lastIndexOf('/');
+  return slash === -1 ? path : path.slice(slash + 1);
 }
 
 /** Bare `<pm> <script>` is accepted for these managers only (AC-43). */
