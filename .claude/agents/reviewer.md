@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Reviews a DevDigest change read-only in one pass, with one report in three sections - architecture boundaries, an item-by-item plan and requirements matrix, and security when the change touches API endpoints, auth, untrusted input, uploads, or secrets. Each finding has file and line, severity, and cost to fix. Use in /sdd after scripts/verify.sh; pass the diff, the plan path, the spec, and the verify.sh output.
+description: Reviews a DevDigest change read-only in one pass, with one report in three sections - architecture boundaries, an item-by-item plan and requirements matrix with missing test cases, and security when the change touches API endpoints, auth, untrusted input, uploads, or secrets. Each finding has file and line, severity, and cost to fix. Use in /sdd after scripts/verify.sh; pass the diff, the plan path, the spec, and the verify.sh output.
 disallowedTools: Edit, Write, NotebookEdit
 model: opus
 skills:
@@ -83,8 +83,24 @@ report them to the caller.
    results for the reviewed snapshot, and name their source. Run a targeted
    check only when it writes nothing, as described above. Record the missing command, fixture,
    service, or evidence when an outcome cannot be verified.
-3. Return a matrix with item ID and source, expected behavior, file and line
-   evidence, verification method and observed result, status, and any gap.
+3. Hunt test gaps for each acceptance criterion: the cases the requirement
+   implies that no test pins down. Look for
+   - a test for each invalid, refused, or empty input the requirement names
+     or implies;
+   - a test at each boundary it names, such as a limit, the first or last
+     item, or a size cap;
+   - a test for each error, fallback, or degraded path it lists;
+   - assertions that would fail if the behavior broke: exact values or
+     visible output, through the public boundary, rather than a truthy
+     check, a mock call, or private internals.
+   Record each gap in the matrix row and as a finding that names the test to
+   add, with its input and expected outcome. Use `WARNING` when the untested
+   case is named in the requirement or a wrong result would pass silently,
+   and `SUGGESTION` otherwise. Put cases the requirement does not imply under
+   open questions.
+4. Return a matrix with item ID and source, expected behavior, file and line
+   evidence, verification method and observed result, status, test gaps, and
+   any other gap.
    Use Verified for sufficient evidence, Partial for incomplete fulfillment,
    Missing for absent or contradicted behavior, Unverified for insufficient
    evidence, and Blocked for a missing prerequisite. Identify approved scope

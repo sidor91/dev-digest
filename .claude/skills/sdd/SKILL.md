@@ -216,7 +216,8 @@ Stages 5 to 9 still run with their roles.
    branch is missing. Show the message to the user and ask how to continue.
 5. Launch one `reviewer` with the diff, the plan path, the spec, and the
    latest `scripts/verify.sh` output. It reviews architecture boundaries,
-   checks every plan item and acceptance criterion, and reviews security
+   checks every plan item and acceptance criterion, names the tests that
+   are missing for each criterion, and reviews security
    when the change touches API endpoints, authentication, authorization,
    untrusted input, uploads, or secrets. It returns one report with three
    sections.
