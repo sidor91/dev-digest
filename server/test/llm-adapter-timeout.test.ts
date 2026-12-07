@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
+import AnthropicSdk from '@anthropic-ai/sdk';
+import OpenAISdk from 'openai';
 import { AnthropicProvider } from '../src/adapters/llm/anthropic.js';
 import { OpenAIProvider } from '../src/adapters/llm/openai.js';
 
@@ -87,5 +89,76 @@ describe.each([
     const { provider, options } = make();
     await provider.complete({ model: 'm', messages });
     expect(options).toEqual([undefined]);
+  });
+});
+
+/**
+ * With `timeoutMs` set the SDK makes no retries of its own (`maxRetries: 0`),
+ * so the adapter's `withRetry` must retry a dropped connection itself. A
+ * connection timeout must still end the call: retrying it would start a new
+ * billed request after the caller's deadline.
+ */
+type ConnectionErrors = { connection: () => Error; timeout: () => Error };
+
+function failingOnce(provider: object, kind: 'openai' | 'anthropic', error: () => Error, failures: number) {
+  let calls = 0;
+  const create = async () => {
+    calls += 1;
+    if (calls <= failures) throw error();
+    return kind === 'openai'
+      ? { choices: [{ message: { content: JSON.stringify({ ok: true }) } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }
+      : { content: [{ type: 'tool_use', id: 't', name: 'Result', input: { ok: true } }], usage: { input_tokens: 1, output_tokens: 1 } };
+  };
+  (provider as { client: unknown }).client =
+    kind === 'openai' ? { chat: { completions: { create } } } : { messages: { create } };
+  return () => calls;
+}
+
+describe.each([
+  [
+    'OpenAI',
+    'openai' as const,
+    () => new OpenAIProvider('test-key'),
+    {
+      connection: () => new OpenAISdk.APIConnectionError({ message: 'Connection error.' }),
+      timeout: () => new OpenAISdk.APIConnectionTimeoutError(),
+    } satisfies ConnectionErrors,
+  ],
+  [
+    'Anthropic',
+    'anthropic' as const,
+    () => new AnthropicProvider('test-key'),
+    {
+      connection: () => new AnthropicSdk.APIConnectionError({ message: 'Connection error.' }),
+      timeout: () => new AnthropicSdk.APIConnectionTimeoutError(),
+    } satisfies ConnectionErrors,
+  ],
+])('%s adapter: connection errors with SDK retries off', (_name, kind, make, errors) => {
+  it('retries a dropped connection once and succeeds', async () => {
+    const provider = make();
+    const calls = failingOnce(provider, kind, errors.connection, 1);
+    const result = await provider.completeStructured({
+      model: 'm', schemaName: 'Result', schema, messages, timeoutMs: 5000, maxRetries: 0,
+    });
+    expect(result.data).toEqual({ ok: true });
+    expect(calls()).toBe(2);
+  });
+
+  it('leaves connection retries to the SDK when no timeoutMs is set', async () => {
+    const provider = make();
+    const calls = failingOnce(provider, kind, errors.connection, 1);
+    await expect(provider.completeStructured({
+      model: 'm', schemaName: 'Result', schema, messages, maxRetries: 0,
+    })).rejects.toBeInstanceOf(Error);
+    expect(calls()).toBe(1);
+  });
+
+  it('does not retry a connection timeout', async () => {
+    const provider = make();
+    const calls = failingOnce(provider, kind, errors.timeout, 1);
+    await expect(provider.completeStructured({
+      model: 'm', schemaName: 'Result', schema, messages, timeoutMs: 5000, maxRetries: 0,
+    })).rejects.toBeInstanceOf(Error);
+    expect(calls()).toBe(1);
   });
 });
