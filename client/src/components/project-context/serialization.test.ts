@@ -20,8 +20,9 @@ it("mirrors the reviewer-core heading and R1 preamble (AC-20, D10)", () => {
 });
 
 it("escapes delimiter labels like reviewer-core wrapUntrusted (D10)", () => {
-  expect(escapeDelimiterLabel('docs/a"b<c>&d\u0000e\nf\u007f.md'))
-    .toBe("docs/a&quot;b&lt;c&gt;&amp;d\\u0000e\\u000af\\u007f.md");
+  expect(escapeDelimiterLabel('docs/a"b<c>&d\u0000e\nf\u007f.md')).toBe(
+    "docs/a&quot;b&lt;c&gt;&amp;d\\u0000e\\u000af\\u007f.md",
+  );
   expect(escapeDelimiterLabel("docs/architecture.md")).toBe("docs/architecture.md");
 });
 

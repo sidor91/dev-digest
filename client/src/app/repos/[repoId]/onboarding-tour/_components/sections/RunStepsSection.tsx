@@ -44,12 +44,22 @@ export function RunStepsSection({ steps }: { steps: OnboardingTour["run_steps"] 
               <code className={styles.command}>{step.command}</code>
               {step.note && <span className={styles.note}>{step.note}</span>}
             </div>
-            {result?.index === index && (
-              result.ok
-                ? <span className={styles.copied} role="status">{t("copied")}</span>
-                : <span className={styles.copyFailed} role="alert">{t("copyFailed")}</span>
-            )}
-            <IconBtn icon="Copy" label={t("copyCommand")} size={28} onClick={() => copy(step.command, index)} />
+            {result?.index === index &&
+              (result.ok ? (
+                <span className={styles.copied} role="status">
+                  {t("copied")}
+                </span>
+              ) : (
+                <span className={styles.copyFailed} role="alert">
+                  {t("copyFailed")}
+                </span>
+              ))}
+            <IconBtn
+              icon="Copy"
+              label={t("copyCommand")}
+              size={28}
+              onClick={() => copy(step.command, index)}
+            />
           </li>
         ))}
       </ol>

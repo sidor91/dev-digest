@@ -28,9 +28,14 @@ export function SectionCard({ id, title, icon, children }: SectionCardProps) {
           aria-controls={bodyId}
           onClick={() => setExpanded((open) => !open)}
         >
-          <span className={styles.cardIcon} aria-hidden="true"><I size={16} /></span>
+          <span className={styles.cardIcon} aria-hidden="true">
+            <I size={16} />
+          </span>
           <span className={styles.cardTitle}>{title}</span>
-          <span className={expanded ? styles.chevron : `${styles.chevron} ${styles.chevronCollapsed}`} aria-hidden="true">
+          <span
+            className={expanded ? styles.chevron : `${styles.chevron} ${styles.chevronCollapsed}`}
+            aria-hidden="true"
+          >
             <Icon.ChevronDown size={16} />
           </span>
         </button>

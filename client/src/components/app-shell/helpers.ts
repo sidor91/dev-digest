@@ -17,8 +17,7 @@ export function toShellRepo(r: Repo): RepoSummary {
 export function isTextInput(el: EventTarget | null): boolean {
   const node = el as HTMLElement | null;
   return (
-    !!node &&
-    (node.tagName === "INPUT" || node.tagName === "TEXTAREA" || node.isContentEditable)
+    !!node && (node.tagName === "INPUT" || node.tagName === "TEXTAREA" || node.isContentEditable)
   );
 }
 

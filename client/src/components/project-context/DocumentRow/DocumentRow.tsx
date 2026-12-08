@@ -10,7 +10,10 @@ import styles from "./DocumentRow.module.css";
 /** Longest folder text shown in a row; longer folders are shortened in the middle. */
 export const FOLDER_MAX_CHARS = 48;
 
-export type DocumentRowDocument = Pick<ProjectContextDocument, "path" | "name" | "folder" | "type" | "tokens">;
+export type DocumentRowDocument = Pick<
+  ProjectContextDocument,
+  "path" | "name" | "folder" | "type" | "tokens"
+>;
 
 export interface DocumentRowProps {
   document: DocumentRowDocument;
@@ -44,7 +47,9 @@ export function DocumentRow({
   onDrop,
 }: DocumentRowProps) {
   const t = useTranslations("context.document");
-  const folder = document.folder ? truncateMiddle(document.folder, FOLDER_MAX_CHARS) : t("repositoryRoot");
+  const folder = document.folder
+    ? truncateMiddle(document.folder, FOLDER_MAX_CHARS)
+    : t("repositoryRoot");
   const body = (
     <>
       <span className={styles.names}>

@@ -48,7 +48,7 @@ export function useUpdateSkill() {
     onSuccess: async (skill, { patch }) => {
       await qc.cancelQueries({ queryKey: catalogKey });
       qc.setQueryData<Skill[]>(catalogKey, (current) =>
-        current?.map((entry) => entry.id === skill.id ? skill : entry),
+        current?.map((entry) => (entry.id === skill.id ? skill : entry)),
       );
       await Promise.all([
         qc.invalidateQueries({ queryKey: catalogKey }),
@@ -57,7 +57,10 @@ export function useUpdateSkill() {
         // Agents' inherited documents name the skill and follow its enabled flag.
         qc.invalidateQueries({ queryKey: contextAttachmentKeys.agents }),
         ...(patch.enabled !== undefined
-          ? [qc.invalidateQueries({ queryKey: ["agents"] }), qc.invalidateQueries(projectContextLists)]
+          ? [
+              qc.invalidateQueries({ queryKey: ["agents"] }),
+              qc.invalidateQueries(projectContextLists),
+            ]
           : []),
       ]);
     },
@@ -70,7 +73,9 @@ export function useDeleteSkill() {
     mutationFn: (id: string) => api.del<{ ok: boolean }>(`/skills/${id}`),
     onSuccess: async (_, id) => {
       await qc.cancelQueries({ queryKey: catalogKey });
-      qc.setQueryData<Skill[]>(catalogKey, (current) => current?.filter((entry) => entry.id !== id));
+      qc.setQueryData<Skill[]>(catalogKey, (current) =>
+        current?.filter((entry) => entry.id !== id),
+      );
       await Promise.all([
         qc.invalidateQueries({ queryKey: catalogKey }),
         qc.invalidateQueries({ queryKey: ["agent-skills"] }),
@@ -97,7 +102,7 @@ export function useRestoreSkillVersion(id: string) {
     onSuccess: async (skill) => {
       await qc.cancelQueries({ queryKey: catalogKey });
       qc.setQueryData<Skill[]>(catalogKey, (current) =>
-        current?.map((entry) => entry.id === skill.id ? skill : entry),
+        current?.map((entry) => (entry.id === skill.id ? skill : entry)),
       );
       await Promise.all([
         qc.invalidateQueries({ queryKey: catalogKey }),

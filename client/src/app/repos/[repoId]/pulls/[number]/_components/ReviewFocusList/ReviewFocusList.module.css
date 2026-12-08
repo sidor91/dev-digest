@@ -13,7 +13,7 @@
   margin: 0 0 12px;
   font-size: 12px;
   font-weight: 700;
-  letter-spacing: .07em;
+  letter-spacing: 0.07em;
   text-transform: uppercase;
   color: var(--text-muted);
 }
@@ -27,9 +27,25 @@
   font-size: 12px;
   letter-spacing: 0;
 }
-.empty { font-size: 13px; line-height: 1.5; color: var(--text-muted); margin: 0; }
-.skeleton { display: flex; flex-direction: column; gap: 8px; }
-.list { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.empty {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-muted);
+  margin: 0;
+}
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 .item {
   display: block;
   width: 100%;
@@ -43,6 +59,14 @@
   text-align: left;
   color: var(--text-secondary);
 }
-button.item { cursor: pointer; }
-button.item:hover { background: var(--bg-hover); color: var(--text-primary); }
-button.item:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button.item {
+  cursor: pointer;
+}
+button.item:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+button.item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}

@@ -24,8 +24,14 @@ export function ShareLink() {
 
   return (
     <>
-      <Button type="button" icon="Link" onClick={share}>{t("share")}</Button>
-      {state === "copied" && <span className={styles.copied} role="status">{t("linkCopied")}</span>}
+      <Button type="button" icon="Link" onClick={share}>
+        {t("share")}
+      </Button>
+      {state === "copied" && (
+        <span className={styles.copied} role="status">
+          {t("linkCopied")}
+        </span>
+      )}
       {state === "manual" && (
         <input
           type="text"

@@ -8,7 +8,13 @@ import { useProjectContextDocument } from "@/lib/hooks/project-context";
 import styles from "./ProjectContextPage.module.css";
 
 /** Read-only preview of one document; untrusted text goes through the safe `Markdown` renderer. */
-export function DocumentPreview({ repoId, document }: { repoId: string; document: ProjectContextDocument | null }) {
+export function DocumentPreview({
+  repoId,
+  document,
+}: {
+  repoId: string;
+  document: ProjectContextDocument | null;
+}) {
   const t = useTranslations("context.preview");
   return (
     <section className={styles.preview} aria-label={t("label")}>
@@ -21,7 +27,13 @@ export function DocumentPreview({ repoId, document }: { repoId: string; document
   );
 }
 
-function DocumentPreviewBody({ repoId, document }: { repoId: string; document: ProjectContextDocument }) {
+function DocumentPreviewBody({
+  repoId,
+  document,
+}: {
+  repoId: string;
+  document: ProjectContextDocument;
+}) {
   const t = useTranslations("context.preview");
   const file = useProjectContextDocument(repoId, document.path);
   const tokens = file.data?.tokens ?? document.tokens;
@@ -43,16 +55,19 @@ function DocumentPreviewBody({ repoId, document }: { repoId: string; document: P
       {file.isError && (
         <div className={styles.error} role="alert">
           {t("loadError")}{" "}
-          <Button type="button" size="sm" onClick={() => file.refetch()}>{t("retry")}</Button>
+          <Button type="button" size="sm" onClick={() => file.refetch()}>
+            {t("retry")}
+          </Button>
         </div>
       )}
-      {file.data && (file.data.content == null ? (
-        <p className={styles.muted}>{t("unavailable")}</p>
-      ) : (
-        <div className={styles.markdown}>
-          <Markdown>{file.data.content}</Markdown>
-        </div>
-      ))}
+      {file.data &&
+        (file.data.content == null ? (
+          <p className={styles.muted}>{t("unavailable")}</p>
+        ) : (
+          <div className={styles.markdown}>
+            <Markdown>{file.data.content}</Markdown>
+          </div>
+        ))}
     </>
   );
 }

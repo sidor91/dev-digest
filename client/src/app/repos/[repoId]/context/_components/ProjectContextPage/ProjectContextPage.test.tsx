@@ -2,7 +2,11 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, expect, it, vi } from "vitest";
-import type { ProjectContextDocument, ProjectContextFile, ProjectContextList } from "@devdigest/shared";
+import type {
+  ProjectContextDocument,
+  ProjectContextFile,
+  ProjectContextList,
+} from "@devdigest/shared";
 import messages from "../../../../../../../messages/en/context.json";
 import { ProjectContextPage } from "./ProjectContextPage";
 
@@ -16,12 +20,38 @@ const REPO_ID = "6f1d2c3b-0000-4000-8000-000000000001";
 const PATTERN = "**/{specs,docs,insights}/**/*.md **/INSIGHTS.md";
 
 const documents: ProjectContextDocument[] = [
-  { path: "docs/adr/0001-api.md", name: "0001-api.md", folder: "docs/adr", type: "docs", bytes: 4096, tokens: 1234, used_by: 2 },
-  { path: "INSIGHTS.md", name: "INSIGHTS.md", folder: "", type: "insights", bytes: 120, tokens: 1, used_by: 0 },
-  { path: "notes/plan.md", name: "plan.md", folder: "notes", type: null, bytes: 99_999_999, tokens: null, used_by: 1 },
+  {
+    path: "docs/adr/0001-api.md",
+    name: "0001-api.md",
+    folder: "docs/adr",
+    type: "docs",
+    bytes: 4096,
+    tokens: 1234,
+    used_by: 2,
+  },
+  {
+    path: "INSIGHTS.md",
+    name: "INSIGHTS.md",
+    folder: "",
+    type: "insights",
+    bytes: 120,
+    tokens: 1,
+    used_by: 0,
+  },
+  {
+    path: "notes/plan.md",
+    name: "plan.md",
+    folder: "notes",
+    type: null,
+    bytes: 99_999_999,
+    tokens: null,
+    used_by: 1,
+  },
 ];
 
-function readyList(overrides: Partial<Extract<ProjectContextList, { status: "ready" }>> = {}): ProjectContextList {
+function readyList(
+  overrides: Partial<Extract<ProjectContextList, { status: "ready" }>> = {},
+): ProjectContextList {
   return {
     status: "ready",
     pattern: PATTERN,
@@ -48,13 +78,14 @@ function stubApi({
     const method = init?.method ?? "GET";
     calls.push({ method, path: `${url.pathname}${url.search}` });
     const route = url.pathname.replace(`/repos/${REPO_ID}/context`, "");
-    const body = route === "" && method === "GET"
-      ? list(url, init)
-      : route === "/refresh" && method === "POST"
-        ? refresh(url, init)
-        : route === "/document" && method === "GET"
-          ? file(url.searchParams.get("path") ?? "")
-          : undefined;
+    const body =
+      route === "" && method === "GET"
+        ? list(url, init)
+        : route === "/refresh" && method === "POST"
+          ? refresh(url, init)
+          : route === "/document" && method === "GET"
+            ? file(url.searchParams.get("path") ?? "")
+            : undefined;
     if (body instanceof Response) return body;
     if (body === undefined) return Response.json({ error: { code: "not_found" } }, { status: 404 });
     return Response.json(body);
@@ -173,15 +204,22 @@ it("names the pattern in the empty state when no file matches (AC-10)", async ()
 
 it("is view-only: offers only Refresh and document selection and sends only reads plus the refresh (AC-11, AC-7)", async () => {
   const added: ProjectContextDocument = {
-    path: "specs/public-api.md", name: "public-api.md", folder: "specs", type: "specs", bytes: 10, tokens: 5, used_by: 0,
+    path: "specs/public-api.md",
+    name: "public-api.md",
+    folder: "specs",
+    type: "specs",
+    bytes: 10,
+    tokens: 5,
+    used_by: 0,
   };
   const calls = stubApi({
-    refresh: () => readyList({
-      documents: [...documents, added],
-      files: 4,
-      tokens_total: 1240,
-      scanned_at: new Date(Date.now() + 30_000).toISOString(),
-    }),
+    refresh: () =>
+      readyList({
+        documents: [...documents, added],
+        files: 4,
+        tokens_total: 1240,
+        scanned_at: new Date(Date.now() + 30_000).toISOString(),
+      }),
   });
   renderPage();
 
@@ -189,15 +227,23 @@ it("is view-only: offers only Refresh and document selection and sends only read
   expect(await screen.findByRole("heading", { name: "INSIGHTS.md", level: 2 })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
   expect(await rowFor("specs/public-api.md")).toBeTruthy();
-  expect(screen.getByText(/^Indexed:/)).toHaveTextContent("Indexed: 4 files · 1,240 tokens total · last now");
+  expect(screen.getByText(/^Indexed:/)).toHaveTextContent(
+    "Indexed: 4 files · 1,240 tokens total · last now",
+  );
 
-  const documentButtons = screen.getAllByRole("listitem").map((item) => within(item).getByRole("button"));
-  const otherButtons = screen.getAllByRole("button").filter((button) => !documentButtons.includes(button));
+  const documentButtons = screen
+    .getAllByRole("listitem")
+    .map((item) => within(item).getByRole("button"));
+  const otherButtons = screen
+    .getAllByRole("button")
+    .filter((button) => !documentButtons.includes(button));
   expect(otherButtons.map((button) => button.textContent)).toEqual(["Refresh"]);
   expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
   expect(document.querySelector("input, textarea, [contenteditable]")).toBeNull();
-  expect(screen.queryByText(/edit|new file|new folder|upload|rename|delete/i)).not.toBeInTheDocument();
+  expect(
+    screen.queryByText(/edit|new file|new folder|upload|rename|delete/i),
+  ).not.toBeInTheDocument();
 
   const writes = calls.filter(({ method }) => method !== "GET");
   expect(writes).toEqual([{ method: "POST", path: `/repos/${REPO_ID}/context/refresh` }]);

@@ -53,7 +53,19 @@ export function FindingCard({
 
   return (
     <div data-finding-id={f.id} style={s.card(!!focused, sevColor, muted)}>
-      <button type="button" aria-expanded={expanded} onClick={() => setExpanded((e) => !e)} style={{ ...s.header, width: "100%", border: 0, background: "transparent", textAlign: "left", color: "inherit" }}>
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((e) => !e)}
+        style={{
+          ...s.header,
+          width: "100%",
+          border: 0,
+          background: "transparent",
+          textAlign: "left",
+          color: "inherit",
+        }}
+      >
         <div style={s.badgeWrap}>
           <SeverityBadge severity={f.severity as Severity} compact />
         </div>
@@ -64,7 +76,6 @@ export function FindingCard({
             {accepted && <span style={s.acceptedTag}>{t("finding.accepted")}</span>}
             {dismissed && <span style={s.dismissedTag}>{t("finding.dismissed")}</span>}
           </div>
-
         </div>
         <Icon.ChevronDown size={16} style={s.chevron(expanded)} />
       </button>

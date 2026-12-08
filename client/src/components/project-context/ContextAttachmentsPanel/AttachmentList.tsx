@@ -28,7 +28,14 @@ export interface AttachmentListProps {
  * The active repository's documents in run order: attached rows in stored
  * order, then inherited rows, then the rest.
  */
-export function AttachmentList({ repoId, list, draft, inherited, markDirect = false, footer }: AttachmentListProps) {
+export function AttachmentList({
+  repoId,
+  list,
+  draft,
+  inherited,
+  markDirect = false,
+  footer,
+}: AttachmentListProps) {
   const t = useTranslations("context.attachments");
   const [filter, setFilter] = useState("");
   const [previewPath, setPreviewPath] = useState<string | null>(null);
@@ -67,50 +74,71 @@ export function AttachmentList({ repoId, list, draft, inherited, markDirect = fa
           value={filter}
           onChange={setFilter}
         />
-        <p className={styles.count}>{t("attachedCount", { attached: attachedCount, total: list.documents.length })}</p>
+        <p className={styles.count}>
+          {t("attachedCount", { attached: attachedCount, total: list.documents.length })}
+        </p>
       </div>
       {list.documents.length === 0 && rows.attached.length === 0 && rows.inherited.length === 0 ? (
         <p className={styles.hint}>{t("empty", { pattern: list.pattern })}</p>
       ) : (
         <ol className={styles.list} aria-label={t("listLabel")}>
-          {rows.attached.map((row, position) => matches(row.document.path) && (
-            <AttachmentRow
-              key={row.document.path}
-              document={row.document}
-              attached={{
-                index: row.index,
-                position,
-                last: position === rows.attached.length - 1,
-                missing: row.missing,
-                direct: markDirect,
-              }}
-              actions={actions}
-            />
-          ))}
-          {rows.inherited.map((row) => matches(row.document.path) && (
-            <AttachmentRow
-              key={row.document.path}
-              document={row.document}
-              inherited={{ skillName: row.skillName, missing: row.missing }}
-              actions={actions}
-            />
-          ))}
-          {rows.unattached.map((document) => matches(document.path) && (
-            <AttachmentRow key={document.path} document={document} actions={actions} />
-          ))}
+          {rows.attached.map(
+            (row, position) =>
+              matches(row.document.path) && (
+                <AttachmentRow
+                  key={row.document.path}
+                  document={row.document}
+                  attached={{
+                    index: row.index,
+                    position,
+                    last: position === rows.attached.length - 1,
+                    missing: row.missing,
+                    direct: markDirect,
+                  }}
+                  actions={actions}
+                />
+              ),
+          )}
+          {rows.inherited.map(
+            (row) =>
+              matches(row.document.path) && (
+                <AttachmentRow
+                  key={row.document.path}
+                  document={row.document}
+                  inherited={{ skillName: row.skillName, missing: row.missing }}
+                  actions={actions}
+                />
+              ),
+          )}
+          {rows.unattached.map(
+            (document) =>
+              matches(document.path) && (
+                <AttachmentRow key={document.path} document={document} actions={actions} />
+              ),
+          )}
         </ol>
       )}
-      {query && ![...rows.attached, ...rows.inherited, ...rows.unattached.map((document) => ({ document }))]
-        .some(({ document }) => matches(document.path)) && (
-        <p className={styles.hint}>{t("noMatch")}</p>
-      )}
+      {query &&
+        ![
+          ...rows.attached,
+          ...rows.inherited,
+          ...rows.unattached.map((document) => ({ document })),
+        ].some(({ document }) => matches(document.path)) && (
+          <p className={styles.hint}>{t("noMatch")}</p>
+        )}
       <p className={styles.total}>{t("total", { count: total })}</p>
       {footer && <p className={styles.footer}>{footer}</p>}
       {total > list.limit_tokens && (
-        <p className={styles.warning} role="status">{t("overLimit", { total, limit: list.limit_tokens })}</p>
+        <p className={styles.warning} role="status">
+          {t("overLimit", { total, limit: list.limit_tokens })}
+        </p>
       )}
       {previewDocument && (
-        <AttachmentPreview repoId={repoId} document={previewDocument} onClose={() => setPreviewPath(null)} />
+        <AttachmentPreview
+          repoId={repoId}
+          document={previewDocument}
+          onClose={() => setPreviewPath(null)}
+        />
       )}
     </>
   );

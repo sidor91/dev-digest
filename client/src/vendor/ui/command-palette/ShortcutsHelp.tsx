@@ -7,8 +7,20 @@ export function ShortcutsHelp({ open, onClose }: { open: boolean; onClose: () =>
   if (!open) return null;
   const groups = Array.from(new Set(SHORTCUTS.map((s) => s.group)));
   return (
-    <div style={{ position: "fixed", inset: 0, display: "grid", placeItems: "center", zIndex: 60, padding: 28 }}>
-      <div onClick={onClose} style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.5)" }} />
+    <div
+      style={{
+        position: "fixed",
+        inset: 0,
+        display: "grid",
+        placeItems: "center",
+        zIndex: 60,
+        padding: 28,
+      }}
+    >
+      <div
+        onClick={onClose}
+        style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.5)" }}
+      />
       <div
         role="dialog"
         aria-label="Keyboard shortcuts"
@@ -42,7 +54,10 @@ export function ShortcutsHelp({ open, onClose }: { open: boolean; onClose: () =>
               </div>
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 {SHORTCUTS.filter((s) => s.group === g).map((s) => (
-                  <div key={s.label} style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13 }}>
+                  <div
+                    key={s.label}
+                    style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13 }}
+                  >
                     <span style={{ flex: 1, color: "var(--text-secondary)" }}>{s.label}</span>
                     {s.keys.split(" ").map((k, i) => (
                       <Kbd key={i}>{k}</Kbd>

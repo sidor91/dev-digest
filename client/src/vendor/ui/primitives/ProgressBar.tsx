@@ -39,7 +39,14 @@ export function PercentProgress({
   const pct = Math.round(Math.max(0, Math.min(100, value)));
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-      <div style={{ display: "flex", alignItems: "center", fontSize: 13, color: "var(--text-secondary)" }}>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          fontSize: 13,
+          color: "var(--text-secondary)",
+        }}
+      >
         {label && <span style={{ flex: 1 }}>{label}</span>}
         <span className="mono tnum" style={{ fontWeight: 600, color: "var(--text-primary)" }}>
           {pct}%

@@ -2,7 +2,16 @@
 
 import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button, Dropdown, EmptyState, ErrorState, Icon, Skeleton, TextInput, Toggle } from "@devdigest/ui";
+import {
+  Button,
+  Dropdown,
+  EmptyState,
+  ErrorState,
+  Icon,
+  Skeleton,
+  TextInput,
+  Toggle,
+} from "@devdigest/ui";
 import type { Skill, SkillSummary } from "@devdigest/shared";
 import { useSkills, useSkillSummaries, useUpdateSkill } from "@/lib/hooks/skills";
 import { CreateSkill } from "./CreateSkill";
@@ -44,15 +53,21 @@ function SkillCard({
           <span className={styles.skillIcon} style={{ color: skillTypeColors[skill.type] }}>
             <Icon.Sparkles size={14} aria-hidden />
           </span>
-          <span id={labelId} className={styles.skillName}>{skill.name}</span>
+          <span id={labelId} className={styles.skillName}>
+            {skill.name}
+          </span>
         </span>
-        <span id={`${labelId}-description`} className={styles.cardDescription}>{skill.description}</span>
+        <span id={`${labelId}-description`} className={styles.cardDescription}>
+          {skill.description}
+        </span>
         <span className={styles.cardMeta} id={`${labelId}-meta`}>
           <SkillTypeBadge type={skill.type} />
           <span>{t(`source.${skill.source}`)}</span>
         </span>
         <span className={styles.cardSummary} id={`${labelId}-summary`}>
-          <span>{summary ? t("page.agents", { count: summary.used_by }) : t("page.agentsUnavailable")}</span>
+          <span>
+            {summary ? t("page.agents", { count: summary.used_by }) : t("page.agentsUnavailable")}
+          </span>
           <span>{t("page.pullRate", { rate: pullRate })}</span>
           <span>{t("page.acceptRate", { rate: acceptRate })}</span>
         </span>
@@ -106,18 +121,38 @@ export function SkillsCatalog({
           </div>
           <Dropdown
             align="right"
-            trigger={<Button kind="primary" size="sm" icon="Plus">{t("page.addSkill")}</Button>}
+            trigger={
+              <Button kind="primary" size="sm" icon="Plus">
+                {t("page.addSkill")}
+              </Button>
+            }
             items={[
               { label: t("page.create"), icon: "Edit", onClick: () => setCreateMode("manual") },
-              { label: t("page.import"), icon: "Upload", onClick: () => setCreateMode("imported_file") },
+              {
+                label: t("page.import"),
+                icon: "Upload",
+                onClick: () => setCreateMode("imported_file"),
+              },
             ]}
           />
         </div>
-        {skills.isPending && <div className={styles.loading} role="status" aria-label={t("loading")}><Skeleton height={80} /></div>}
-        {skills.isError && !skills.data && (
-          <ErrorState title={t("page.loadError")} body={skills.error.message} onRetry={() => skills.refetch()} />
+        {skills.isPending && (
+          <div className={styles.loading} role="status" aria-label={t("loading")}>
+            <Skeleton height={80} />
+          </div>
         )}
-        {toggle.isError && <p className={styles.error} role="alert">{toggle.error.message}</p>}
+        {skills.isError && !skills.data && (
+          <ErrorState
+            title={t("page.loadError")}
+            body={skills.error.message}
+            onRetry={() => skills.refetch()}
+          />
+        )}
+        {toggle.isError && (
+          <p className={styles.error} role="alert">
+            {toggle.error.message}
+          </p>
+        )}
         {skills.isSuccess && catalog.length > 0 && matches.length === 0 && (
           <p className={styles.muted}>{t("page.noMatch")}</p>
         )}
@@ -153,8 +188,8 @@ export function SkillsCatalog({
                 onSelect(id);
               }}
             />
-          ) : selected && (
-            <SkillEditor key={selected.id} skill={selected} />
+          ) : (
+            selected && <SkillEditor key={selected.id} skill={selected} />
           )}
         </section>
       )}

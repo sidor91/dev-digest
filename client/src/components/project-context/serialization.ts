@@ -26,7 +26,10 @@ export function escapeDelimiterLabel(label: string): string {
     .replaceAll('"', "&quot;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
-    .replace(/[\u0000-\u001f\u007f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+    .replace(
+      /[\u0000-\u001f\u007f]/g,
+      (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
+    );
 }
 
 /**
@@ -36,7 +39,8 @@ export function escapeDelimiterLabel(label: string): string {
 export function serializeProjectContext(paths: readonly string[]): string | null {
   if (paths.length === 0) return null;
   const segments = paths.map(
-    (path) => `<untrusted source="${escapeDelimiterLabel(path)}">\n${CONTENT_PLACEHOLDER}\n</untrusted>`,
+    (path) =>
+      `<untrusted source="${escapeDelimiterLabel(path)}">\n${CONTENT_PLACEHOLDER}\n</untrusted>`,
   );
   return `${PROJECT_CONTEXT_HEADING}\n${PROJECT_CONTEXT_PREAMBLE}\n\n${segments.join("\n\n")}`;
 }

@@ -10,7 +10,11 @@ afterEach(cleanup);
 const m = briefMessages;
 const ITEMS: ReviewFocusItem[] = [
   { file: "src/config.ts", line: 12, reason: "live Stripe key committed in plaintext" },
-  { file: "src/api/public/webhooks.ts", line: 61, reason: "callback_url forwards the account token" },
+  {
+    file: "src/api/public/webhooks.ts",
+    line: 61,
+    reason: "callback_url forwards the account token",
+  },
   { file: "src/api/users.ts", line: 1450, reason: "N+1 query under the new limiter" },
 ];
 
@@ -56,18 +60,31 @@ describe("ReviewFocusList", () => {
 
     expect(screen.getByText(m.focus.empty)).toBeInTheDocument();
     expect(screen.queryByRole("list", { name: m.focus.title })).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: new RegExp(`^${m.focus.title}`) })).toHaveTextContent(`${m.focus.title}0`);
+    expect(
+      screen.getByRole("heading", { name: new RegExp(`^${m.focus.title}`) }),
+    ).toHaveTextContent(`${m.focus.title}0`);
   });
 
   it("renders a model-written reason and path as plain text (AC-48)", () => {
-    renderList({ items: [{ file: "<i>x</i>.ts", line: 3, reason: "<b>bold</b> **strong** <img src=x onerror=alert(1)>" }] });
+    renderList({
+      items: [
+        {
+          file: "<i>x</i>.ts",
+          line: 3,
+          reason: "<b>bold</b> **strong** <img src=x onerror=alert(1)>",
+        },
+      ],
+    });
 
-    expect(within(list()).getByRole("listitem")).toHaveTextContent("<i>x</i>.ts:3 — <b>bold</b> **strong** <img src=x onerror=alert(1)>");
+    expect(within(list()).getByRole("listitem")).toHaveTextContent(
+      "<i>x</i>.ts:3 — <b>bold</b> **strong** <img src=x onerror=alert(1)>",
+    );
     expect(document.querySelector("b, i, img, strong")).toBeNull();
   });
 
   it("shortens a long path in the middle and keeps the full file and line on hover", () => {
-    const long = "src/modules/very/deeply/nested/folder/structure/with/many/levels/rate-limit-middleware.ts";
+    const long =
+      "src/modules/very/deeply/nested/folder/structure/with/many/levels/rate-limit-middleware.ts";
     renderList({ items: [{ file: long, line: 7, reason: "Why" }] });
 
     const button = within(list()).getByRole("button");

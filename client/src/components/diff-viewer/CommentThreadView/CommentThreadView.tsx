@@ -37,12 +37,7 @@ export function CommentThreadView({
           />
         ) : (
           <div>
-            <Button
-              kind="ghost"
-              size="sm"
-              icon="CornerDownRight"
-              onClick={() => setReplying(true)}
-            >
+            <Button kind="ghost" size="sm" icon="CornerDownRight" onClick={() => setReplying(true)}>
               {t("diffViewer.reply")}
             </Button>
           </div>

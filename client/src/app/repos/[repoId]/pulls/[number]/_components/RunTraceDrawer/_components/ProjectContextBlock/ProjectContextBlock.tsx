@@ -10,7 +10,13 @@ import type { ProjectContextTrace } from "@devdigest/shared";
 import { PROMPT_COLORS } from "../../constants";
 import { PromptBlock } from "../PromptBlock";
 
-export function ProjectContextBlock({ block, context }: { block: string; context: ProjectContextTrace }) {
+export function ProjectContextBlock({
+  block,
+  context,
+}: {
+  block: string;
+  context: ProjectContextTrace;
+}) {
   const t = useTranslations("runs");
   const included = context.documents.filter((doc) => doc.status === "read" && doc.text != null);
   return (

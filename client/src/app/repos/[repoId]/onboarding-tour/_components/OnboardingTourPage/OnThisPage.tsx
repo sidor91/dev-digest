@@ -13,7 +13,9 @@ export function OnThisPage() {
   const select = (event: MouseEvent<HTMLAnchorElement>, key: TourSectionKey) => {
     event.preventDefault();
     setActive(key);
-    document.getElementById(sectionDomId(key))?.scrollIntoView({ behavior: "smooth", block: "start" });
+    document
+      .getElementById(sectionDomId(key))
+      ?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
   return (
@@ -24,7 +26,9 @@ export function OnThisPage() {
           <li key={key}>
             <a
               href={`#${sectionDomId(key)}`}
-              className={key === active ? `${styles.tocLink} ${styles.tocLinkActive}` : styles.tocLink}
+              className={
+                key === active ? `${styles.tocLink} ${styles.tocLinkActive}` : styles.tocLink
+              }
               aria-current={key === active ? "location" : undefined}
               onClick={(event) => select(event, key)}
             >

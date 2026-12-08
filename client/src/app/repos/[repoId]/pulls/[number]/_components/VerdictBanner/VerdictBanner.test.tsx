@@ -35,7 +35,13 @@ describe("VerdictBanner (smoke)", () => {
 describe("VerdictBanner without a review (PR Brief)", () => {
   it("shows only the summary when the verdict is null: no verdict label, counts, or score", () => {
     renderWithIntl(
-      <VerdictBanner verdict={null} summary="Adds a rate limiter." score={null} findingsCount={0} blockers={0} />,
+      <VerdictBanner
+        verdict={null}
+        summary="Adds a rate limiter."
+        score={null}
+        findingsCount={0}
+        blockers={0}
+      />,
     );
     expect(screen.getByText("Adds a rate limiter.")).toBeInTheDocument();
     expect(screen.queryByText(/Request changes|Approve|Comment/)).not.toBeInTheDocument();

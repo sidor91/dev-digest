@@ -37,7 +37,11 @@ describe("RiskAreasList", () => {
       risks: [
         risk(),
         risk({ title: "New dependency: ioredis", severity: "medium", file_refs: ["package.json"] }),
-        risk({ title: "Adds Redis round-trip per request", severity: "low", file_refs: ["src/middleware/ratelimit.ts", "src/server.ts"] }),
+        risk({
+          title: "Adds Redis round-trip per request",
+          severity: "low",
+          file_refs: ["src/middleware/ratelimit.ts", "src/server.ts"],
+        }),
       ],
     });
 
@@ -56,7 +60,9 @@ describe("RiskAreasList", () => {
 
   it("shows the explanation only after the risk is expanded with a native, keyboard-operable button (AC-38)", () => {
     renderList();
-    const expand = screen.getByRole("button", { name: "Show explanation for Auth surface touched" });
+    const expand = screen.getByRole("button", {
+      name: "Show explanation for Auth surface touched",
+    });
     expect(expand.tagName).toBe("BUTTON");
     expect(expand).toHaveAttribute("type", "button");
     expect(expand).toHaveAttribute("aria-expanded", "false");
@@ -65,9 +71,13 @@ describe("RiskAreasList", () => {
     fireEvent.click(expand);
 
     expect(screen.getByText(risk().explanation)).toBeVisible();
-    const collapse = screen.getByRole("button", { name: "Hide explanation for Auth surface touched" });
+    const collapse = screen.getByRole("button", {
+      name: "Hide explanation for Auth surface touched",
+    });
     expect(collapse).toHaveAttribute("aria-expanded", "true");
-    expect(document.getElementById(collapse.getAttribute("aria-controls")!)).toHaveTextContent(risk().explanation);
+    expect(document.getElementById(collapse.getAttribute("aria-controls")!)).toHaveTextContent(
+      risk().explanation,
+    );
     fireEvent.click(collapse);
     expect(screen.queryByText(risk().explanation)).not.toBeInTheDocument();
   });
@@ -76,18 +86,26 @@ describe("RiskAreasList", () => {
     const onOpenFile = vi.fn();
     renderList({ onOpenFile });
 
-    fireEvent.click(screen.getByRole("button", { name: "Open src/middleware/ratelimit.ts in Files changed" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Open src/middleware/ratelimit.ts in Files changed" }),
+    );
 
     expect(onOpenFile).toHaveBeenCalledTimes(1);
     expect(onOpenFile).toHaveBeenCalledWith("src/middleware/ratelimit.ts");
   });
 
   it("shows a blast radius file that is not a changed file as plain text without a link (AC-40)", () => {
-    renderList({ risks: [risk({ file_refs: ["src/middleware/ratelimit.ts", "src/api/public/index.ts"] })] });
+    renderList({
+      risks: [risk({ file_refs: ["src/middleware/ratelimit.ts", "src/api/public/index.ts"] })],
+    });
 
     expect(screen.getByText("src/api/public/index.ts")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /src\/api\/public\/index\.ts/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /src\/api\/public\/index\.ts/ })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /src\/api\/public\/index\.ts/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /src\/api\/public\/index\.ts/ }),
+    ).not.toBeInTheDocument();
     expect(screen.getByText("src/api/public/index.ts").closest("button, a")).toBeNull();
   });
 
@@ -100,7 +118,13 @@ describe("RiskAreasList", () => {
 
   it("renders model-written title, explanation, and paths as plain text (AC-48)", () => {
     renderList({
-      risks: [risk({ title: "<b>bold</b> **strong**", explanation: "<img src=x onerror=alert(1)> _em_", file_refs: ["<i>x</i>.ts"] })],
+      risks: [
+        risk({
+          title: "<b>bold</b> **strong**",
+          explanation: "<img src=x onerror=alert(1)> _em_",
+          file_refs: ["<i>x</i>.ts"],
+        }),
+      ],
     });
 
     expect(screen.getByText("<b>bold</b> **strong**")).toBeInTheDocument();
@@ -111,7 +135,8 @@ describe("RiskAreasList", () => {
   });
 
   it("shortens a long path in the middle and keeps the full path on hover", () => {
-    const long = "src/modules/very/deeply/nested/folder/structure/with/many/levels/rate-limit-middleware.ts";
+    const long =
+      "src/modules/very/deeply/nested/folder/structure/with/many/levels/rate-limit-middleware.ts";
     renderList({ risks: [risk({ file_refs: [long] })], changedFiles: [long] });
 
     const button = screen.getByRole("button", { name: `Open ${long} in Files changed` });
@@ -123,7 +148,10 @@ describe("RiskAreasList", () => {
   it("shows a busy Risk areas skeleton while the brief generates (AC-3)", () => {
     renderList({ loading: true });
 
-    expect(screen.getByRole("group", { name: m.riskAreas.title })).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("group", { name: m.riskAreas.title })).toHaveAttribute(
+      "aria-busy",
+      "true",
+    );
     expect(screen.queryByText("Auth surface touched")).not.toBeInTheDocument();
   });
 });

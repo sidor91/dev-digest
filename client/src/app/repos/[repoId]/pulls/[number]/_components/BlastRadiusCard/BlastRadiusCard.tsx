@@ -3,7 +3,13 @@
 import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Icon } from "@devdigest/ui";
-import type { BlastCaller, BlastDegradedReason, BlastRadius, ChangedSymbol, DownstreamImpact } from "@devdigest/shared";
+import type {
+  BlastCaller,
+  BlastDegradedReason,
+  BlastRadius,
+  ChangedSymbol,
+  DownstreamImpact,
+} from "@devdigest/shared";
 import { useBlastResync, usePullBlast } from "@/lib/hooks";
 import { githubBlobUrl } from "@/lib/github-urls";
 import { blastCounts, type BlastCounts } from "./blastCounts";
@@ -17,7 +23,12 @@ export interface BlastRadiusCardProps {
   repoFullName: string | null;
 }
 
-const STAT_ORDER = ["symbols", "callers", "endpoints", "crons"] as const satisfies readonly (keyof BlastCounts)[];
+const STAT_ORDER = [
+  "symbols",
+  "callers",
+  "endpoints",
+  "crons",
+] as const satisfies readonly (keyof BlastCounts)[];
 
 function BlastStats({ counts }: { counts: BlastCounts }) {
   const t = useTranslations("blast");
@@ -25,7 +36,8 @@ function BlastStats({ counts }: { counts: BlastCounts }) {
     <ul className={styles.stats} aria-label={t("stat.label")}>
       {STAT_ORDER.map((key) => (
         <li key={key} className={styles.stat}>
-          <strong className={styles.statCount}>{counts[key]}</strong> <span>{t(`stat.${key}`, { count: counts[key] })}</span>
+          <strong className={styles.statCount}>{counts[key]}</strong>{" "}
+          <span>{t(`stat.${key}`, { count: counts[key] })}</span>
         </li>
       ))}
     </ul>
@@ -35,7 +47,15 @@ function BlastStats({ counts }: { counts: BlastCounts }) {
 /** Kinds that read naturally with a call suffix; classes and types show the bare name. */
 const CALLABLE_KINDS = new Set(["function", "method"]);
 
-function CallerItem({ caller, repoFullName, linkSha }: { caller: BlastCaller; repoFullName: string | null; linkSha: string }) {
+function CallerItem({
+  caller,
+  repoFullName,
+  linkSha,
+}: {
+  caller: BlastCaller;
+  repoFullName: string | null;
+  linkSha: string;
+}) {
   const location = `${caller.file}:${caller.line}`;
   return (
     <li className={styles.caller}>
@@ -57,7 +77,15 @@ function CallerItem({ caller, repoFullName, linkSha }: { caller: BlastCaller; re
 }
 
 /** Endpoints and crons render as separate chip lists; `data-kind` drives their colour. */
-function ChipList({ kind, label, values }: { kind: "endpoint" | "cron"; label: string; values: string[] }) {
+function ChipList({
+  kind,
+  label,
+  values,
+}: {
+  kind: "endpoint" | "cron";
+  label: string;
+  values: string[];
+}) {
   if (values.length === 0) return null;
   return (
     <ul className={styles.chips} aria-label={label}>
@@ -90,18 +118,33 @@ function BlastRow({ impact, callable, repoFullName, linkSha }: BlastRowProps) {
         aria-controls={open ? bodyId : undefined}
         onClick={() => setOpen((value) => !value)}
       >
-        <Icon.ChevronRight size={13} className={open ? `${styles.chevron} ${styles.chevronOpen}` : styles.chevron} aria-hidden="true" />
+        <Icon.ChevronRight
+          size={13}
+          className={open ? `${styles.chevron} ${styles.chevronOpen}` : styles.chevron}
+          aria-hidden="true"
+        />
         <code className={styles.rowSymbol}>{callable ? `${impact.symbol}()` : impact.symbol}</code>
-        <span className={styles.rowCount}>{t("callerCount", { count: impact.callers.length })}</span>
+        <span className={styles.rowCount}>
+          {t("callerCount", { count: impact.callers.length })}
+        </span>
       </button>
       {open && (
         <div id={bodyId} className={styles.rowBody}>
           <ul className={styles.callers}>
             {impact.callers.map((caller, index) => (
-              <CallerItem key={`${caller.file}:${caller.line}-${index}`} caller={caller} repoFullName={repoFullName} linkSha={linkSha} />
+              <CallerItem
+                key={`${caller.file}:${caller.line}-${index}`}
+                caller={caller}
+                repoFullName={repoFullName}
+                linkSha={linkSha}
+              />
             ))}
           </ul>
-          <ChipList kind="endpoint" label={t("endpointsLabel")} values={impact.endpoints_affected} />
+          <ChipList
+            kind="endpoint"
+            label={t("endpointsLabel")}
+            values={impact.endpoints_affected}
+          />
           <ChipList kind="cron" label={t("cronsLabel")} values={impact.crons_affected} />
         </div>
       )}
@@ -131,7 +174,12 @@ function DegradedMarker({ reason, repoId, prId }: DegradedMarkerProps) {
       <strong className={styles.degradedLabel}>{label}</strong>
       <p className={styles.degradedReason}>{t(`degraded.reason.${reason ?? "no_data"}`)}</p>
       {resync.timedOut && <p className={styles.degradedReason}>{t("resyncTimeout")}</p>}
-      <button type="button" className={styles.resync} disabled={resync.isWorking} onClick={resync.start}>
+      <button
+        type="button"
+        className={styles.resync}
+        disabled={resync.isWorking}
+        onClick={resync.start}
+      >
         {resync.isWorking ? t("resyncing") : t("resync")}
       </button>
     </div>
@@ -163,7 +211,11 @@ function BlastBody({ blast, prId, repoId, headSha, repoFullName }: BlastBodyProp
     <>
       <BlastStats counts={blastCounts(blast)} />
       {isDegraded && <DegradedMarker reason={blast.reason} repoId={repoId} prId={prId} />}
-      {showNoCallers && <p className={styles.message}>{t("noDownstream", { count: blast.changed_symbols.length })}</p>}
+      {showNoCallers && (
+        <p className={styles.message}>
+          {t("noDownstream", { count: blast.changed_symbols.length })}
+        </p>
+      )}
       {hasDownstream && (
         <ul className={styles.rows}>
           {blast.downstream.map((impact, index) => (
@@ -189,11 +241,21 @@ export function BlastRadiusCard({ prId, repoId, headSha, repoFullName }: BlastRa
     <section className={styles.card} aria-label={t("title")}>
       <h2 className={styles.title}>{t("title")}</h2>
       {blast.isPending ? (
-        <p role="status" className={styles.message}>{t("loading")}</p>
+        <p role="status" className={styles.message}>
+          {t("loading")}
+        </p>
       ) : blast.isError ? (
-        <p role="alert" className={styles.message}>{t("error")}</p>
+        <p role="alert" className={styles.message}>
+          {t("error")}
+        </p>
       ) : (
-        <BlastBody blast={blast.data} prId={prId} repoId={repoId} headSha={headSha} repoFullName={repoFullName} />
+        <BlastBody
+          blast={blast.data}
+          prId={prId}
+          repoId={repoId}
+          headSha={headSha}
+          repoFullName={repoFullName}
+        />
       )}
     </section>
   );

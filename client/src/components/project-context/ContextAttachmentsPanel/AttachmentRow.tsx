@@ -102,11 +102,20 @@ export function AttachmentRow({
       trailing={
         <>
           {attached?.direct && <span className={styles.source}>{t("direct")}</span>}
-          {inherited && <span className={styles.source}>{t("fromSkill", { name: inherited.skillName })}</span>}
+          {inherited && (
+            <span className={styles.source}>{t("fromSkill", { name: inherited.skillName })}</span>
+          )}
           {missing ? (
-            <span className={styles.missing} title={t("missingHint")}>{t("missing")}</span>
+            <span className={styles.missing} title={t("missingHint")}>
+              {t("missing")}
+            </span>
           ) : (
-            <button type="button" className={styles.previewButton} aria-label={t("previewLabel", { path })} onClick={() => actions.preview(path)}>
+            <button
+              type="button"
+              className={styles.previewButton}
+              aria-label={t("previewLabel", { path })}
+              onClick={() => actions.preview(path)}
+            >
               {t("preview")}
             </button>
           )}
@@ -118,7 +127,15 @@ export function AttachmentRow({
 }
 
 /** Keyboard reordering: a disclosure with Move up and Move down, as in the agent Skills tab. */
-function RowActions({ path, attached, actions }: { path: string; attached: AttachedState; actions: AttachmentRowActions }) {
+function RowActions({
+  path,
+  attached,
+  actions,
+}: {
+  path: string;
+  attached: AttachedState;
+  actions: AttachmentRowActions;
+}) {
   const t = useTranslations("context.attachments");
   return (
     <details

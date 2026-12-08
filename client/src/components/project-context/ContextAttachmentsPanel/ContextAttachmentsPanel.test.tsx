@@ -2,7 +2,12 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, expect, it, vi } from "vitest";
-import type { ContextAttachment, ProjectContextDocument, ProjectContextList, Repo } from "@devdigest/shared";
+import type {
+  ContextAttachment,
+  ProjectContextDocument,
+  ProjectContextList,
+  Repo,
+} from "@devdigest/shared";
 import messages from "../../../../messages/en/context.json";
 import { RepoProvider, useActiveRepo } from "@/lib/repo-context";
 import { useSaveSkillContext, useSkillContext } from "@/lib/hooks/project-context";
@@ -23,16 +28,32 @@ const PATTERN = "**/{specs,docs,insights}/**/*.md **/INSIGHTS.md";
 
 function repo(id: string, name: string): Repo {
   return {
-    id, workspace_id: "w", owner: "acme", name, full_name: `acme/${name}`,
-    default_branch: "main", clone_path: null, last_polled_at: null, created_by: null,
+    id,
+    workspace_id: "w",
+    owner: "acme",
+    name,
+    full_name: `acme/${name}`,
+    default_branch: "main",
+    clone_path: null,
+    last_polled_at: null,
+    created_by: null,
   };
 }
 
-function doc(path: string, tokens: number | null, type: ProjectContextDocument["type"] = null): ProjectContextDocument {
+function doc(
+  path: string,
+  tokens: number | null,
+  type: ProjectContextDocument["type"] = null,
+): ProjectContextDocument {
   const slash = path.lastIndexOf("/");
   return {
-    path, name: path.slice(slash + 1), folder: slash < 0 ? "" : path.slice(0, slash),
-    type, bytes: 100, tokens, used_by: 0,
+    path,
+    name: path.slice(slash + 1),
+    folder: slash < 0 ? "" : path.slice(0, slash),
+    type,
+    bytes: 100,
+    tokens,
+    used_by: 0,
   };
 }
 
@@ -49,12 +70,21 @@ const documentsByRepo: Record<string, ProjectContextDocument[]> = {
 function list(repoId: string, limit = 16000): ProjectContextList {
   const documents = documentsByRepo[repoId]!;
   return {
-    status: "ready", pattern: PATTERN, limit_tokens: limit, scanned_at: "2026-12-06T10:00:00.000Z",
-    files: documents.length, tokens_total: documents.reduce((sum, d) => sum + (d.tokens ?? 0), 0), documents,
+    status: "ready",
+    pattern: PATTERN,
+    limit_tokens: limit,
+    scanned_at: "2026-12-06T10:00:00.000Z",
+    files: documents.length,
+    tokens_total: documents.reduce((sum, d) => sum + (d.tokens ?? 0), 0),
+    documents,
   };
 }
 
-interface Call { method: string; path: string; body?: string }
+interface Call {
+  method: string;
+  path: string;
+  body?: string;
+}
 
 /** Stubs repos, both repositories' lists, documents, and the skill's attachment read and replace. */
 function stubApi({
@@ -68,27 +98,35 @@ function stubApi({
 } = {}) {
   const calls: Call[] = [];
   let stored = saved;
-  vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
-    const url = new URL(input);
-    const method = init?.method ?? "GET";
-    calls.push({ method, path: url.pathname, body: init?.body == null ? undefined : String(init.body) });
-    if (url.pathname === "/repos") return Response.json([repo(REPO_A, "payments"), repo(REPO_B, "billing")]);
-    const repoMatch = url.pathname.match(/^\/repos\/([^/]+)\/context(\/document)?$/);
-    if (repoMatch && !repoMatch[2]) return Response.json(list(repoMatch[1]!, limit));
-    if (repoMatch) {
-      const path = url.searchParams.get("path")!;
-      return Response.json({ path, content: `# ${path}\n\nRule text.`, tokens: 5 });
-    }
-    if (url.pathname === `/skills/${SKILL_ID}/context`) {
-      if (method === "PUT") {
-        const body = JSON.parse(String(init!.body)) as { attachments: ContextAttachment[] };
-        if (put) return put(body);
-        stored = body.attachments;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string, init?: RequestInit) => {
+      const url = new URL(input);
+      const method = init?.method ?? "GET";
+      calls.push({
+        method,
+        path: url.pathname,
+        body: init?.body == null ? undefined : String(init.body),
+      });
+      if (url.pathname === "/repos")
+        return Response.json([repo(REPO_A, "payments"), repo(REPO_B, "billing")]);
+      const repoMatch = url.pathname.match(/^\/repos\/([^/]+)\/context(\/document)?$/);
+      if (repoMatch && !repoMatch[2]) return Response.json(list(repoMatch[1]!, limit));
+      if (repoMatch) {
+        const path = url.searchParams.get("path")!;
+        return Response.json({ path, content: `# ${path}\n\nRule text.`, tokens: 5 });
       }
-      return Response.json({ attachments: stored });
-    }
-    return Response.json({ error: { code: "not_found", message: "Not found" } }, { status: 404 });
-  }));
+      if (url.pathname === `/skills/${SKILL_ID}/context`) {
+        if (method === "PUT") {
+          const body = JSON.parse(String(init!.body)) as { attachments: ContextAttachment[] };
+          if (put) return put(body);
+          stored = body.attachments;
+        }
+        return Response.json({ attachments: stored });
+      }
+      return Response.json({ error: { code: "not_found", message: "Not found" } }, { status: 404 });
+    }),
+  );
   return { calls, puts: () => calls.filter(({ method }) => method === "PUT") };
 }
 
@@ -99,7 +137,10 @@ function Panel() {
   return <LoadedPanel saved={saved.data.attachments} save={save} />;
 }
 
-function LoadedPanel(props: { saved: ContextAttachment[]; save: ReturnType<typeof useSaveSkillContext> }) {
+function LoadedPanel(props: {
+  saved: ContextAttachment[];
+  save: ReturnType<typeof useSaveSkillContext>;
+}) {
   const draft = useAttachmentsDraft(props.saved, props.save);
   return <ContextAttachmentsPanel draft={draft} />;
 }
@@ -107,7 +148,11 @@ function LoadedPanel(props: { saved: ContextAttachment[]; save: ReturnType<typeo
 /** Switches the active repository the way the shell's repo picker does. */
 function RepoSwitch() {
   const { setRepoId } = useActiveRepo();
-  return <button type="button" onClick={() => setRepoId(REPO_B)}>Switch to billing</button>;
+  return (
+    <button type="button" onClick={() => setRepoId(REPO_B)}>
+      Switch to billing
+    </button>
+  );
 }
 
 function renderPanel(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
@@ -131,7 +176,8 @@ const row = (path: string) => within(screen.getByRole("listitem", { name: path }
 const checkbox = (path: string) => screen.getByRole("checkbox", { name: `Attach ${path}` });
 const rowNames = () =>
   within(screen.getByRole("list", { name: "Project documents" }))
-    .getAllByRole("listitem").map((item) => item.getAttribute("aria-label"));
+    .getAllByRole("listitem")
+    .map((item) => item.getAttribute("aria-label"));
 
 function moveUp(path: string) {
   fireEvent.click(screen.getByLabelText(`Actions for ${path}`));
@@ -202,7 +248,10 @@ it("disables every edit while saving, then keeps the draft and shows the server 
   let reject!: (response: Response) => void;
   const api = stubApi({
     saved: [a(API_DOC), a(LEDGER)],
-    put: () => new Promise<Response>((resolve) => { reject = resolve; }),
+    put: () =>
+      new Promise<Response>((resolve) => {
+        reject = resolve;
+      }),
   });
   renderPanel();
   await screen.findByRole("checkbox", { name: `Attach ${API_DOC}` });
@@ -210,17 +259,23 @@ it("disables every edit while saving, then keeps the draft and shows the server 
   fireEvent.click(checkbox(INSIGHTS));
   fireEvent.click(screen.getByRole("button", { name: "Save context" }));
 
-  await screen.findByRole("button", { name: "Save context" }).then((save) => expect(save).toBeDisabled());
+  await screen
+    .findByRole("button", { name: "Save context" })
+    .then((save) => expect(save).toBeDisabled());
   for (const path of [API_DOC, LEDGER, INSIGHTS]) expect(checkbox(path)).toBeDisabled();
   expect(screen.getByRole("button", { name: "Discard" })).toBeDisabled();
   expect(screen.getByRole("button", { name: `Move ${LEDGER} up` })).toBeDisabled();
   expect(screen.getByRole("button", { name: `Move ${API_DOC} down` })).toBeDisabled();
   expect(document.querySelectorAll('[draggable="true"]')).toHaveLength(0);
 
-  await act(async () => reject(Response.json(
-    { error: { code: "validation_error", message: "Unknown document: INSIGHTS.md" } },
-    { status: 422 },
-  )));
+  await act(async () =>
+    reject(
+      Response.json(
+        { error: { code: "validation_error", message: "Unknown document: INSIGHTS.md" } },
+        { status: 422 },
+      ),
+    ),
+  );
 
   expect(await screen.findByRole("alert")).toHaveTextContent("Unknown document: INSIGHTS.md");
   expect(checkbox(INSIGHTS)).toBeChecked();
@@ -240,7 +295,9 @@ function drag(path: string, onto: string) {
   const dataTransfer = {
     setData: (type: string, value: string) => store.set(type, value),
     getData: (type: string) => store.get(type) ?? "",
-    get types() { return [...store.keys()]; },
+    get types() {
+      return [...store.keys()];
+    },
   };
   const handle = screen.getByRole("listitem", { name: path }).querySelector('[draggable="true"]')!;
   fireEvent.dragStart(handle, { dataTransfer });
@@ -269,7 +326,9 @@ it("keeps a dragged order through a refetch and drops it when the tab unmounts (
   drag(LEDGER, API_DOC);
   fireEvent.click(screen.getByRole("button", { name: "Save context" }));
   expect(await screen.findByText("Context saved")).toBeInTheDocument();
-  expect(api.puts().map(({ body }) => body)).toEqual([JSON.stringify({ attachments: [a(LEDGER), a(API_DOC)] })]);
+  expect(api.puts().map(({ body }) => body)).toEqual([
+    JSON.stringify({ attachments: [a(LEDGER), a(API_DOC)] }),
+  ]);
 });
 
 it("warns with the per-run limit once the attached documents exceed it (AC-19)", async () => {
@@ -283,9 +342,11 @@ it("warns with the per-run limit once the attached documents exceed it (AC-19)",
   fireEvent.click(checkbox(LEDGER));
 
   expect(screen.getByText("≈ 2,000 tokens")).toBeInTheDocument();
-  expect(screen.getByText(
-    "The attached documents total 2,000 tokens, over the per-run limit of 1,500 tokens. Documents beyond the limit will be skipped.",
-  )).toBeInTheDocument();
+  expect(
+    screen.getByText(
+      "The attached documents total 2,000 tokens, over the per-run limit of 1,500 tokens. Documents beyond the limit will be skipped.",
+    ),
+  ).toBeInTheDocument();
 
   fireEvent.click(checkbox(API_DOC));
   expect(screen.queryByText(/per-run limit/)).not.toBeInTheDocument();
@@ -308,7 +369,9 @@ it("shows an attached path the scan no longer lists as a missing row that can be
   expect(screen.queryByRole("listitem", { name: gone })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Save context" }));
   expect(await screen.findByText("Context saved")).toBeInTheDocument();
-  expect(api.puts().map(({ body }) => body)).toEqual([JSON.stringify({ attachments: [a(API_DOC)] })]);
+  expect(api.puts().map(({ body }) => body)).toEqual([
+    JSON.stringify({ attachments: [a(API_DOC)] }),
+  ]);
 });
 
 it("counts attachments in other repositories and keeps them, and the draft, across a repository change (AC-21)", async () => {
@@ -316,7 +379,9 @@ it("counts attachments in other repositories and keeps them, and the draft, acro
   renderPanel();
   await screen.findByRole("checkbox", { name: `Attach ${API_DOC}` });
 
-  expect(screen.getByText("1 document is attached in other repositories. Saving keeps it.")).toBeInTheDocument();
+  expect(
+    screen.getByText("1 document is attached in other repositories. Saving keeps it."),
+  ).toBeInTheDocument();
   fireEvent.click(checkbox(INSIGHTS));
 
   fireEvent.click(screen.getByRole("button", { name: "Switch to billing" }));
@@ -324,7 +389,9 @@ it("counts attachments in other repositories and keeps them, and the draft, acro
   expect(await screen.findByRole("checkbox", { name: `Attach ${GUIDE_B}` })).toBeChecked();
   expect(checkbox("specs/b-spec.md")).not.toBeChecked();
   expect(screen.getByText("1 of 2 attached")).toBeInTheDocument();
-  expect(screen.getByText("3 documents are attached in other repositories. Saving keeps them.")).toBeInTheDocument();
+  expect(
+    screen.getByText("3 documents are attached in other repositories. Saving keeps them."),
+  ).toBeInTheDocument();
   expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
   expect(api.puts()).toHaveLength(0);
 
@@ -332,9 +399,11 @@ it("counts attachments in other repositories and keeps them, and the draft, acro
   fireEvent.click(screen.getByRole("button", { name: "Save context" }));
 
   expect(await screen.findByText("Context saved")).toBeInTheDocument();
-  expect(api.puts().map(({ body }) => body)).toEqual([JSON.stringify({
-    attachments: [a(API_DOC), b(GUIDE_B), a(LEDGER), a(INSIGHTS), b("specs/b-spec.md")],
-  })]);
+  expect(api.puts().map(({ body }) => body)).toEqual([
+    JSON.stringify({
+      attachments: [a(API_DOC), b(GUIDE_B), a(LEDGER), a(INSIGHTS), b("specs/b-spec.md")],
+    }),
+  ]);
 });
 
 it("previews a document read-only without changing the draft (AC-13)", async () => {

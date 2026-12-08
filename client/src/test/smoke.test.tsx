@@ -16,7 +16,7 @@ describe("web smoke (both themes)", () => {
       render(
         <div data-theme={theme}>
           <Gallery />
-        </div>
+        </div>,
       );
       // a few representative components are present
       expect(screen.getAllByText("Primary").length).toBeGreaterThan(0);
@@ -38,7 +38,7 @@ describe("web smoke (both themes)", () => {
         <div data-theme="dark">
           <DiffViewer files={files} />
         </div>
-      </NextIntlClientProvider>
+      </NextIntlClientProvider>,
     );
     expect(screen.getByText("src/config.ts")).toBeInTheDocument();
     expect(screen.getByText("const c = 4;")).toBeInTheDocument();

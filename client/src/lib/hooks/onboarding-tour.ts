@@ -21,7 +21,8 @@ export function useOnboardingTour(repoId: string | null | undefined) {
     queryKey: onboardingTourKey(repoId),
     queryFn: () => api.get<OnboardingTourState>(`/repos/${repoId}/onboarding-tour`),
     enabled: !!repoId,
-    refetchInterval: (query) => (query.state.data?.generation.status === "running" ? ONBOARDING_POLL_MS : false),
+    refetchInterval: (query) =>
+      query.state.data?.generation.status === "running" ? ONBOARDING_POLL_MS : false,
   });
 }
 
@@ -30,7 +31,8 @@ export function useOnboardingTour(repoId: string | null | undefined) {
 export function useGenerateOnboardingTour(repoId: string | null | undefined) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => api.post<OnboardingGenerateAccepted>(`/repos/${repoId}/onboarding-tour/generate`),
+    mutationFn: () =>
+      api.post<OnboardingGenerateAccepted>(`/repos/${repoId}/onboarding-tour/generate`),
     onSuccess: ({ generation }) => {
       qc.setQueryData<OnboardingTourState>(onboardingTourKey(repoId), (state) =>
         state ? { ...state, generation } : state,

@@ -10,7 +10,11 @@ import styles from "./sections.module.css";
  * model returned one, its diagram. `MermaidDiagram` validates the source and renders nothing
  * for an invalid one, so a broken diagram leaves the summary alone with no error text.
  */
-export function ArchitectureSection({ architecture }: { architecture: OnboardingTour["architecture"] }) {
+export function ArchitectureSection({
+  architecture,
+}: {
+  architecture: OnboardingTour["architecture"];
+}) {
   return (
     <div className={styles.architecture}>
       <Markdown>{architecture.summary_md}</Markdown>

@@ -25,15 +25,21 @@ const candidate: ConventionCandidate = {
   evidence_sha: "a".repeat(40),
 };
 
-function renderPanel(repository: { owner: string; name: string; clone_path: string | null } = repo) {
+function renderPanel(
+  repository: { owner: string; name: string; clone_path: string | null } = repo,
+) {
   Object.defineProperties(HTMLDialogElement.prototype, {
     showModal: {
       configurable: true,
-      value(this: HTMLDialogElement) { this.setAttribute("open", ""); },
+      value(this: HTMLDialogElement) {
+        this.setAttribute("open", "");
+      },
     },
     close: {
       configurable: true,
-      value(this: HTMLDialogElement) { this.removeAttribute("open"); },
+      value(this: HTMLDialogElement) {
+        this.removeAttribute("open");
+      },
     },
   });
   const query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -47,7 +53,10 @@ function renderPanel(repository: { owner: string; name: string; clone_path: stri
 }
 
 it("explains the demo checkout is unavailable without offering a scan or retry", () => {
-  vi.stubGlobal("fetch", vi.fn(async () => Response.json([])));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json([])),
+  );
   renderPanel({ owner: "acme", name: "payments-api", clone_path: null });
 
   expect(screen.getByText("This demo repository has no local copy.")).toBeVisible();
@@ -58,14 +67,17 @@ it("explains the demo checkout is unavailable without offering a scan or retry",
 
 it("can undo acceptance and keep the convention pending", async () => {
   let saved = candidate;
-  vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => {
-    if (init?.method === "PATCH") {
-      const patch = JSON.parse(String(init.body));
-      saved = { ...saved, ...patch };
-      return Response.json(saved);
-    }
-    return Response.json([saved]);
-  }));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === "PATCH") {
+        const patch = JSON.parse(String(init.body));
+        saved = { ...saved, ...patch };
+        return Response.json(saved);
+      }
+      return Response.json([saved]);
+    }),
+  );
   renderPanel();
 
   const rule = within(await screen.findByRole("article", { name: candidate.rule }));
@@ -91,7 +103,8 @@ it("retries a failed scan, saves decisions, selects a subset and recovers a rewr
     const path = new URL(url).pathname;
     if (path.endsWith("/scan")) {
       attempts++;
-      if (attempts === 1) return Response.json({ error: { code: "checkout_unavailable" } }, { status: 409 });
+      if (attempts === 1)
+        return Response.json({ error: { code: "checkout_unavailable" } }, { status: 409 });
       candidates = [
         candidate,
         { ...candidate, id: "amount", rule: "Use positive amounts." },
@@ -102,14 +115,18 @@ it("retries a failed scan, saves decisions, selects a subset and recovers a rewr
     if (path.endsWith("/skills")) {
       requests.push(JSON.parse(String(init?.body)));
       if (requests.length === 1) {
-        candidates = candidates.map((item) => item.id === "amount" ? { ...item, status: "rejected" } : item);
+        candidates = candidates.map((item) =>
+          item.id === "amount" ? { ...item, status: "rejected" } : item,
+        );
         return Response.json({ error: { code: "conventions_changed" } }, { status: 409 });
       }
       return Response.json({ id: "created", name: "repo-conventions" }, { status: 201 });
     }
     if (init?.method === "PATCH") {
       const id = path.split("/").pop();
-      candidates = candidates.map((item) => item.id === id ? { ...item, ...JSON.parse(String(init.body)) } : item);
+      candidates = candidates.map((item) =>
+        item.id === id ? { ...item, ...JSON.parse(String(init.body)) } : item,
+      );
       return Response.json(candidates.find((item) => item.id === id));
     }
     return Response.json(candidates);
@@ -123,10 +140,13 @@ it("retries a failed scan, saves decisions, selects a subset and recovers a rewr
   click("Try again");
   const quote = within(await screen.findByRole("article", { name: "Use integer cents." }));
   expect(quote.getByRole("link")).toHaveAttribute(
-    "href", `https://github.com/test/shipping/blob/${candidate.evidence_sha}/src/shipping%20quote.ts#L2`,
+    "href",
+    `https://github.com/test/shipping/blob/${candidate.evidence_sha}/src/shipping%20quote.ts#L2`,
   );
   fireEvent.click(quote.getByRole("button", { name: "Edit" }));
-  fireEvent.change(quote.getByRole("textbox", { name: "Rule" }), { target: { value: "Store money in cents." } });
+  fireEvent.change(quote.getByRole("textbox", { name: "Rule" }), {
+    target: { value: "Store money in cents." },
+  });
   fireEvent.click(quote.getByRole("button", { name: "Save edit" }));
   const edited = within(await screen.findByRole("article", { name: "Store money in cents." }));
   fireEvent.click(edited.getByRole("button", { name: "Accept" }));
@@ -139,22 +159,31 @@ it("retries a failed scan, saves decisions, selects a subset and recovers a rewr
   await third.findByText("Rejected");
 
   click("Create skill");
-  const dialog = within(await screen.findByRole("dialog", { name: "Create skill from conventions" }));
+  const dialog = within(
+    await screen.findByRole("dialog", { name: "Create skill from conventions" }),
+  );
   expect(dialog.queryByRole("checkbox", { name: "Avoid whole dollars." })).toBeNull();
   const selectable = dialog.getByRole("checkbox", { name: "Use positive amounts." });
   fireEvent.click(selectable);
   const markdown = dialog.getByRole("textbox", { name: "Markdown" });
   expect(markdown).toHaveValue("# repo-conventions\n\n- Store money in cents.\n");
   fireEvent.click(selectable);
-  const originalDraft = "# Custom rule\n\n- Store amounts in cents.\n- Use positive amounts.\nApply a zero floor.";
+  const originalDraft =
+    "# Custom rule\n\n- Store amounts in cents.\n- Use positive amounts.\nApply a zero floor.";
   fireEvent.change(markdown, { target: { value: originalDraft } });
   const submit = dialog.getByRole("button", { name: "Create skill" });
   fireEvent.click(submit);
-  expect(await dialog.findByRole("alert")).toHaveTextContent("Some selected conventions are no longer accepted");
-  await waitFor(() => expect(dialog.queryByRole("checkbox", { name: "Use positive amounts." })).toBeNull());
+  expect(await dialog.findByRole("alert")).toHaveTextContent(
+    "Some selected conventions are no longer accepted",
+  );
+  await waitFor(() =>
+    expect(dialog.queryByRole("checkbox", { name: "Use positive amounts." })).toBeNull(),
+  );
   expect(markdown).toHaveValue("# repo-conventions\n\n- Store money in cents.\n");
   fireEvent.click(dialog.getByText("Previous Markdown draft"));
-  expect(dialog.getByRole("textbox", { name: "Previous Markdown draft" })).toHaveValue(originalDraft);
+  expect(dialog.getByRole("textbox", { name: "Previous Markdown draft" })).toHaveValue(
+    originalDraft,
+  );
   expect(submit).toBeDisabled();
   fireEvent.click(submit);
   expect(requests).toHaveLength(1);
@@ -176,18 +205,21 @@ it("requires a successful refresh before confirming a skill conflict", async () 
   const second = { ...first, id: "amount", rule: "Use positive amounts." };
   let failRefresh = true;
   const requests: unknown[] = [];
-  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
-    if (new URL(url).pathname.endsWith("/skills")) {
-      requests.push(JSON.parse(String(init?.body)));
-      return requests.length === 1
-        ? Response.json({ error: { code: "conventions_changed" } }, { status: 409 })
-        : Response.json({ id: "created", name: "repo-conventions" }, { status: 201 });
-    }
-    if (requests.length === 0) return Response.json([first, second]);
-    return failRefresh
-      ? Response.json({ error: { code: "unavailable" } }, { status: 500 })
-      : Response.json([first, { ...second, status: "rejected" }]);
-  }));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (new URL(url).pathname.endsWith("/skills")) {
+        requests.push(JSON.parse(String(init?.body)));
+        return requests.length === 1
+          ? Response.json({ error: { code: "conventions_changed" } }, { status: 409 })
+          : Response.json({ id: "created", name: "repo-conventions" }, { status: 201 });
+      }
+      if (requests.length === 0) return Response.json([first, second]);
+      return failRefresh
+        ? Response.json({ error: { code: "unavailable" } }, { status: 500 })
+        : Response.json([first, { ...second, status: "rejected" }]);
+    }),
+  );
   renderPanel();
 
   const create = await screen.findByRole("button", { name: "Create skill" });
@@ -199,7 +231,9 @@ it("requires a successful refresh before confirming a skill conflict", async () 
   fireEvent.change(markdown, { target: { value: draft } });
   fireEvent.click(submit);
 
-  expect(await dialog.findByRole("alert")).toHaveTextContent("Could not refresh the accepted rules.");
+  expect(await dialog.findByRole("alert")).toHaveTextContent(
+    "Could not refresh the accepted rules.",
+  );
   expect(dialog.queryByRole("button", { name: "Confirm selection and Markdown" })).toBeNull();
   expect(markdown).toHaveValue(draft);
   expect(submit).toBeDisabled();
@@ -227,29 +261,38 @@ it("drops a rule rejected in another tab and keeps unrelated Markdown edits", as
   const second = { ...first, id: "amount", rule: "Use positive amounts.\nReject zero." };
   const requests: unknown[] = [];
 
-  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
-    if (new URL(url).pathname.endsWith("/skills")) {
-      requests.push(JSON.parse(String(init?.body)));
-      return requests.length === 1
-        ? Response.json({ error: { code: "conventions_changed" } }, { status: 409 })
-        : Response.json({ id: "created", name: "repo-conventions" }, { status: 201 });
-    }
-    return Response.json(requests.length ? [first, { ...second, status: "rejected" }] : [first, second]);
-  }));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (new URL(url).pathname.endsWith("/skills")) {
+        requests.push(JSON.parse(String(init?.body)));
+        return requests.length === 1
+          ? Response.json({ error: { code: "conventions_changed" } }, { status: 409 })
+          : Response.json({ id: "created", name: "repo-conventions" }, { status: 201 });
+      }
+      return Response.json(
+        requests.length ? [first, { ...second, status: "rejected" }] : [first, second],
+      );
+    }),
+  );
   renderPanel();
 
   fireEvent.click(await screen.findByRole("button", { name: "Create skill" }));
   const dialog = within(await screen.findByRole("dialog"));
   const markdown = dialog.getByRole<HTMLTextAreaElement>("textbox", { name: "Markdown" });
   const submit = dialog.getByRole("button", { name: "Create skill" });
-  fireEvent.change(markdown, { target: { value: markdown.value + "\nApply these rules in shipping.\n" } });
+  fireEvent.change(markdown, {
+    target: { value: markdown.value + "\nApply these rules in shipping.\n" },
+  });
   fireEvent.click(submit);
 
   fireEvent.click(await dialog.findByRole("button", { name: "Confirm selection and Markdown" }));
   fireEvent.click(submit);
   expect(await screen.findByText("Created repo-conventions.")).toBeInTheDocument();
-  expect(requests[1]).toEqual(expect.objectContaining({
-    candidate_ids: ["quote"],
-    body: "# repo-conventions\n\n- Use integer cents.\n\nApply these rules in shipping.\n",
-  }));
+  expect(requests[1]).toEqual(
+    expect.objectContaining({
+      candidate_ids: ["quote"],
+      body: "# repo-conventions\n\n- Use integer cents.\n\nApply these rules in shipping.\n",
+    }),
+  );
 });

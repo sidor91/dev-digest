@@ -11,7 +11,9 @@ export interface LatestReviewBanner {
 /** The newest review of kind `review` (reviews arrive newest first), as the Files changed tab
     selects it. Blockers are CRITICAL findings that are not dismissed, as the run accordion counts
     them. Null when the pull request has no such review. */
-export function latestReviewBanner(reviews: readonly ReviewRecord[] | undefined): LatestReviewBanner | null {
+export function latestReviewBanner(
+  reviews: readonly ReviewRecord[] | undefined,
+): LatestReviewBanner | null {
   const latest = reviews?.find((r) => r.kind === "review");
   if (!latest) return null;
   return {

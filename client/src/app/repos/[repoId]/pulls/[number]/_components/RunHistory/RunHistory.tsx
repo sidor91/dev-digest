@@ -76,8 +76,7 @@ const commitRowStyle: React.CSSProperties = {
 };
 
 type TimelineItem =
-  | { kind: "run"; ts: number; run: RunSummary }
-  | { kind: "commit"; ts: number; commit: PrCommit };
+  { kind: "run"; ts: number; run: RunSummary } | { kind: "commit"; ts: number; commit: PrCommit };
 
 /** Epoch ms for sorting; unparseable / missing timestamps sort last. */
 function tsOf(s: string | null | undefined): number {
@@ -121,7 +120,10 @@ export function RunHistory({
           return (
             <div key={`commit:${c.sha}`} style={commitRowStyle}>
               <Icon.GitCommit size={15} style={{ color: "var(--text-muted)", flexShrink: 0 }} />
-              <span className="mono" style={{ fontSize: 12, color: "var(--text-secondary)", flexShrink: 0 }}>
+              <span
+                className="mono"
+                style={{ fontSize: 12, color: "var(--text-secondary)", flexShrink: 0 }}
+              >
                 {c.sha.slice(0, 7)}
               </span>
               <span
@@ -138,7 +140,9 @@ export function RunHistory({
               >
                 {c.message.split("\n")[0]}
               </span>
-              <span style={{ fontSize: 11, color: "var(--text-muted)", flexShrink: 0 }}>{c.author}</span>
+              <span style={{ fontSize: 11, color: "var(--text-muted)", flexShrink: 0 }}>
+                {c.author}
+              </span>
               {c.committed_at && (
                 <span style={{ fontSize: 11, color: "var(--text-muted)", flexShrink: 0 }}>
                   {new Date(c.committed_at).toLocaleTimeString()}
@@ -151,7 +155,8 @@ export function RunHistory({
         const r = item.run;
         const o = outcomeOf(r);
         const settled = r.status === "done";
-        const tokens = r.tokens_in == null || r.tokens_out == null ? null : r.tokens_in + r.tokens_out;
+        const tokens =
+          r.tokens_in == null || r.tokens_out == null ? null : r.tokens_in + r.tokens_out;
         const showTokens = tokens != null && (settled || tokens > 0);
         return (
           <div key={`run:${r.run_id}`} style={rowStyle} className={styles.run}>
@@ -180,13 +185,22 @@ export function RunHistory({
                 >
                   {r.agent_name ?? "Agent"}
                 </button>{" "}
-                <span className="mono" style={{ fontSize: 12, fontWeight: 400, color: "var(--text-muted)" }}>
+                <span
+                  className="mono"
+                  style={{ fontSize: 12, fontWeight: 400, color: "var(--text-muted)" }}
+                >
                   {r.provider}/{r.model}
                 </span>
               </div>
               {r.status === "failed" && r.error && (
                 <div
-                  style={{ fontSize: 12, color: "var(--crit)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                  style={{
+                    fontSize: 12,
+                    color: "var(--crit)",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                  }}
                   title={r.error}
                 >
                   {r.error}
@@ -200,10 +214,15 @@ export function RunHistory({
               )}
             </div>
             <div className={styles.metadata}>
-              {r.ran_at && <time dateTime={r.ran_at}>{new Date(r.ran_at).toLocaleTimeString()}</time>}
+              {r.ran_at && (
+                <time dateTime={r.ran_at}>{new Date(r.ran_at).toLocaleTimeString()}</time>
+              )}
               <span className={`${styles.usage} mono`}>
                 {showTokens && (
-                  <><span>{t("cost.tokens", { count: tokens })}</span><span aria-hidden="true">{" · "}</span></>
+                  <>
+                    <span>{t("cost.tokens", { count: tokens })}</span>
+                    <span aria-hidden="true">{" · "}</span>
+                  </>
                 )}
                 <CostValue usd={r.cost_usd} estimated={r.cost_source === "estimated"} />
               </span>
@@ -223,7 +242,14 @@ export function RunHistory({
                 aria-label={t("timeline.deleteRun")}
                 title={t("timeline.deleteRun")}
                 onClick={() => onDelete(r.run_id)}
-                style={{ display: "inline-flex", padding: 3, borderRadius: 5, color: "var(--text-muted)", flexShrink: 0, cursor: "pointer" }}
+                style={{
+                  display: "inline-flex",
+                  padding: 3,
+                  borderRadius: 5,
+                  color: "var(--text-muted)",
+                  flexShrink: 0,
+                  cursor: "pointer",
+                }}
               >
                 <Icon.Trash size={13} />
               </span>

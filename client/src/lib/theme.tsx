@@ -4,11 +4,13 @@
 import React from "react";
 
 type Theme = "dark" | "light";
-const ThemeCtx = React.createContext<{ theme: Theme; toggle: () => void; set: (t: Theme) => void }>({
-  theme: "dark",
-  toggle: () => {},
-  set: () => {},
-});
+const ThemeCtx = React.createContext<{ theme: Theme; toggle: () => void; set: (t: Theme) => void }>(
+  {
+    theme: "dark",
+    toggle: () => {},
+    set: () => {},
+  },
+);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = React.useState<Theme>("dark");

@@ -38,7 +38,10 @@ export function Topbar({ ctx, crumb = [] }: { ctx: ShellContext; crumb?: Crumb[]
           return (
             <React.Fragment key={i}>
               {i > 0 && (
-                <Icon.ChevronRight size={13} style={{ color: "var(--text-muted)", flexShrink: 0 }} />
+                <Icon.ChevronRight
+                  size={13}
+                  style={{ color: "var(--text-muted)", flexShrink: 0 }}
+                />
               )}
               {c.href ? <Link href={c.href}>{text}</Link> : text}
             </React.Fragment>

@@ -27,22 +27,27 @@ export function AttachmentPreview({
         <span className="mono">{document.path}</span>
         <DocumentTypeBadge type={document.type} />
         <DocumentTokens tokens={file.data?.tokens ?? document.tokens} />
-        <Button type="button" size="sm" onClick={onClose}>{tAttachments("closePreview")}</Button>
+        <Button type="button" size="sm" onClick={onClose}>
+          {tAttachments("closePreview")}
+        </Button>
       </header>
       {file.isPending && <Skeleton height={120} />}
       {file.isError && (
         <div className={styles.error} role="alert">
           {t("loadError")}{" "}
-          <Button type="button" size="sm" onClick={() => file.refetch()}>{t("retry")}</Button>
+          <Button type="button" size="sm" onClick={() => file.refetch()}>
+            {t("retry")}
+          </Button>
         </div>
       )}
-      {file.data && (file.data.content == null ? (
-        <p className={styles.hint}>{t("unavailable")}</p>
-      ) : (
-        <div className={styles.markdown}>
-          <Markdown>{file.data.content}</Markdown>
-        </div>
-      ))}
+      {file.data &&
+        (file.data.content == null ? (
+          <p className={styles.hint}>{t("unavailable")}</p>
+        ) : (
+          <div className={styles.markdown}>
+            <Markdown>{file.data.content}</Markdown>
+          </div>
+        ))}
     </section>
   );
 }

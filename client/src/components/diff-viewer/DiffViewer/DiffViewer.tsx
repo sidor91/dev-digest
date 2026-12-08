@@ -15,7 +15,9 @@ import { FileCard } from "../FileCard";
 export function DiffViewer({
   files,
   commenting,
-  findings, renderFinding, findingLabels,
+  findings,
+  renderFinding,
+  findingLabels,
   target,
   handledTargetKey,
   onTargetHandled,
@@ -40,7 +42,17 @@ export function DiffViewer({
   return (
     <div style={s.list}>
       {files.map((f) => (
-        <FileCard key={f.path} file={f} commenting={commenting} findings={findings?.filter(x => x.file === f.path)} renderFinding={renderFinding} findingLabels={findingLabels} target={target?.path === f.path ? target : null} handledTargetKey={handledTargetKey} onTargetHandled={onTargetHandled} />
+        <FileCard
+          key={f.path}
+          file={f}
+          commenting={commenting}
+          findings={findings?.filter((x) => x.file === f.path)}
+          renderFinding={renderFinding}
+          findingLabels={findingLabels}
+          target={target?.path === f.path ? target : null}
+          handledTargetKey={handledTargetKey}
+          onTargetHandled={onTargetHandled}
+        />
       ))}
     </div>
   );

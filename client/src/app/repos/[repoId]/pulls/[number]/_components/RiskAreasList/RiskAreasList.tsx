@@ -28,14 +28,24 @@ const SEVERITY_ICON: Record<RiskSeverity, typeof Icon.Shield> = {
   low: Icon.Zap,
 };
 
-export function RiskAreasList({ risks, changedFiles = [], onOpenFile, loading = false }: RiskAreasListProps) {
+export function RiskAreasList({
+  risks,
+  changedFiles = [],
+  onOpenFile,
+  loading = false,
+}: RiskAreasListProps) {
   const t = useTranslations("brief");
   const changed = new Set(changedFiles);
   return (
     <div className={styles.root}>
       <SectionLabel icon="AlertTriangle">{t("riskAreas.title")}</SectionLabel>
       {loading ? (
-        <div className={styles.skeleton} role="group" aria-label={t("riskAreas.title")} aria-busy="true">
+        <div
+          className={styles.skeleton}
+          role="group"
+          aria-label={t("riskAreas.title")}
+          aria-busy="true"
+        >
           <Skeleton height={36} width="55%" />
           <Skeleton height={36} width="45%" />
         </div>
@@ -56,7 +66,13 @@ export function RiskAreasList({ risks, changedFiles = [], onOpenFile, loading = 
   );
 }
 
-function RiskItem({ risk, openFile }: { risk: Risk; openFile: (path: string) => (() => void) | null }) {
+function RiskItem({
+  risk,
+  openFile,
+}: {
+  risk: Risk;
+  openFile: (path: string) => (() => void) | null;
+}) {
   const t = useTranslations("brief");
   const [expanded, setExpanded] = useState(false);
   const explanationId = useId();
@@ -87,7 +103,9 @@ function RiskItem({ risk, openFile }: { risk: Risk; openFile: (path: string) => 
                         {shortenMiddle(path)}
                       </button>
                     ) : (
-                      <span className={`${styles.path} mono`} title={path}>{shortenMiddle(path)}</span>
+                      <span className={`${styles.path} mono`} title={path}>
+                        {shortenMiddle(path)}
+                      </span>
                     )}
                   </li>
                 );
@@ -100,10 +118,16 @@ function RiskItem({ risk, openFile }: { risk: Risk; openFile: (path: string) => 
           className={styles.toggle}
           aria-expanded={expanded}
           aria-controls={explanationId}
-          aria-label={t(expanded ? "riskAreas.collapse" : "riskAreas.expand", { title: risk.title })}
+          aria-label={t(expanded ? "riskAreas.collapse" : "riskAreas.expand", {
+            title: risk.title,
+          })}
           onClick={() => setExpanded((open) => !open)}
         >
-          <Icon.ChevronDown size={14} aria-hidden="true" className={expanded ? styles.chevronOpen : undefined} />
+          <Icon.ChevronDown
+            size={14}
+            aria-hidden="true"
+            className={expanded ? styles.chevronOpen : undefined}
+          />
         </button>
       </div>
       <div id={explanationId} className={styles.explanation}>

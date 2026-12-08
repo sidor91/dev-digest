@@ -2,7 +2,12 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Badge, Button, Markdown, Tabs, Toggle } from "@devdigest/ui";
 import type { Skill } from "@devdigest/shared";
-import { useDeleteSkill, useRestoreSkillVersion, useUpdateSkill, type SkillFields as Fields } from "@/lib/hooks/skills";
+import {
+  useDeleteSkill,
+  useRestoreSkillVersion,
+  useUpdateSkill,
+  type SkillFields as Fields,
+} from "@/lib/hooks/skills";
 import { SkillContextTab } from "./SkillContextTab";
 import { SkillFields } from "./SkillFields";
 import { SkillStatsPanel } from "./SkillStatsPanel";
@@ -27,7 +32,9 @@ export function SkillEditor({ skill }: { skill: Skill }) {
     body: draft.body !== skill.body ? draft.body : undefined,
   };
   const changed = Object.values(patch).some((value) => value !== undefined);
-  const complete = value.name.trim() && value.description.trim() &&
+  const complete =
+    value.name.trim() &&
+    value.description.trim() &&
     (patch.body === undefined || patch.body.trim());
 
   return (
@@ -39,13 +46,20 @@ export function SkillEditor({ skill }: { skill: Skill }) {
         </div>
         <div className={styles.headerChips}>
           <SkillTypeBadge type={skill.type} />
-          {!skill.enabled && <Badge bg="var(--warn-bg)" icon="Slash">{t("detail.paused")}</Badge>}
+          {!skill.enabled && (
+            <Badge bg="var(--warn-bg)" icon="Slash">
+              {t("detail.paused")}
+            </Badge>
+          )}
           <Badge mono>{t("version.label", { version: skill.version })}</Badge>
         </div>
       </header>
       <div className={styles.tabs}>
         <Tabs
-          tabs={["config", "context", "preview", "stats", "versions"].map((key) => ({ key, label: t(`tabs.${key}`) }))}
+          tabs={["config", "context", "preview", "stats", "versions"].map((key) => ({
+            key,
+            label: t(`tabs.${key}`),
+          }))}
           value={tab}
           onChange={setTab}
           pad="0 12px"
@@ -82,9 +96,21 @@ export function SkillEditor({ skill }: { skill: Skill }) {
             disabled={busy}
             unsaved={changed}
           />
-          {enabled.isError && <p className={styles.error} role="alert">{enabled.error.message}</p>}
-          {update.isError && <p className={styles.error} role="alert">{update.error.message}</p>}
-          {remove.isError && <p className={styles.error} role="alert">{remove.error.message}</p>}
+          {enabled.isError && (
+            <p className={styles.error} role="alert">
+              {enabled.error.message}
+            </p>
+          )}
+          {update.isError && (
+            <p className={styles.error} role="alert">
+              {update.error.message}
+            </p>
+          )}
+          {remove.isError && (
+            <p className={styles.error} role="alert">
+              {remove.error.message}
+            </p>
+          )}
           <div className={styles.actions}>
             <Button
               type="button"
@@ -101,15 +127,28 @@ export function SkillEditor({ skill }: { skill: Skill }) {
               {t("detail.delete")}
             </Button>
             {changed && (
-              <Button type="button" disabled={busy} onClick={() => {
-                update.reset();
-                setDraft({});
-              }}>
+              <Button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  update.reset();
+                  setDraft({});
+                }}
+              >
                 {t("actions.cancel")}
               </Button>
             )}
-            {update.isSuccess && !changed && <p className={styles.muted} role="status">{t("actions.saved")}</p>}
-            <Button kind="primary" type="submit" disabled={!complete || !changed || busy} loading={update.isPending}>
+            {update.isSuccess && !changed && (
+              <p className={styles.muted} role="status">
+                {t("actions.saved")}
+              </p>
+            )}
+            <Button
+              kind="primary"
+              type="submit"
+              disabled={!complete || !changed || busy}
+              loading={update.isPending}
+            >
               {t("actions.save")}
             </Button>
           </div>
@@ -129,9 +168,11 @@ export function SkillEditor({ skill }: { skill: Skill }) {
           disabled={busy}
           restoreError={restore.error?.message}
           restored={restore.isSuccess}
-          onRestore={(version) => restore.mutate(version, {
-            onSuccess: () => setDraft(({ body: _, ...fields }) => fields),
-          })}
+          onRestore={(version) =>
+            restore.mutate(version, {
+              onSuccess: () => setDraft(({ body: _, ...fields }) => fields),
+            })
+          }
         />
       )}
     </div>

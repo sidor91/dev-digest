@@ -29,16 +29,29 @@ export function AgentCard({
   return (
     <article style={s.card(!!active, ag.enabled)}>
       {onClick && (
-        <button type="button" aria-labelledby={nameId} aria-current={active ? true : undefined} onClick={onClick} style={s.open} />
+        <button
+          type="button"
+          aria-labelledby={nameId}
+          aria-current={active ? true : undefined}
+          onClick={onClick}
+          style={s.open}
+        />
       )}
       <div style={s.headerRow}>
         <div style={s.iconBox}>
           <Icon.Cpu size={15} aria-hidden />
         </div>
-        <span id={nameId} title={ag.name} style={s.name}>{ag.name}</span>
+        <span id={nameId} title={ag.name} style={s.name}>
+          {ag.name}
+        </span>
         {onToggle && (
           <div style={s.control}>
-            <Toggle label={t("card.toggle", { name: ag.name })} on={ag.enabled} onChange={onToggle} size={14} />
+            <Toggle
+              label={t("card.toggle", { name: ag.name })}
+              on={ag.enabled}
+              onChange={onToggle}
+              size={14}
+            />
           </div>
         )}
         <button
@@ -59,7 +72,11 @@ export function AgentCard({
             padding: 4,
           }}
         >
-          <Icon.Trash size={14} aria-hidden style={del.isPending ? { animation: "ddspin 1s linear infinite" } : undefined} />
+          <Icon.Trash
+            size={14}
+            aria-hidden
+            style={del.isPending ? { animation: "ddspin 1s linear infinite" } : undefined}
+          />
         </button>
       </div>
       <div style={s.description}>{ag.description || t("card.noDescription")}</div>
@@ -77,15 +94,24 @@ export function AgentCard({
         <div role="group" aria-label={t("card.stats")} title={t("card.stats")} style={s.stats}>
           <span className="tnum">{t("card.runs", { count: stats.runs })}</span>
           {stats.accept_rate !== null && (
-            <span className="tnum" style={{ color: stats.accept_rate >= 0.6 ? "var(--ok)" : "var(--warn)" }}>
-              {t("card.acceptance", { rate: format.number(stats.accept_rate, { style: "percent" }) })}
+            <span
+              className="tnum"
+              style={{ color: stats.accept_rate >= 0.6 ? "var(--ok)" : "var(--warn)" }}
+            >
+              {t("card.acceptance", {
+                rate: format.number(stats.accept_rate, { style: "percent" }),
+              })}
             </span>
           )}
           {stats.avg_cost_usd !== null && (
             <span className="mono tnum">
-              {t("card.avgCost", { cost: format.number(stats.avg_cost_usd, {
-                style: "currency", currency: "USD", maximumFractionDigits: 4,
-              }) })}
+              {t("card.avgCost", {
+                cost: format.number(stats.avg_cost_usd, {
+                  style: "currency",
+                  currency: "USD",
+                  maximumFractionDigits: 4,
+                }),
+              })}
             </span>
           )}
         </div>

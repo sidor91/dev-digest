@@ -33,7 +33,12 @@ export function IconBtn({
         borderRadius: 6,
         border: "1px solid transparent",
         background: h ? "var(--bg-hover)" : active ? "var(--bg-hover)" : "transparent",
-        color: danger && h ? "var(--crit)" : active || h ? "var(--text-primary)" : "var(--text-secondary)",
+        color:
+          danger && h
+            ? "var(--crit)"
+            : active || h
+              ? "var(--text-primary)"
+              : "var(--text-secondary)",
         transition: "background .12s, color .12s",
       }}
     >

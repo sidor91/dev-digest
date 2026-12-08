@@ -37,7 +37,12 @@ export function usePullBrief(prId: string | null | undefined) {
 /** Why a generate request failed, as the PR Brief block names it: a brief error code of the
     API envelope, `rate_limited` (429), `not_found` (404), or `unknown` for anything else,
     including an unreachable engine. */
-export const BRIEF_FAILURE_CODES = [...BriefErrorCode.options, "rate_limited", "not_found", "unknown"] as const;
+export const BRIEF_FAILURE_CODES = [
+  ...BriefErrorCode.options,
+  "rate_limited",
+  "not_found",
+  "unknown",
+] as const;
 export type BriefFailureCode = (typeof BRIEF_FAILURE_CODES)[number];
 
 /** Map a generate failure to the code its message is keyed on. The status decides 429 and 404,

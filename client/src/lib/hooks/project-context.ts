@@ -17,7 +17,8 @@ import { api } from "../api";
 export const projectContextKeys = {
   all: (repoId: string) => ["project-context", repoId] as const,
   list: (repoId: string) => ["project-context", repoId, "list"] as const,
-  document: (repoId: string, path: string) => ["project-context", repoId, "document", path] as const,
+  document: (repoId: string, path: string) =>
+    ["project-context", repoId, "document", path] as const,
 };
 
 /**
@@ -56,7 +57,10 @@ export function useRefreshProjectContext(repoId: string) {
 }
 
 /** One document's text for preview (`GET /repos/:id/context/document?path=`). */
-export function useProjectContextDocument(repoId: string | null | undefined, path: string | null | undefined) {
+export function useProjectContextDocument(
+  repoId: string | null | undefined,
+  path: string | null | undefined,
+) {
   return useQuery({
     queryKey: projectContextKeys.document(repoId ?? "", path ?? ""),
     queryFn: () =>
@@ -90,7 +94,9 @@ export function useSaveSkillContext(skillId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (attachments: ContextAttachment[]) =>
-      api.put<ContextAttachments>(`/skills/${encodeURIComponent(skillId)}/context`, { attachments }),
+      api.put<ContextAttachments>(`/skills/${encodeURIComponent(skillId)}/context`, {
+        attachments,
+      }),
     onSuccess: async (saved) => {
       await qc.cancelQueries({ queryKey: contextAttachmentKeys.skill(skillId) });
       qc.setQueryData(contextAttachmentKeys.skill(skillId), saved);
@@ -107,7 +113,8 @@ export function useSaveSkillContext(skillId: string) {
 export function useAgentContext(agentId: string) {
   return useQuery({
     queryKey: contextAttachmentKeys.agent(agentId),
-    queryFn: () => api.get<AgentContextAttachments>(`/agents/${encodeURIComponent(agentId)}/context`),
+    queryFn: () =>
+      api.get<AgentContextAttachments>(`/agents/${encodeURIComponent(agentId)}/context`),
   });
 }
 
@@ -120,7 +127,9 @@ export function useSaveAgentContext(agentId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (attachments: ContextAttachment[]) =>
-      api.put<AgentContextAttachments>(`/agents/${encodeURIComponent(agentId)}/context`, { attachments }),
+      api.put<AgentContextAttachments>(`/agents/${encodeURIComponent(agentId)}/context`, {
+        attachments,
+      }),
     onSuccess: async (saved) => {
       await qc.cancelQueries({ queryKey: contextAttachmentKeys.agent(agentId) });
       qc.setQueryData(contextAttachmentKeys.agent(agentId), saved);

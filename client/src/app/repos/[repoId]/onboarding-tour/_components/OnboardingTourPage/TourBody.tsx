@@ -14,7 +14,15 @@ import { TourStatus } from "./TourStatus";
 import styles from "./OnboardingTourPage.module.css";
 
 /** The page body for one repository: reads the tour state and lays out header, status, and sections. */
-export function TourBody({ repoId, repoName, repoFullName }: { repoId: string; repoName: string; repoFullName: string }) {
+export function TourBody({
+  repoId,
+  repoName,
+  repoFullName,
+}: {
+  repoId: string;
+  repoName: string;
+  repoFullName: string;
+}) {
   const t = useTranslations("onboarding.page");
   const tSections = useTranslations("onboarding.sections");
   const tour = useOnboardingTour(repoId);
@@ -52,15 +60,26 @@ export function TourBody({ repoId, repoName, repoFullName }: { repoId: string; r
             generating={generating}
             onGenerate={start}
           />
-          {tour.isPending && <p className={styles.muted} role="status">{t("loading")}</p>}
+          {tour.isPending && (
+            <p className={styles.muted} role="status">
+              {t("loading")}
+            </p>
+          )}
           {tour.isError && (
             <div className={styles.error} role="alert">
               {t("loadError")}{" "}
-              <Button type="button" size="sm" onClick={() => tour.refetch()}>{t("retry")}</Button>
+              <Button type="button" size="sm" onClick={() => tour.refetch()}>
+                {t("retry")}
+              </Button>
             </div>
           )}
           {state && (
-            <TourStatus state={state} startError={startError} canGenerate={canGenerate} onRetry={start} />
+            <TourStatus
+              state={state}
+              startError={startError}
+              canGenerate={canGenerate}
+              onRetry={start}
+            />
           )}
           {state && !state.tour && state.availability.can_generate && <TourEmptyState />}
           {stored &&

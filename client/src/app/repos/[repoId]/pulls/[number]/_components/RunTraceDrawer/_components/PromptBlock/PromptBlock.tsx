@@ -22,7 +22,13 @@ const miniBtnStyle: React.CSSProperties = {
   cursor: "pointer",
 };
 
-export function PromptBlock({ label, text, color, detail, children }: {
+export function PromptBlock({
+  label,
+  text,
+  color,
+  detail,
+  children,
+}: {
   label: string;
   text: string;
   color: string;
@@ -41,7 +47,12 @@ export function PromptBlock({ label, text, color, detail, children }: {
   return (
     <div style={s.promptRow}>
       <div style={s.promptHead}>
-        <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)} style={s.promptExpand}>
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen((value) => !value)}
+          style={s.promptExpand}
+        >
           <span aria-hidden="true" style={s.promptDot(color)} />
           <span style={s.promptLabel}>{label}</span>
           {detail && <span style={s.promptDetail}>{detail}</span>}

@@ -24,7 +24,13 @@ function brief(overrides: Partial<PrBrief> = {}): PrBrief {
     intent: null,
     blast: null,
     history: { history: [] },
-    inputs: { used: [{ input: "diff_stats", cut: false }, { input: "description", cut: false }], missing: [] },
+    inputs: {
+      used: [
+        { input: "diff_stats", cut: false },
+        { input: "description", cut: false },
+      ],
+      missing: [],
+    },
     head_sha: "a1b2c3d4e5f6",
     generated_at: "2026-12-08T10:00:00.000Z",
     model: "gpt-4o-mini",
@@ -49,7 +55,9 @@ function stubApi({ gets, posts = ["hold"] }: { gets: Reply[]; posts?: Reply[] })
   let g = 0;
   let p = 0;
   const respond = async (reply: Reply) =>
-    reply === "hold" ? new Promise<Response>(() => {}) : Response.json(reply.body, { status: reply.status });
+    reply === "hold"
+      ? new Promise<Response>(() => {})
+      : Response.json(reply.body, { status: reply.status });
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: string, init?: RequestInit) => {
@@ -62,22 +70,46 @@ function stubApi({ gets, posts = ["hold"] }: { gets: Reply[]; posts?: Reply[] })
   return calls;
 }
 const ok = (body: unknown): Answer => ({ status: 200, body });
-const fail = (status: number, code: string): Answer => ({ status, body: { error: { code, message: `raw ${code}` } } });
+const fail = (status: number, code: string): Answer => ({
+  status,
+  body: { error: { code, message: `raw ${code}` } },
+});
 const posts = (calls: { method: string }[]) => calls.filter((c) => c.method === "POST").length;
 const gets = (calls: { method: string }[]) => calls.filter((c) => c.method === "GET").length;
 
 function finding(overrides: Partial<FindingRecord> = {}): FindingRecord {
   return {
-    id: "f1", review_id: "r1", severity: "WARNING", category: "bug", title: "Off by one",
-    file: "src/a.ts", start_line: 3, end_line: 3, rationale: "", suggestion: null, confidence: 0.9,
-    kind: "finding", accepted_at: null, dismissed_at: null, ...overrides,
+    id: "f1",
+    review_id: "r1",
+    severity: "WARNING",
+    category: "bug",
+    title: "Off by one",
+    file: "src/a.ts",
+    start_line: 3,
+    end_line: 3,
+    rationale: "",
+    suggestion: null,
+    confidence: 0.9,
+    kind: "finding",
+    accepted_at: null,
+    dismissed_at: null,
+    ...overrides,
   };
 }
 
 function review(overrides: Partial<ReviewRecord> = {}): ReviewRecord {
   return {
-    id: "r1", pr_id: PR, agent_id: "a1", run_id: "run-1", agent_name: "Security Reviewer", kind: "review",
-    verdict: "request_changes", summary: "Review summary text", score: 61, model: "m", grounding: null,
+    id: "r1",
+    pr_id: PR,
+    agent_id: "a1",
+    run_id: "run-1",
+    agent_name: "Security Reviewer",
+    kind: "review",
+    verdict: "request_changes",
+    summary: "Review summary text",
+    score: 61,
+    model: "m",
+    grounding: null,
     created_at: "2026-12-08T09:00:00.000Z",
     findings: [
       finding({ id: "f1", severity: "CRITICAL" }),
@@ -90,12 +122,18 @@ function review(overrides: Partial<ReviewRecord> = {}): ReviewRecord {
 }
 
 function newClient() {
-  return new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  return new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
 }
 
 function renderBlock(props: { reviews?: ReviewRecord[] } = {}, client = newClient()) {
   return render(
-    <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ brief: briefMessages, prReview: prReviewMessages }}>
+    <NextIntlClientProvider
+      locale="en"
+      timeZone="UTC"
+      messages={{ brief: briefMessages, prReview: prReviewMessages }}
+    >
       <QueryClientProvider client={client}>
         <PrBriefBlock prId={PR} {...props} />
       </QueryClientProvider>
@@ -123,8 +161,13 @@ describe("PrBriefBlock — generating (AC-3)", () => {
     fireEvent.click(await screen.findByRole("button", { name: m.pr.generate }));
     const status = await within(block()).findByRole("status");
     expect(status).toHaveTextContent(m.pr.generating);
-    expect(within(block()).queryByRole("group", { name: m.riskAreas.title })).not.toBeInTheDocument();
-    expect(within(block()).getByRole("group", { name: m.focus.title })).toHaveAttribute("aria-busy", "true");
+    expect(
+      within(block()).queryByRole("group", { name: m.riskAreas.title }),
+    ).not.toBeInTheDocument();
+    expect(within(block()).getByRole("group", { name: m.focus.title })).toHaveAttribute(
+      "aria-busy",
+      "true",
+    );
     expect(within(block()).getByRole("button", { name: m.pr.generate })).toBeDisabled();
   });
 
@@ -156,7 +199,10 @@ describe("PrBriefBlock — remount during a generation (AC-3)", () => {
 
 describe("PrBriefBlock — success (AC-4)", () => {
   it("shows the new brief from the POST answer without a reload or a second read", async () => {
-    const calls = stubApi({ gets: [ok(state({ brief: null }))], posts: [ok(state({ brief: brief({ summary: "Fresh summary." }) }))] });
+    const calls = stubApi({
+      gets: [ok(state({ brief: null }))],
+      posts: [ok(state({ brief: brief({ summary: "Fresh summary." }) }))],
+    });
     renderBlock();
     fireEvent.click(await screen.findByRole("button", { name: m.pr.generate }));
     expect(await within(block()).findByText("Fresh summary.")).toBeInTheDocument();
@@ -169,7 +215,10 @@ describe("PrBriefBlock — failure (AC-5)", () => {
   it("shows the message of the code, keeps the previous brief, and retries with one POST", async () => {
     const calls = stubApi({
       gets: [ok(state())],
-      posts: [fail(502, "provider_error"), ok(state({ brief: brief({ summary: "Retried summary." }) }))],
+      posts: [
+        fail(502, "provider_error"),
+        ok(state({ brief: brief({ summary: "Retried summary." }) })),
+      ],
     });
     renderBlock();
     fireEvent.click(await screen.findByRole("button", { name: m.pr.refresh }));
@@ -191,17 +240,25 @@ describe("PrBriefBlock — failure (AC-5)", () => {
     fireEvent.click(await screen.findByRole("button", { name: m.pr.generate }));
     const alert = await within(block()).findByRole("alert");
     expect(alert).toHaveTextContent(m.errors.missing_api_key);
-    expect(within(alert).getByRole("link", { name: m.pr.settingsLink })).toHaveAttribute("href", "/settings/api-keys");
+    expect(within(alert).getByRole("link", { name: m.pr.settingsLink })).toHaveAttribute(
+      "href",
+      "/settings/api-keys",
+    );
     expect(within(alert).getByRole("button", { name: m.pr.retry })).toBeEnabled();
   });
 
   it("keeps the timeout message with a disabled retry while the abandoned call still runs (plan A6)", async () => {
-    stubApi({ gets: [ok(state()), ok(state({ generating: true }))], posts: [fail(504, "timeout")] });
+    stubApi({
+      gets: [ok(state()), ok(state({ generating: true }))],
+      posts: [fail(504, "timeout")],
+    });
     renderBlock();
     fireEvent.click(await within(block()).findByRole("button", { name: m.pr.refresh }));
     const alert = await within(block()).findByRole("alert");
     expect(alert).toHaveTextContent(m.errors.timeout);
-    await waitFor(() => expect(within(alert).getByRole("button", { name: m.pr.retry })).toBeDisabled());
+    await waitFor(() =>
+      expect(within(alert).getByRole("button", { name: m.pr.retry })).toBeDisabled(),
+    );
     expect(within(block()).getByRole("status")).toHaveTextContent(m.pr.generating);
   });
 
@@ -231,7 +288,13 @@ describe("PrBriefBlock — banner (AC-7 to AC-10)", () => {
   it("adds the latest review's verdict, findings and blockers, and score (AC-8)", async () => {
     stubApi({ gets: [ok(state())] });
     const older = review({ id: "r0", verdict: "approve", score: 99, findings: [] });
-    const summaryOnly = review({ id: "rs", kind: "summary", verdict: "comment", score: 10, findings: [] });
+    const summaryOnly = review({
+      id: "rs",
+      kind: "summary",
+      verdict: "comment",
+      score: 10,
+      findings: [],
+    });
     renderBlock({ reviews: [summaryOnly, review(), older] });
     await within(block()).findByText(brief().summary);
     expect(within(block()).getByText("Request changes")).toBeInTheDocument();
@@ -256,7 +319,9 @@ describe("PrBriefBlock — banner (AC-7 to AC-10)", () => {
     await within(block()).findByText(brief().summary);
     expect(within(block()).getByText("8.2K→1.3K")).toBeInTheDocument();
     expect(within(block()).getByText("$0.014")).toBeInTheDocument();
-    expect(within(block()).getByText("8,200 input tokens, 1,300 output tokens")).toBeInTheDocument();
+    expect(
+      within(block()).getByText("8,200 input tokens, 1,300 output tokens"),
+    ).toBeInTheDocument();
   });
 
   it("shows only the tokens when the cost is unknown (AC-10)", async () => {
@@ -271,7 +336,10 @@ describe("PrBriefBlock — banner (AC-7 to AC-10)", () => {
 
 describe("PrBriefBlock — refresh (AC-14)", () => {
   it("sends one POST for a fast double click on refresh", async () => {
-    const calls = stubApi({ gets: [ok(state({ out_of_date: true }))], posts: [ok(state({ brief: brief({ summary: "New head." }) }))] });
+    const calls = stubApi({
+      gets: [ok(state({ out_of_date: true }))],
+      posts: [ok(state({ brief: brief({ summary: "New head." }) }))],
+    });
     renderBlock();
     const refresh = await within(block()).findByRole("button", { name: m.pr.refresh });
     fireEvent.click(refresh);
@@ -284,15 +352,27 @@ describe("PrBriefBlock — refresh (AC-14)", () => {
 
 describe("PrBriefBlock — missing inputs (AC-29)", () => {
   it("names each missing input with its reason", async () => {
-    const path = "docs/architecture/very/long/nested/folder/structure/that/keeps/going/rate-limiting-design.md";
+    const path =
+      "docs/architecture/very/long/nested/folder/structure/that/keeps/going/rate-limiting-design.md";
     stubApi({
-      gets: [ok(state({ brief: brief({ inputs: { used: [{ input: "diff_stats", cut: false }], missing: [
-        { input: "intent", reason: "not_generated" },
-        { input: "blast_radius", reason: "degraded:no_data" },
-        { input: "linked_issue", reason: "none" },
-        { input: "findings", reason: "over_budget" },
-        { input: `document:${path}`, reason: "unavailable" },
-      ] } }) }))],
+      gets: [
+        ok(
+          state({
+            brief: brief({
+              inputs: {
+                used: [{ input: "diff_stats", cut: false }],
+                missing: [
+                  { input: "intent", reason: "not_generated" },
+                  { input: "blast_radius", reason: "degraded:no_data" },
+                  { input: "linked_issue", reason: "none" },
+                  { input: "findings", reason: "over_budget" },
+                  { input: `document:${path}`, reason: "unavailable" },
+                ],
+              },
+            }),
+          }),
+        ),
+      ],
     });
     renderBlock();
     const list = await within(block()).findByRole("list", { name: m.inputs.title });
@@ -302,7 +382,9 @@ describe("PrBriefBlock — missing inputs (AC-29)", () => {
       "Blast radius: degraded (no index data)",
       "Linked issue: none",
       "Review findings: over the input budget",
-      expect.stringMatching(/^Document docs\/architecture\/.*….*rate-limiting-design\.md: unavailable$/),
+      expect.stringMatching(
+        /^Document docs\/architecture\/.*….*rate-limiting-design\.md: unavailable$/,
+      ),
     ]);
     expect(within(items[4]!).getByTitle(path)).toBeInTheDocument();
   });

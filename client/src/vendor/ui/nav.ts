@@ -22,9 +22,25 @@ export const NAV: NavGroup[] = [
   {
     section: "WORKSPACE",
     items: [
-      { key: "pulls", label: "Pull Requests", icon: "GitPullRequest", href: "/repos/:repoId/pulls", gKey: "p" },
-      { key: "onboarding-tour", label: "Onboarding Tour", icon: "Layers", href: "/repos/:repoId/onboarding-tour" },
-      { key: "context", label: "Project Context", icon: "FileText", href: "/repos/:repoId/context" },
+      {
+        key: "pulls",
+        label: "Pull Requests",
+        icon: "GitPullRequest",
+        href: "/repos/:repoId/pulls",
+        gKey: "p",
+      },
+      {
+        key: "onboarding-tour",
+        label: "Onboarding Tour",
+        icon: "Layers",
+        href: "/repos/:repoId/onboarding-tour",
+      },
+      {
+        key: "context",
+        label: "Project Context",
+        icon: "FileText",
+        href: "/repos/:repoId/context",
+      },
     ],
   },
   {
@@ -32,7 +48,12 @@ export const NAV: NavGroup[] = [
     items: [
       { key: "skills", label: "Skills", icon: "Sparkles", href: "/skills" },
       { key: "agents", label: "Agents", icon: "Cpu", href: "/agents", gKey: "a" },
-      { key: "conventions", label: "Conventions", icon: "ListChecks", href: "/repos/:repoId/conventions" },
+      {
+        key: "conventions",
+        label: "Conventions",
+        icon: "ListChecks",
+        href: "/repos/:repoId/conventions",
+      },
     ],
   },
 ];

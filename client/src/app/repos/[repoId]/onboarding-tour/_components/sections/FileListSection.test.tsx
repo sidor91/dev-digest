@@ -20,7 +20,7 @@ it("shows path, importer count, and reason for each critical path (AC-30, AC-36)
   expect(within(row).getByText("App bootstrap")).toBeInTheDocument();
 });
 
-it("says \"1 file\" for a single importer and \"N files\" otherwise (AC-30)", () => {
+it('says "1 file" for a single importer and "N files" otherwise (AC-30)', () => {
   renderWithMessages(
     <FileListSection
       variant="critical"
@@ -52,7 +52,10 @@ it("links Open to the file at the tour commit in a new tab, with the path encode
     />,
   );
   const link = screen.getByRole("link", { name: /Open/ });
-  expect(link).toHaveAttribute("href", `https://github.com/acme/payments/blob/${SHA}/src/my%20file%231.ts`);
+  expect(link).toHaveAttribute(
+    "href",
+    `https://github.com/acme/payments/blob/${SHA}/src/my%20file%231.ts`,
+  );
   expect(link).toHaveAttribute("target", "_blank");
   expect(link.getAttribute("rel")).toContain("noopener");
   expect(link).toHaveTextContent("Open");
@@ -60,7 +63,13 @@ it("links Open to the file at the tour commit in a new tab, with the path encode
 
 it("shortens a long path in the middle and keeps the full path in the title (AC-36)", () => {
   const long = `packages/${"deeply-nested/".repeat(8)}module/index.ts`;
-  renderWithMessages(<FileListSection variant="critical" items={[{ path: long, importers: 2, reason: null }]} {...base} />);
+  renderWithMessages(
+    <FileListSection
+      variant="critical"
+      items={[{ path: long, importers: 2, reason: null }]}
+      {...base}
+    />,
+  );
   const shown = screen.getByTitle(long);
   expect(shown.textContent!.length).toBeLessThan(long.length);
   expect(shown.textContent).toContain("…");

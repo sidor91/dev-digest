@@ -28,7 +28,9 @@ export function ReviewFocusList({ items = [], onOpenFile, loading = false }: Rev
       <h3 id={headingId} className={styles.heading}>
         <Icon.ListChecks size={14} aria-hidden="true" />
         {title}
-        {!loading && <span className={styles.count}>{t("focus.count", { count: items.length })}</span>}
+        {!loading && (
+          <span className={styles.count}>{t("focus.count", { count: items.length })}</span>
+        )}
       </h3>
       {loading ? (
         <div className={styles.skeleton} role="group" aria-label={title} aria-busy="true">
@@ -41,16 +43,27 @@ export function ReviewFocusList({ items = [], onOpenFile, loading = false }: Rev
       ) : (
         <ul className={styles.list} role="list" aria-label={title}>
           {items.map((item, index) => {
-            const text = t("focus.item", { file: shortenMiddle(item.file), line: item.line, reason: item.reason });
+            const text = t("focus.item", {
+              file: shortenMiddle(item.file),
+              line: item.line,
+              reason: item.reason,
+            });
             const where = `${item.file}:${item.line}`;
             return (
               <li key={`${index}-${where}`}>
                 {onOpenFile ? (
-                  <button type="button" className={styles.item} title={where} onClick={() => onOpenFile(item.file, item.line)}>
+                  <button
+                    type="button"
+                    className={styles.item}
+                    title={where}
+                    onClick={() => onOpenFile(item.file, item.line)}
+                  >
                     {text}
                   </button>
                 ) : (
-                  <span className={styles.item} title={where}>{text}</span>
+                  <span className={styles.item} title={where}>
+                    {text}
+                  </span>
                 )}
               </li>
             );

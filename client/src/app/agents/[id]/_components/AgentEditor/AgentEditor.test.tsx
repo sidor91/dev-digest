@@ -41,7 +41,10 @@ function renderWithIntl(ui: React.ReactElement) {
 
 describe("A2 Agent Editor (smoke)", () => {
   it("renders the Config tab fields", () => {
-    vi.stubGlobal("fetch", vi.fn(async () => Response.json([])));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json([])),
+    );
     renderWithIntl(<AgentEditor agent={AGENT} tab="config" onTab={() => {}} />);
     expect(screen.getByText("Config")).toBeInTheDocument();
     expect(screen.getByText("Configuration")).toBeInTheDocument();
@@ -64,7 +67,11 @@ describe("A2 Agent Editor (smoke)", () => {
     });
     vi.stubGlobal("fetch", fetch);
     renderWithIntl(
-      <AgentEditor agent={{ ...AGENT, provider: "openrouter", model: deepSeek }} tab="config" onTab={() => {}} />,
+      <AgentEditor
+        agent={{ ...AGENT, provider: "openrouter", model: deepSeek }}
+        tab="config"
+        onTab={() => {}}
+      />,
     );
 
     await screen.findByText(/No models loaded/);
@@ -84,7 +91,9 @@ describe("A2 Agent Editor (smoke)", () => {
     expect(save).toBeEnabled();
     fireEvent.click(save);
     await waitFor(() => {
-      const saveRequest = fetch.mock.calls.find(([url, init]) => url.endsWith("/agents/ag1") && init?.method === "PUT");
+      const saveRequest = fetch.mock.calls.find(
+        ([url, init]) => url.endsWith("/agents/ag1") && init?.method === "PUT",
+      );
       expect(JSON.parse(String(saveRequest?.[1]?.body ?? "null"))).toMatchObject({
         provider: "openai",
         model: "gpt-4.1",

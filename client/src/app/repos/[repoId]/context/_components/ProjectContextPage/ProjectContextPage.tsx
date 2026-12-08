@@ -30,12 +30,20 @@ export function ProjectContextPage({ repoId }: { repoId: string }) {
           {data && (
             <p className={styles.pattern}>
               <span id={patternLabelId}>{t("patternLabel")}</span>
-              <code className="mono" aria-labelledby={patternLabelId}>{data.pattern}</code>
+              <code className="mono" aria-labelledby={patternLabelId}>
+                {data.pattern}
+              </code>
             </p>
           )}
         </div>
         {data && (
-          <Button type="button" size="sm" icon="RefreshCw" onClick={() => refresh.mutate()} loading={refresh.isPending}>
+          <Button
+            type="button"
+            size="sm"
+            icon="RefreshCw"
+            onClick={() => refresh.mutate()}
+            loading={refresh.isPending}
+          >
             {refresh.isPending ? t("refreshing") : t("refresh")}
           </Button>
         )}
@@ -43,14 +51,22 @@ export function ProjectContextPage({ repoId }: { repoId: string }) {
       {refresh.isError && (
         <div className={styles.error} role="alert">
           {t("refreshError")}{" "}
-          <Button type="button" size="sm" onClick={() => refresh.mutate()}>{t("retry")}</Button>
+          <Button type="button" size="sm" onClick={() => refresh.mutate()}>
+            {t("retry")}
+          </Button>
         </div>
       )}
-      {!data && list.isPending && <p className={styles.muted} role="status">{t("loading")}</p>}
+      {!data && list.isPending && (
+        <p className={styles.muted} role="status">
+          {t("loading")}
+        </p>
+      )}
       {!data && list.isError && (
         <div className={styles.error} role="alert">
           {t("loadError")}{" "}
-          <Button type="button" size="sm" onClick={() => list.refetch()}>{t("retry")}</Button>
+          <Button type="button" size="sm" onClick={() => list.refetch()}>
+            {t("retry")}
+          </Button>
         </div>
       )}
       {data?.status === "not_cloned" && (
@@ -70,7 +86,11 @@ function ReadyContent({ repoId, list }: { repoId: string; list: ReadyList }) {
   return (
     <>
       {list.documents.length === 0 ? (
-        <EmptyState icon="FileText" title={t("empty.title")} body={t("empty.body", { pattern: list.pattern })} />
+        <EmptyState
+          icon="FileText"
+          title={t("empty.title")}
+          body={t("empty.body", { pattern: list.pattern })}
+        />
       ) : (
         <div className={styles.columns}>
           <ul className={styles.list} aria-label={t("listLabel")}>

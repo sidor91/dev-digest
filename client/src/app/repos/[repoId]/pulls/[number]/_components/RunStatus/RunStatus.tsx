@@ -9,13 +9,7 @@ import { useRunEvents } from "../../../../../../../lib/hooks/reviews";
 import { LOG_HEIGHT } from "./constants";
 import { s } from "./styles";
 
-export function RunStatus({
-  runIds,
-  onDone,
-}: {
-  runIds: string[];
-  onDone?: () => void;
-}) {
+export function RunStatus({ runIds, onDone }: { runIds: string[]; onDone?: () => void }) {
   const t = useTranslations("prReview");
   const { events, running } = useRunEvents(runIds);
   const wasRunning = React.useRef(false);

@@ -26,7 +26,11 @@ export function FileListSection({ variant, items, repoFullName, commitSha }: Fil
   const t = useTranslations("onboarding.cards");
 
   if (items.length === 0) {
-    return <p className={styles.empty}>{variant === "critical" ? t("noCriticalPaths") : t("noReadingPath")}</p>;
+    return (
+      <p className={styles.empty}>
+        {variant === "critical" ? t("noCriticalPaths") : t("noReadingPath")}
+      </p>
+    );
   }
 
   return (
@@ -35,7 +39,9 @@ export function FileListSection({ variant, items, repoFullName, commitSha }: Fil
         <li key={item.path} className={styles.row}>
           {variant === "reading" && <span className={styles.number}>{index + 1}</span>}
           <div className={styles.rowMain}>
-            <span className={styles.path} title={item.path}>{shortenPath(item.path)}</span>
+            <span className={styles.path} title={item.path}>
+              {shortenPath(item.path)}
+            </span>
             {item.importers !== undefined && (
               <span className={styles.meta}>{t("importedBy", { count: item.importers })}</span>
             )}

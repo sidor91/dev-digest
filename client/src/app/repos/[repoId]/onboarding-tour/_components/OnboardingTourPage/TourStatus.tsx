@@ -29,7 +29,9 @@ export function TourStatus({ state, startError, canGenerate, onRetry }: TourStat
         </div>
       )}
       {generation.status === "running" && (
-        <p className={styles.notice} role="status">{t("generating")}</p>
+        <p className={styles.notice} role="status">
+          {t("generating")}
+        </p>
       )}
       {failed && (
         <div className={styles.notice} role="alert">
@@ -39,7 +41,9 @@ export function TourStatus({ state, startError, canGenerate, onRetry }: TourStat
               {t("failedSettings")} <Link href="/settings/models">{t("settingsLink")}</Link>
             </p>
           )}
-          <Button type="button" size="sm" disabled={!canGenerate} onClick={onRetry}>{t("retry")}</Button>
+          <Button type="button" size="sm" disabled={!canGenerate} onClick={onRetry}>
+            {t("retry")}
+          </Button>
         </div>
       )}
       {startError && (

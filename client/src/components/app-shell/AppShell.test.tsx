@@ -19,10 +19,15 @@ vi.mock("../../lib/hooks", () => ({
 afterEach(cleanup);
 
 it("lists Onboarding Tour between Pull Requests and Project Context under Workspace and groups Skills, Agents and the localized Conventions link under Skills Lab", () => {
-  const shell = { ...shellMessages, nav: { ...shellMessages.nav, conventions: "Repository rules" } };
+  const shell = {
+    ...shellMessages,
+    nav: { ...shellMessages.nav, conventions: "Repository rules" },
+  };
   render(
     <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ shell }}>
-      <AppShell><main>Fixture</main></AppShell>
+      <AppShell>
+        <main>Fixture</main>
+      </AppShell>
     </NextIntlClientProvider>,
   );
 
@@ -33,10 +38,14 @@ it("lists Onboarding Tour between Pull Requests and Project Context under Worksp
     workspace.getByRole("link", { name: "Onboarding Tour" }),
     workspace.getByRole("link", { name: "Project Context" }),
   ]);
-  expect(workspace.getByRole("link", { name: "Onboarding Tour" }))
-    .toHaveAttribute("href", "/repos/fixture/onboarding-tour");
-  expect(workspace.getByRole("link", { name: "Project Context" }))
-    .toHaveAttribute("href", "/repos/fixture/context");
+  expect(workspace.getByRole("link", { name: "Onboarding Tour" })).toHaveAttribute(
+    "href",
+    "/repos/fixture/onboarding-tour",
+  );
+  expect(workspace.getByRole("link", { name: "Project Context" })).toHaveAttribute(
+    "href",
+    "/repos/fixture/context",
+  );
 
   const skillsLab = within(sidebar.getByRole("group", { name: "SKILLS LAB" }));
   expect(skillsLab.getAllByRole("link")).toEqual([
@@ -44,6 +53,8 @@ it("lists Onboarding Tour between Pull Requests and Project Context under Worksp
     skillsLab.getByRole("link", { name: "Agents" }),
     skillsLab.getByRole("link", { name: "Repository rules" }),
   ]);
-  expect(skillsLab.getByRole("link", { name: "Repository rules" }))
-    .toHaveAttribute("href", "/repos/fixture/conventions");
+  expect(skillsLab.getByRole("link", { name: "Repository rules" })).toHaveAttribute(
+    "href",
+    "/repos/fixture/conventions",
+  );
 });

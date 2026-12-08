@@ -49,7 +49,9 @@ export function EmptyState({
       )}
       <div style={{ fontSize: 15, fontWeight: 600, color: "var(--text-primary)" }}>{title}</div>
       {body && (
-        <div style={{ fontSize: 14, color: "var(--text-secondary)", maxWidth: 340, lineHeight: 1.5 }}>
+        <div
+          style={{ fontSize: 14, color: "var(--text-secondary)", maxWidth: 340, lineHeight: 1.5 }}
+        >
           {body}
         </div>
       )}

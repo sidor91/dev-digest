@@ -10,9 +10,19 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Button, SectionLabel, Skeleton } from "@devdigest/ui";
 import type { ReviewRecord } from "@devdigest/shared";
-import type { BriefInputName, BriefMissingReason, BriefInputs, PrBrief } from "@devdigest/shared/contracts/brief";
+import type {
+  BriefInputName,
+  BriefMissingReason,
+  BriefInputs,
+  PrBrief,
+} from "@devdigest/shared/contracts/brief";
 import { CostValue } from "@/app/repos/[repoId]/pulls/_components/CostValue/CostValue";
-import { useBriefGenerating, useGeneratePullBrief, usePullBrief, type BriefFailureCode } from "@/lib/hooks/brief";
+import {
+  useBriefGenerating,
+  useGeneratePullBrief,
+  usePullBrief,
+  type BriefFailureCode,
+} from "@/lib/hooks/brief";
 import { ReviewFocusList } from "../ReviewFocusList";
 import { VerdictBanner } from "../VerdictBanner";
 import { shortenMiddle } from "../briefText";
@@ -65,18 +75,28 @@ export function PrBriefBlock({ prId, reviews, onOpenFile }: PrBriefBlockProps) {
       ) : query.isError && !state ? (
         <div className={styles.notice} role="alert">
           <p>{t("pr.loadError")}</p>
-          <Button type="button" size="sm" onClick={() => void query.refetch()}>{t("pr.retry")}</Button>
+          <Button type="button" size="sm" onClick={() => void query.refetch()}>
+            {t("pr.retry")}
+          </Button>
         </div>
       ) : generating ? (
         <GeneratingPanel hasBrief={!!stored} />
       ) : stored ? (
-        <ReadyPanel brief={stored} outOfDate={!!state?.out_of_date} reviews={reviews} onRefresh={start} onOpenFile={onOpenFile} />
+        <ReadyPanel
+          brief={stored}
+          outOfDate={!!state?.out_of_date}
+          reviews={reviews}
+          onRefresh={start}
+          onOpenFile={onOpenFile}
+        />
       ) : (
         <div className={styles.panel}>
           <p className={styles.emptyTitle}>{t("pr.emptyTitle")}</p>
           <p className={styles.text}>{t("pr.emptyBody")}</p>
           {!failure && (
-            <Button type="button" kind="primary" size="sm" icon="Sparkles" onClick={start}>{t("pr.generate")}</Button>
+            <Button type="button" kind="primary" size="sm" icon="Sparkles" onClick={start}>
+              {t("pr.generate")}
+            </Button>
           )}
         </div>
       )}
@@ -84,7 +104,15 @@ export function PrBriefBlock({ prId, reviews, onOpenFile }: PrBriefBlockProps) {
   );
 }
 
-function FailureNotice({ code, canRetry, onRetry }: { code: BriefFailureCode; canRetry: boolean; onRetry: () => void }) {
+function FailureNotice({
+  code,
+  canRetry,
+  onRetry,
+}: {
+  code: BriefFailureCode;
+  canRetry: boolean;
+  onRetry: () => void;
+}) {
   const t = useTranslations("brief");
   return (
     <div className={styles.notice} role="alert">
@@ -97,7 +125,9 @@ function FailureNotice({ code, canRetry, onRetry }: { code: BriefFailureCode; ca
           </>
         )}
       </p>
-      <Button type="button" size="sm" disabled={!canRetry} onClick={onRetry}>{t("pr.retry")}</Button>
+      <Button type="button" size="sm" disabled={!canRetry} onClick={onRetry}>
+        {t("pr.retry")}
+      </Button>
     </div>
   );
 }
@@ -109,12 +139,23 @@ function GeneratingPanel({ hasBrief }: { hasBrief: boolean }) {
   return (
     <div className={styles.panel}>
       <div className={styles.toolbar}>
-        <p className={styles.muted} role="status">{t("pr.generating")}</p>
+        <p className={styles.muted} role="status">
+          {t("pr.generating")}
+        </p>
         <span style={{ flex: 1 }} />
         {hasBrief ? (
-          <Button type="button" size="sm" icon="RefreshCw" aria-label={t("pr.refresh")} title={t("pr.refresh")} disabled />
+          <Button
+            type="button"
+            size="sm"
+            icon="RefreshCw"
+            aria-label={t("pr.refresh")}
+            title={t("pr.refresh")}
+            disabled
+          />
         ) : (
-          <Button type="button" kind="primary" size="sm" icon="Sparkles" disabled>{t("pr.generate")}</Button>
+          <Button type="button" kind="primary" size="sm" icon="Sparkles" disabled>
+            {t("pr.generate")}
+          </Button>
         )}
       </div>
       <div className={styles.skeletonGroup} aria-busy="true">
@@ -128,7 +169,13 @@ function GeneratingPanel({ hasBrief }: { hasBrief: boolean }) {
   );
 }
 
-function ReadyPanel({ brief, outOfDate, reviews, onRefresh, onOpenFile }: {
+function ReadyPanel({
+  brief,
+  outOfDate,
+  reviews,
+  onRefresh,
+  onOpenFile,
+}: {
   brief: PrBrief;
   outOfDate: boolean;
   reviews?: ReviewRecord[];
@@ -141,8 +188,19 @@ function ReadyPanel({ brief, outOfDate, reviews, onRefresh, onOpenFile }: {
   const actions = (
     <>
       <div className={styles.toolbar}>
-        {outOfDate && <span className={styles.outOfDate} title={t("pr.outOfDateHint")}>{t("pr.outOfDate")}</span>}
-        <Button type="button" size="sm" icon="RefreshCw" aria-label={t("pr.refresh")} title={t("pr.refresh")} onClick={onRefresh} />
+        {outOfDate && (
+          <span className={styles.outOfDate} title={t("pr.outOfDateHint")}>
+            {t("pr.outOfDate")}
+          </span>
+        )}
+        <Button
+          type="button"
+          size="sm"
+          icon="RefreshCw"
+          aria-label={t("pr.refresh")}
+          title={t("pr.refresh")}
+          onClick={onRefresh}
+        />
       </div>
       <span className={`${styles.usage} mono`}>
         {brief.cost_usd != null && <CostValue usd={brief.cost_usd} />}
@@ -205,7 +263,8 @@ function inputName(t: BriefT, input: BriefInputName): string {
 
 function reasonText(t: BriefT, reason: BriefMissingReason): string {
   if (reason.startsWith(DEGRADED_PREFIX)) {
-    const degraded = reason.slice(DEGRADED_PREFIX.length) as "flag_off" | "index_failed" | "index_partial" | "repo_too_large" | "no_data";
+    const degraded = reason.slice(DEGRADED_PREFIX.length) as
+      "flag_off" | "index_failed" | "index_partial" | "repo_too_large" | "no_data";
     return t("inputs.reasons.degraded", { reason: t(`inputs.degraded.${degraded}`) });
   }
   return t(`inputs.reasons.${reason as "not_generated" | "unavailable" | "none" | "over_budget"}`);

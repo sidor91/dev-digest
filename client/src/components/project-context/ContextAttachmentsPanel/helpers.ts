@@ -1,7 +1,11 @@
 /* Pure rules of the Context tabs: which rows show, in which order, and what
    counts toward the totals. The attachment list always holds every repository;
    the tabs only edit the entries of the active one. */
-import type { ContextAttachment, InheritedContextAttachment, ProjectContextDocument } from "@devdigest/shared";
+import type {
+  ContextAttachment,
+  InheritedContextAttachment,
+  ProjectContextDocument,
+} from "@devdigest/shared";
 import type { DocumentRowDocument } from "../DocumentRow";
 
 export interface AttachedRow {
@@ -35,7 +39,13 @@ export interface PanelRows {
 /** A row for an attached path the current scan no longer lists. */
 function missingDocument(path: string): DocumentRowDocument {
   const slash = path.lastIndexOf("/");
-  return { path, name: path.slice(slash + 1), folder: slash < 0 ? "" : path.slice(0, slash), type: null, tokens: null };
+  return {
+    path,
+    name: path.slice(slash + 1),
+    folder: slash < 0 ? "" : path.slice(0, slash),
+    type: null,
+    tokens: null,
+  };
 }
 
 /**
@@ -54,7 +64,11 @@ export function buildRows(
   attachments.forEach((attachment, index) => {
     if (attachment.repo_id !== repoId) return;
     const document = byPath.get(attachment.path);
-    attached.push({ document: document ?? missingDocument(attachment.path), index, missing: !document });
+    attached.push({
+      document: document ?? missingDocument(attachment.path),
+      index,
+      missing: !document,
+    });
   });
   const shown = new Set(attached.map(({ document }) => document.path));
   const inherited: InheritedRow[] = [];
@@ -62,7 +76,11 @@ export function buildRows(
     if (repo_id !== repoId || shown.has(path)) continue;
     shown.add(path);
     const document = byPath.get(path);
-    inherited.push({ document: document ?? missingDocument(path), skillName: skill_name, missing: !document });
+    inherited.push({
+      document: document ?? missingDocument(path),
+      skillName: skill_name,
+      missing: !document,
+    });
   }
   return { attached, inherited, unattached: documents.filter(({ path }) => !shown.has(path)) };
 }
@@ -73,8 +91,10 @@ export function buildRows(
  * unknown counts add 0.
  */
 export function attachedTokens(rows: Pick<PanelRows, "attached" | "inherited">): number {
-  return [...rows.attached, ...rows.inherited]
-    .reduce((sum, row) => sum + (row.missing ? 0 : row.document.tokens ?? 0), 0);
+  return [...rows.attached, ...rows.inherited].reduce(
+    (sum, row) => sum + (row.missing ? 0 : (row.document.tokens ?? 0)),
+    0,
+  );
 }
 
 /** Attachments in repositories other than the active one that the workspace still knows. */
@@ -83,7 +103,8 @@ export function countInOtherRepos(
   repoId: string,
   knownRepoIds: ReadonlySet<string>,
 ): number {
-  return attachments.filter(({ repo_id }) => repo_id !== repoId && knownRepoIds.has(repo_id)).length;
+  return attachments.filter(({ repo_id }) => repo_id !== repoId && knownRepoIds.has(repo_id))
+    .length;
 }
 
 /** Moves one attachment to another position of the full list; other entries keep their order. */
@@ -99,7 +120,14 @@ export function moveAttachment(
   return next;
 }
 
-export function sameAttachments(left: readonly ContextAttachment[], right: readonly ContextAttachment[]): boolean {
-  return left.length === right.length &&
-    left.every((entry, index) => entry.repo_id === right[index]?.repo_id && entry.path === right[index].path);
+export function sameAttachments(
+  left: readonly ContextAttachment[],
+  right: readonly ContextAttachment[],
+): boolean {
+  return (
+    left.length === right.length &&
+    left.every(
+      (entry, index) => entry.repo_id === right[index]?.repo_id && entry.path === right[index].path,
+    )
+  );
 }

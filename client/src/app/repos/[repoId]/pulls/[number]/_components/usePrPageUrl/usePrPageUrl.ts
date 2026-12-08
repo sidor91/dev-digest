@@ -13,7 +13,9 @@ const POSITIVE_INTEGER = /^[1-9]\d*$/;
 /** The target in the URL: the file, with the line only when it is a positive integer. */
 function parseTarget(file: string | null, line: string | null): DiffTarget | null {
   if (!file) return null;
-  return line != null && POSITIVE_INTEGER.test(line) ? { path: file, line: Number(line) } : { path: file };
+  return line != null && POSITIVE_INTEGER.test(line)
+    ? { path: file, line: Number(line) }
+    : { path: file };
 }
 
 export function usePrPageUrl(basePath: string) {

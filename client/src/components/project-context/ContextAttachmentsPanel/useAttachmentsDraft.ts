@@ -47,7 +47,7 @@ export function useAttachmentsDraft(
     changed,
     saving: save.isPending,
     saved: save.isSuccess && !changed,
-    error: save.isError ? save.error?.message ?? null : null,
+    error: save.isError ? (save.error?.message ?? null) : null,
     edit(next) {
       if (save.isPending) return;
       if (save.isError || save.isSuccess) save.reset();
@@ -60,9 +60,12 @@ export function useAttachmentsDraft(
     },
     submit() {
       if (!changed || save.isPending) return;
-      save.mutate(attachments.map(({ repo_id, path }) => ({ repo_id, path })), {
-        onSuccess: () => setDraft(undefined),
-      });
+      save.mutate(
+        attachments.map(({ repo_id, path }) => ({ repo_id, path })),
+        {
+          onSuccess: () => setDraft(undefined),
+        },
+      );
     },
   };
 }

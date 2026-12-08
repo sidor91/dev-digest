@@ -30,11 +30,29 @@ function threadsForLine(ln: Line, matched: Map<string, CommentThread[]>): Commen
   return out;
 }
 
-export function FileCard({ file, commenting, findings = [], renderFinding, findingLabels, target, handledTargetKey, onTargetHandled }: { file: PrFile; commenting?: DiffCommentApi; findings?: import("@devdigest/shared").FindingRecord[]; renderFinding?: (finding: import("@devdigest/shared").FindingRecord) => React.ReactNode; findingLabels?: { file: string; blocker: string; warning: string; suggestion: string }; target?: DiffTarget | null; handledTargetKey?: string | null; onTargetHandled?: (key: string) => void }) {
+export function FileCard({
+  file,
+  commenting,
+  findings = [],
+  renderFinding,
+  findingLabels,
+  target,
+  handledTargetKey,
+  onTargetHandled,
+}: {
+  file: PrFile;
+  commenting?: DiffCommentApi;
+  findings?: import("@devdigest/shared").FindingRecord[];
+  renderFinding?: (finding: import("@devdigest/shared").FindingRecord) => React.ReactNode;
+  findingLabels?: { file: string; blocker: string; warning: string; suggestion: string };
+  target?: DiffTarget | null;
+  handledTargetKey?: string | null;
+  onTargetHandled?: (key: string) => void;
+}) {
   const t = useTranslations("shell");
   const tTarget = useTranslations("prReview.diffTarget");
   const [open, setOpen] = React.useState(
-    (file.additions ?? 0) + (file.deletions ?? 0) <= AUTO_EXPAND_MAX_LINES
+    (file.additions ?? 0) + (file.deletions ?? 0) <= AUTO_EXPAND_MAX_LINES,
   );
   const lines = React.useMemo(() => parsePatch(file.patch), [file.patch]);
 
@@ -57,7 +75,10 @@ export function FileCard({ file, commenting, findings = [], renderFinding, findi
     // The caller already scrolled to this target in this layout: the card only had to open again.
     if (handledTargetKey === targetKey) return;
     onTargetHandled?.(targetKey);
-    const row = targetLine != null && !lineNotShown ? cardRef.current?.querySelector(`[data-new-line="${targetLine}"]`) : null;
+    const row =
+      targetLine != null && !lineNotShown
+        ? cardRef.current?.querySelector(`[data-new-line="${targetLine}"]`)
+        : null;
     if (row) row.scrollIntoView({ block: "center" });
     else cardRef.current?.scrollIntoView({ block: "start" });
   }, [targetKey, targetLine, lineNotShown, open, handledTargetKey, onTargetHandled]);
@@ -74,7 +95,7 @@ export function FileCard({ file, commenting, findings = [], renderFinding, findi
   }, [comments, file.path, lines]);
 
   const renderedKeys = new Set(lines.flatMap(keysForLine));
-  const unmatched = findings.filter(f => !renderedKeys.has(`RIGHT:${f.start_line}`));
+  const unmatched = findings.filter((f) => !renderedKeys.has(`RIGHT:${f.start_line}`));
 
   const commentCount = commenting
     ? commenting.comments.filter((c) => c.path === file.path).length
@@ -82,7 +103,12 @@ export function FileCard({ file, commenting, findings = [], renderFinding, findi
 
   return (
     <div ref={cardRef} style={s.fileCard}>
-      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} style={{ ...s.fileHeader, width: "100%", border: 0, textAlign: "left", cursor: "pointer" }}>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        style={{ ...s.fileHeader, width: "100%", border: 0, textAlign: "left", cursor: "pointer" }}
+      >
         <Icon.ChevronRight size={13} style={chevronFor(open)} />
         <Icon.FileText size={14} style={s.fileIcon} />
         <span className="mono" style={s.filePath}>
@@ -92,10 +118,20 @@ export function FileCard({ file, commenting, findings = [], renderFinding, findi
           <span style={s.addText}>+{file.additions}</span>{" "}
           <span style={s.delText}>−{file.deletions}</span>
         </span>
-        {findings.length > 0 && <span aria-label={findingLabels?.file} style={{ color: "var(--warn)", marginRight: 8 }}>●</span>}
+        {findings.length > 0 && (
+          <span aria-label={findingLabels?.file} style={{ color: "var(--warn)", marginRight: 8 }}>
+            ●
+          </span>
+        )}
         {commentCount > 0 && (
           <span
-            style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12, color: "var(--text-muted)" }}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 4,
+              fontSize: 12,
+              color: "var(--text-muted)",
+            }}
           >
             <Icon.MessageSquare size={12} />
             {commentCount}
@@ -119,13 +155,14 @@ export function FileCard({ file, commenting, findings = [], renderFinding, findi
                 path={file.path}
                 threads={threadsForLine(ln, matched)}
                 commenting={commenting}
-                findings={findings.filter(f => keysForLine(ln).includes(`RIGHT:${f.start_line}`))}
+                findings={findings.filter((f) => keysForLine(ln).includes(`RIGHT:${f.start_line}`))}
                 renderFinding={renderFinding}
                 findingLabels={findingLabels}
               />
             ))
           )}
-          {commenting?.showComments && unmatched.map(f => <React.Fragment key={f.id}>{renderFinding?.(f)}</React.Fragment>)}
+          {commenting?.showComments &&
+            unmatched.map((f) => <React.Fragment key={f.id}>{renderFinding?.(f)}</React.Fragment>)}
           {commenting && commenting.showComments && <OutdatedComments threads={outdated} />}
         </div>
       )}

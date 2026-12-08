@@ -36,8 +36,17 @@ export function BarRow({
       >
         {label}
       </span>
-      <div style={{ height: 10, background: "var(--bg-hover)", borderRadius: 3, overflow: "hidden" }}>
-        <div style={{ width: (value / max) * 100 + "%", height: "100%", background: color, borderRadius: 3 }} />
+      <div
+        style={{ height: 10, background: "var(--bg-hover)", borderRadius: 3, overflow: "hidden" }}
+      >
+        <div
+          style={{
+            width: (value / max) * 100 + "%",
+            height: "100%",
+            background: color,
+            borderRadius: 3,
+          }}
+        />
       </div>
       <span className="mono tnum" style={{ fontSize: 13, textAlign: "right", fontWeight: 600 }}>
         {suffix || ""}

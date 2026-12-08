@@ -10,16 +10,30 @@ export function SaveBar({ draft }: { draft: AttachmentsDraft }) {
   const t = useTranslations("context.attachments");
   return (
     <>
-      {draft.error && <p className={styles.error} role="alert">{draft.error}</p>}
+      {draft.error && (
+        <p className={styles.error} role="alert">
+          {draft.error}
+        </p>
+      )}
       <div className={styles.actions}>
         {draft.changed && <p className={styles.hint}>{t("unsaved")}</p>}
-        {draft.saved && <p className={styles.hint} role="status">{t("saved")}</p>}
+        {draft.saved && (
+          <p className={styles.hint} role="status">
+            {t("saved")}
+          </p>
+        )}
         {draft.changed && (
           <Button type="button" disabled={draft.saving} onClick={draft.discard}>
             {t("discard")}
           </Button>
         )}
-        <Button type="button" kind="primary" disabled={!draft.changed} loading={draft.saving} onClick={draft.submit}>
+        <Button
+          type="button"
+          kind="primary"
+          disabled={!draft.changed}
+          loading={draft.saving}
+          onClick={draft.submit}
+        >
           {t("save")}
         </Button>
       </div>

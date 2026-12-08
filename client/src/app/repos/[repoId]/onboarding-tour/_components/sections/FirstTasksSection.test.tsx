@@ -11,7 +11,9 @@ afterEach(cleanup);
 it("shows marker, path:line, and text, linked to the line at the tour commit in a new tab (AC-49)", () => {
   renderWithMessages(
     <FirstTasksSection
-      tasks={[{ path: "src/api/charge.ts", line: 42, marker: "TODO", text: "TODO: handle retries" }]}
+      tasks={[
+        { path: "src/api/charge.ts", line: 42, marker: "TODO", text: "TODO: handle retries" },
+      ]}
       {...base}
     />,
   );
@@ -19,7 +21,10 @@ it("shows marker, path:line, and text, linked to the line at the tour commit in 
   expect(within(row).getByText("TODO", { selector: "span" })).toBeInTheDocument();
   expect(within(row).getByText("TODO: handle retries")).toBeInTheDocument();
   const link = within(row).getByRole("link", { name: "src/api/charge.ts:42" });
-  expect(link).toHaveAttribute("href", `https://github.com/acme/payments/blob/${SHA}/src/api/charge.ts#L42`);
+  expect(link).toHaveAttribute(
+    "href",
+    `https://github.com/acme/payments/blob/${SHA}/src/api/charge.ts#L42`,
+  );
   expect(link).toHaveAttribute("target", "_blank");
   expect(link.getAttribute("rel")).toContain("noopener");
 });
@@ -37,7 +42,9 @@ it("cuts a 300-character task to 200 characters including the ellipsis (AC-49)",
 
 it("keeps a task of exactly 200 characters whole", () => {
   const text = "c".repeat(200);
-  renderWithMessages(<FirstTasksSection tasks={[{ path: "x.ts", line: 1, marker: "TODO", text }]} {...base} />);
+  renderWithMessages(
+    <FirstTasksSection tasks={[{ path: "x.ts", line: 1, marker: "TODO", text }]} {...base} />,
+  );
   expect(screen.getByText(text)).toBeInTheDocument();
 });
 

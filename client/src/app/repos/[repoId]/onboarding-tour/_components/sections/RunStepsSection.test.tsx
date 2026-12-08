@@ -5,8 +5,18 @@ import { RunStepsSection } from "./RunStepsSection";
 
 const steps = [
   { folder: "", command: "pnpm install", note: null, source_path: "README.md" },
-  { folder: "", command: "cp .env.example .env", note: "add OPENAI + STRIPE keys", source_path: ".env.example" },
-  { folder: "client", command: "pnpm dev", note: "http://localhost:3000", source_path: "client/package.json" },
+  {
+    folder: "",
+    command: "cp .env.example .env",
+    note: "add OPENAI + STRIPE keys",
+    source_path: ".env.example",
+  },
+  {
+    folder: "client",
+    command: "pnpm dev",
+    note: "http://localhost:3000",
+    source_path: "client/package.json",
+  },
 ];
 
 let writeText: ReturnType<typeof vi.fn>;
@@ -93,7 +103,7 @@ it("confirms the copy on the clicked row only, then clears the confirmation", as
   }
 });
 
-it("shows \"Copy failed\" on that row, not \"Copied\", when the clipboard refuses the write", async () => {
+it('shows "Copy failed" on that row, not "Copied", when the clipboard refuses the write', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   try {
     writeText.mockRejectedValue(new Error("denied"));
@@ -115,11 +125,13 @@ it("shows \"Copy failed\" on that row, not \"Copied\", when the clipboard refuse
   }
 });
 
-it("shows \"Copy failed\" when the browser offers no clipboard", async () => {
+it('shows "Copy failed" when the browser offers no clipboard', async () => {
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
   renderWithMessages(<RunStepsSection steps={steps} />);
   await act(async () => {
-    fireEvent.click(within(screen.getAllByRole("listitem")[0]!).getByRole("button", { name: /copy/i }));
+    fireEvent.click(
+      within(screen.getAllByRole("listitem")[0]!).getByRole("button", { name: /copy/i }),
+    );
   });
   expect(screen.getByText("Copy failed")).toBeInTheDocument();
   expect(screen.queryByText(messages.cards.copied)).not.toBeInTheDocument();

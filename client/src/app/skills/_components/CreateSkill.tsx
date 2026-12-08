@@ -34,7 +34,8 @@ export function CreateSkill({
       const fields = await readSkillFile(file);
       if (sequence === loadSequence.current) setDraft(fields);
     } catch (error) {
-      if (sequence === loadSequence.current) setReadError(error instanceof Error ? error.message : t("import.readError"));
+      if (sequence === loadSequence.current)
+        setReadError(error instanceof Error ? error.message : t("import.readError"));
     } finally {
       if (sequence === loadSequence.current) setReading(false);
     }
@@ -71,7 +72,11 @@ export function CreateSkill({
             </label>
             <p className={styles.muted}>{t("import.help")}</p>
             {reading && <p role="status">{t("import.reading")}</p>}
-            {readError && <p className={styles.error} role="alert">{readError}</p>}
+            {readError && (
+              <p className={styles.error} role="alert">
+                {readError}
+              </p>
+            )}
           </div>
         )}
         {draft && (
@@ -89,10 +94,21 @@ export function CreateSkill({
             )}
           </>
         )}
-        {create.isError && <p className={styles.error} role="alert">{create.error.message}</p>}
+        {create.isError && (
+          <p className={styles.error} role="alert">
+            {create.error.message}
+          </p>
+        )}
         <div className={styles.actions}>
-          <Button type="button" onClick={onCancel} disabled={create.isPending}>{t("actions.cancel")}</Button>
-          <Button kind="primary" type="submit" disabled={!canSave || reading} loading={create.isPending}>
+          <Button type="button" onClick={onCancel} disabled={create.isPending}>
+            {t("actions.cancel")}
+          </Button>
+          <Button
+            kind="primary"
+            type="submit"
+            disabled={!canSave || reading}
+            loading={create.isPending}
+          >
             {t(imported ? "import.confirm" : "create.submit")}
           </Button>
         </div>

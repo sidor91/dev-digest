@@ -18,9 +18,17 @@ export function ContextTab({ agentId }: { agentId: string }) {
         <h2>{t("title")}</h2>
         <p className={styles.hint}>{t("hint")}</p>
       </div>
-      {saved.isPending && <div role="status" aria-label={t("loading")}><Skeleton height={160} /></div>}
+      {saved.isPending && (
+        <div role="status" aria-label={t("loading")}>
+          <Skeleton height={160} />
+        </div>
+      )}
       {saved.isError && (
-        <ErrorState title={t("loadError")} body={saved.error.message} onRetry={() => void saved.refetch()} />
+        <ErrorState
+          title={t("loadError")}
+          body={saved.error.message}
+          onRetry={() => void saved.refetch()}
+        />
       )}
       {saved.data && <AgentContextEditor agentId={agentId} saved={saved.data} />}
     </section>
@@ -28,8 +36,21 @@ export function ContextTab({ agentId }: { agentId: string }) {
 }
 
 /** Owns the draft, so leaving the tab or opening another agent drops unsaved edits. */
-function AgentContextEditor({ agentId, saved }: { agentId: string; saved: AgentContextAttachments }) {
+function AgentContextEditor({
+  agentId,
+  saved,
+}: {
+  agentId: string;
+  saved: AgentContextAttachments;
+}) {
   const t = useTranslations("agents.context");
   const draft = useAttachmentsDraft(saved.attachments, useSaveAgentContext(agentId));
-  return <ContextAttachmentsPanel draft={draft} inherited={saved.inherited} markDirect footer={t("footer")} />;
+  return (
+    <ContextAttachmentsPanel
+      draft={draft}
+      inherited={saved.inherited}
+      markDirect
+      footer={t("footer")}
+    />
+  );
 }

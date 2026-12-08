@@ -29,7 +29,10 @@ export function FindingsPanel({
   const [selectedSeverity, setSelectedSeverity] = React.useState<Severity | null>(null);
   const [focusIdx, setFocusIdx] = React.useState(0);
 
-  const confidenceFiltered = React.useMemo(() => visibleFindings(findings, hideLow), [findings, hideLow]);
+  const confidenceFiltered = React.useMemo(
+    () => visibleFindings(findings, hideLow),
+    [findings, hideLow],
+  );
   const counts = countBySeverity(confidenceFiltered);
   const shown = selectedSeverity
     ? confidenceFiltered.filter((finding) => finding.severity === selectedSeverity)
@@ -62,7 +65,11 @@ export function FindingsPanel({
             const muted = selectedSeverity !== null && !pressed;
             return (
               <React.Fragment key={severity}>
-                {index > 0 && <span aria-hidden="true" style={s.severitySeparator}>·</span>}
+                {index > 0 && (
+                  <span aria-hidden="true" style={s.severitySeparator}>
+                    ·
+                  </span>
+                )}
                 <button
                   type="button"
                   aria-pressed={pressed}

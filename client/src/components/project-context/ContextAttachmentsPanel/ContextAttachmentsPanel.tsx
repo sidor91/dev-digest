@@ -57,13 +57,19 @@ function RepositoryDocuments({ repoId, ...props }: Omit<AttachmentListProps, "li
   const list = useProjectContext(repoId);
 
   if (list.isPending) {
-    return <div role="status" aria-label={t("loading")}><Skeleton height={120} /></div>;
+    return (
+      <div role="status" aria-label={t("loading")}>
+        <Skeleton height={120} />
+      </div>
+    );
   }
   if (list.isError) {
     return (
       <div className={styles.error} role="alert">
         {t("loadError")}{" "}
-        <Button type="button" size="sm" onClick={() => list.refetch()}>{t("retry")}</Button>
+        <Button type="button" size="sm" onClick={() => list.refetch()}>
+          {t("retry")}
+        </Button>
       </div>
     );
   }

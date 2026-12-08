@@ -75,12 +75,15 @@ describe("usePrPageUrl", () => {
     expect(result.current.target).toEqual({ path: "src/config.ts", line: 12 });
   });
 
-  it.each(["0", "-3", "abc", "1.5", "", "12abc"])("keeps the file but ignores the line %j that is not a positive integer", (line) => {
-    nav.query = `tab=diff&file=src/a.ts&line=${encodeURIComponent(line)}`;
-    const { result } = renderHook(() => usePrPageUrl(BASE));
+  it.each(["0", "-3", "abc", "1.5", "", "12abc"])(
+    "keeps the file but ignores the line %j that is not a positive integer",
+    (line) => {
+      nav.query = `tab=diff&file=src/a.ts&line=${encodeURIComponent(line)}`;
+      const { result } = renderHook(() => usePrPageUrl(BASE));
 
-    expect(result.current.target).toEqual({ path: "src/a.ts" });
-  });
+      expect(result.current.target).toEqual({ path: "src/a.ts" });
+    },
+  );
 
   it("has the Overview tab, no run trace, and no target without parameters", () => {
     const { result } = renderHook(() => usePrPageUrl(BASE));
@@ -116,7 +119,10 @@ describe("usePrPageUrl", () => {
       const { openFile } = usePrPageUrl(BASE);
       return (
         <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ brief: briefMessages }}>
-          <ReviewFocusList items={[{ file: "src/config.ts", line: 12, reason: "live key" }]} onOpenFile={openFile} />
+          <ReviewFocusList
+            items={[{ file: "src/config.ts", line: 12, reason: "live key" }]}
+            onOpenFile={openFile}
+          />
         </NextIntlClientProvider>
       );
     }
@@ -137,7 +143,15 @@ describe("usePrPageUrl", () => {
       return (
         <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ brief: briefMessages }}>
           <RiskAreasList
-            risks={[{ kind: "security", title: "Auth surface touched", explanation: "Key from a header.", severity: "high", file_refs: [path] }]}
+            risks={[
+              {
+                kind: "security",
+                title: "Auth surface touched",
+                explanation: "Key from a header.",
+                severity: "high",
+                file_refs: [path],
+              },
+            ]}
             changedFiles={[path]}
             onOpenFile={(file) => openFile(file)}
           />

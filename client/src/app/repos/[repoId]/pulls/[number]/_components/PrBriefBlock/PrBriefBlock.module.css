@@ -1,4 +1,9 @@
-.block { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
 .panel {
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -7,9 +12,24 @@
   color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
-.emptyTitle { font-size: 14px; font-weight: 600; color: var(--text-primary); margin: 0 0 6px; }
-.text { font-size: 13px; line-height: 1.5; color: var(--text-secondary); margin: 0 0 12px; }
-.muted { font-size: 13px; line-height: 1.5; color: var(--text-muted); margin: 0; }
+.emptyTitle {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 0 0 6px;
+}
+.text {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  margin: 0 0 12px;
+}
+.muted {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-muted);
+  margin: 0;
+}
 .notice {
   display: flex;
   flex-wrap: wrap;
@@ -24,9 +44,18 @@
   line-height: 1.5;
   color: var(--text-primary);
 }
-.notice p { margin: 0; flex: 1 1 240px; }
-.notice a { color: var(--accent-text); }
-.toolbar { display: flex; align-items: center; gap: 8px; }
+.notice p {
+  margin: 0;
+  flex: 1 1 240px;
+}
+.notice a {
+  color: var(--accent-text);
+}
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .outOfDate {
   display: inline-flex;
   align-items: center;
@@ -46,11 +75,35 @@
   color: var(--text-muted);
   white-space: nowrap;
 }
-.skeletonGroup { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
-.focus { margin-top: 16px; }
-.inputs { border-top: 1px solid var(--border); margin-top: 0; padding-top: 10px; }
-.inputs h3 { font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted); margin: 0 0 6px; }
-.inputs ul { margin: 0; padding-left: 18px; list-style: disc; font-size: 12.5px; line-height: 1.6; color: var(--text-secondary); }
+.skeletonGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+}
+.focus {
+  margin-top: 16px;
+}
+.inputs {
+  border-top: 1px solid var(--border);
+  margin-top: 0;
+  padding-top: 10px;
+}
+.inputs h3 {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin: 0 0 6px;
+}
+.inputs ul {
+  margin: 0;
+  padding-left: 18px;
+  list-style: disc;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
 .visuallyHidden {
   position: absolute;
   width: 1px;

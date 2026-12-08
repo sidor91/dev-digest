@@ -54,8 +54,16 @@ export function Button({
       color: active ? "var(--text-primary)" : "var(--text-secondary)",
       borderColor: "transparent",
     },
-    ghost: { background: "transparent", color: "var(--text-secondary)", borderColor: "var(--border)" },
-    danger: { background: "transparent", color: "var(--crit)", borderColor: "var(--border-strong)" },
+    ghost: {
+      background: "transparent",
+      color: "var(--text-secondary)",
+      borderColor: "var(--border)",
+    },
+    danger: {
+      background: "transparent",
+      color: "var(--crit)",
+      borderColor: "var(--border-strong)",
+    },
   };
   const hoverMap: Record<ButtonKind, React.CSSProperties> = {
     primary: { background: "var(--accent-hover)", borderColor: "var(--accent-hover)" },
@@ -79,7 +87,9 @@ export function Button({
       onMouseEnter={() => setH(true)}
       onMouseLeave={() => setH(false)}
     >
-      {I && <I size={fs + 2} style={loading ? { animation: "ddspin 1s linear infinite" } : undefined} />}
+      {I && (
+        <I size={fs + 2} style={loading ? { animation: "ddspin 1s linear infinite" } : undefined} />
+      )}
       {children}
       {IR && <IR size={fs + 2} />}
     </button>

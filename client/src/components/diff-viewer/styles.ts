@@ -4,7 +4,12 @@ import type { Line } from "./helpers";
 /** Co-located styles for the DiffViewer (extracted from inline styles). */
 export const s = {
   list: { display: "flex", flexDirection: "column", gap: 10 } satisfies CSSProperties,
-  empty: { padding: "24px", fontSize: 14, color: "var(--text-muted)", textAlign: "center" } satisfies CSSProperties,
+  empty: {
+    padding: "24px",
+    fontSize: 14,
+    color: "var(--text-muted)",
+    textAlign: "center",
+  } satisfies CSSProperties,
   fileCard: {
     border: "1px solid var(--border)",
     borderRadius: 7,
@@ -85,7 +90,8 @@ export function chevronFor(open: boolean): CSSProperties {
 
 /** Row background per line kind (add/del tinted, others transparent). */
 export function lineRowFor(kind: Line["kind"]): CSSProperties {
-  const background = kind === "add" ? "var(--code-add)" : kind === "del" ? "var(--code-del)" : "transparent";
+  const background =
+    kind === "add" ? "var(--code-add)" : kind === "del" ? "var(--code-del)" : "transparent";
   return { display: "flex", alignItems: "stretch", fontSize: 13, lineHeight: "20px", background };
 }
 
@@ -94,7 +100,12 @@ export function lineSignFor(kind: Line["kind"]): CSSProperties {
   return {
     width: 14,
     textAlign: "center",
-    color: kind === "add" ? "var(--code-add-text)" : kind === "del" ? "var(--code-del-text)" : "var(--text-muted)",
+    color:
+      kind === "add"
+        ? "var(--code-add-text)"
+        : kind === "del"
+          ? "var(--code-del-text)"
+          : "var(--text-muted)",
     flexShrink: 0,
   };
 }

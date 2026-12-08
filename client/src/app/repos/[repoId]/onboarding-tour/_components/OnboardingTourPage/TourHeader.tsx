@@ -18,7 +18,14 @@ interface TourHeaderProps {
 }
 
 /** Title, the facts stored with the tour (subtitle, tokens, cost), and the page actions. */
-export function TourHeader({ title, tour, outOfDate, canGenerate, generating, onGenerate }: TourHeaderProps) {
+export function TourHeader({
+  title,
+  tour,
+  outOfDate,
+  canGenerate,
+  generating,
+  onGenerate,
+}: TourHeaderProps) {
   const t = useTranslations("onboarding.header");
   const format = useFormatter();
   // Without an explicit `now` the formatter reports ENVIRONMENT_FALLBACK and never advances; tick each minute.
@@ -31,7 +38,10 @@ export function TourHeader({ title, tour, outOfDate, canGenerate, generating, on
         {tour && (
           <>
             <p className={styles.subtitle}>
-              {t("subtitle", { files: tour.files_indexed, time: format.relativeTime(new Date(tour.generated_at), now) })}
+              {t("subtitle", {
+                files: tour.files_indexed,
+                time: format.relativeTime(new Date(tour.generated_at), now),
+              })}
             </p>
             <p className={styles.subtitle}>
               {tour.cost_usd === null
@@ -47,7 +57,13 @@ export function TourHeader({ title, tour, outOfDate, canGenerate, generating, on
       </div>
       <div className={styles.actions}>
         {tour && outOfDate && <span className={styles.outOfDate}>{t("outOfDate")}</span>}
-        <Button type="button" icon="RefreshCw" disabled={!canGenerate} loading={generating} onClick={onGenerate}>
+        <Button
+          type="button"
+          icon="RefreshCw"
+          disabled={!canGenerate}
+          loading={generating}
+          onClick={onGenerate}
+        >
           {tour ? t("regenerate") : t("generate")}
         </Button>
         <ShareLink />

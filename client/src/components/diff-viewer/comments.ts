@@ -136,7 +136,12 @@ export const cs = {
     flexDirection: "column",
     gap: 8,
   } satisfies CSSProperties,
-  headRow: { display: "flex", alignItems: "center", gap: 8, marginBottom: 6 } satisfies CSSProperties,
+  headRow: {
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 6,
+  } satisfies CSSProperties,
   user: { fontWeight: 600, fontSize: 13, color: "var(--text-primary)" } satisfies CSSProperties,
   time: { fontSize: 11.5, color: "var(--text-muted)" } satisfies CSSProperties,
   ghLink: {
@@ -153,7 +158,12 @@ export const cs = {
     color: "var(--text-secondary)",
     wordBreak: "break-word",
   } satisfies CSSProperties,
-  composerActions: { display: "flex", gap: 8, alignItems: "center", marginTop: 8 } satisfies CSSProperties,
+  composerActions: {
+    display: "flex",
+    gap: 8,
+    alignItems: "center",
+    marginTop: 8,
+  } satisfies CSSProperties,
   hint: { fontSize: 11.5, color: "var(--text-muted)" } satisfies CSSProperties,
   outdatedWrap: {
     borderTop: "1px solid var(--border)",

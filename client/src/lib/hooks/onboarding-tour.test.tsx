@@ -43,7 +43,9 @@ function stubApi(
 }
 
 function setup() {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={qc}>{children}</QueryClientProvider>
   );
@@ -83,23 +85,33 @@ describe("useOnboardingTour", () => {
     await waitFor(() => expect(result.current.data?.generation.status).toBe("running"));
     expect(gets(calls)).toBe(1);
 
-    await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
     await waitFor(() => expect(gets(calls)).toBe(2));
-    await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
     await waitFor(() => expect(result.current.data?.generation.status).toBe("idle"));
     expect(gets(calls)).toBe(3);
 
-    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
     expect(gets(calls)).toBe(3);
   });
 
   it("does not poll while idle or failed", async () => {
-    const calls = stubApi([state({ generation: { status: "failed", error: { code: "timeout", message: "x" } } })]);
+    const calls = stubApi([
+      state({ generation: { status: "failed", error: { code: "timeout", message: "x" } } }),
+    ]);
     const { wrapper } = setup();
     const { result } = renderHook(() => useOnboardingTour(REPO), { wrapper });
 
     await waitFor(() => expect(result.current.data?.generation.status).toBe("failed"));
-    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
     expect(gets(calls)).toBe(1);
   });
 });
@@ -118,7 +130,9 @@ describe("useGenerateOnboardingTour", () => {
     expect(calls.filter((c) => c.method === "POST")).toEqual([
       { method: "POST", path: `/repos/${REPO}/onboarding-tour/generate` },
     ]);
-    expect(qc.getQueryData<OnboardingTourState>(onboardingTourKey(REPO))?.generation).toEqual(RUNNING);
+    expect(qc.getQueryData<OnboardingTourState>(onboardingTourKey(REPO))?.generation).toEqual(
+      RUNNING,
+    );
   });
 
   it("refetches the tour state after the 202", async () => {

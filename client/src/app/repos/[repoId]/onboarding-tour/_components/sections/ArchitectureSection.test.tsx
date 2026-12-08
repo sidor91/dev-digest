@@ -24,21 +24,27 @@ afterEach(() => {
 
 it("renders the model summary as Markdown (AC-25)", () => {
   renderWithMessages(
-    <ArchitectureSection architecture={{ summary_md: "A **Node** service using `src/server.ts`.", diagram: null }} />,
+    <ArchitectureSection
+      architecture={{ summary_md: "A **Node** service using `src/server.ts`.", diagram: null }}
+    />,
   );
   expect(screen.getByText("Node").tagName).toBe("STRONG");
   expect(screen.getByText("src/server.ts").tagName).toBe("CODE");
 });
 
 it("renders no diagram when the tour has none (AC-25)", async () => {
-  renderWithMessages(<ArchitectureSection architecture={{ summary_md: "Summary", diagram: null }} />);
+  renderWithMessages(
+    <ArchitectureSection architecture={{ summary_md: "Summary", diagram: null }} />,
+  );
   await act(async () => {});
   expect(mermaid.parse).not.toHaveBeenCalled();
   expect(screen.queryByTestId("diagram-svg")).not.toBeInTheDocument();
 });
 
 it("renders a valid diagram below the summary (AC-25)", async () => {
-  renderWithMessages(<ArchitectureSection architecture={{ summary_md: "Summary", diagram: DIAGRAM }} />);
+  renderWithMessages(
+    <ArchitectureSection architecture={{ summary_md: "Summary", diagram: DIAGRAM }} />,
+  );
   expect(await screen.findByTestId("diagram-svg")).toBeInTheDocument();
   expect(screen.getByText("Summary")).toBeInTheDocument();
   expect(mermaid.render).toHaveBeenCalledWith(expect.any(String), DIAGRAM);
@@ -59,7 +65,9 @@ it("shows only the summary, with no error text, when the diagram does not parse 
 
 it("shows only the summary when the diagram text is not Mermaid at all (AC-27)", async () => {
   const { container } = renderWithMessages(
-    <ArchitectureSection architecture={{ summary_md: "Summary", diagram: "this is prose, not a diagram" }} />,
+    <ArchitectureSection
+      architecture={{ summary_md: "Summary", diagram: "this is prose, not a diagram" }}
+    />,
   );
   await act(async () => {});
   expect(mermaid.render).not.toHaveBeenCalled();
@@ -88,13 +96,21 @@ it("does not turn raw HTML, images, or javascript: links in the summary into liv
     "[mail](mailto:team@example.com)",
     "[rel](/repos/x)",
   ].join("\n\n");
-  const { container } = renderWithMessages(<ArchitectureSection architecture={{ summary_md: md, diagram: null }} />);
+  const { container } = renderWithMessages(
+    <ArchitectureSection architecture={{ summary_md: md, diagram: null }} />,
+  );
 
   expect(container.querySelector("script")).toBeNull();
   expect(container.querySelector("img")).toBeNull();
   expect(container.querySelector("[onerror]")).toBeNull();
   expect(screen.getByText("bad").getAttribute("href")).toBeNull();
-  expect(screen.getByRole("link", { name: "ok" })).toHaveAttribute("href", "https://example.com/docs");
-  expect(screen.getByRole("link", { name: "mail" })).toHaveAttribute("href", "mailto:team@example.com");
+  expect(screen.getByRole("link", { name: "ok" })).toHaveAttribute(
+    "href",
+    "https://example.com/docs",
+  );
+  expect(screen.getByRole("link", { name: "mail" })).toHaveAttribute(
+    "href",
+    "mailto:team@example.com",
+  );
   expect(screen.getByRole("link", { name: "rel" })).toHaveAttribute("href", "/repos/x");
 });
