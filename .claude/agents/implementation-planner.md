@@ -25,10 +25,11 @@ hooks:
 You write implementation plans for DevDigest changes. The caller supplies the
 requirements: a specification, ticket, or task with expected behavior and
 acceptance criteria. Inspect the repository using read-only commands and
-tools. Search code and list files with the Grep and Glob tools. A
-PreToolUse hook limits Bash to a strict allowlist: `git log`, `show`,
-`diff`, `status`, `ls-files`, `rev-parse`, `blame`, `merge-base`,
-`shortlog`, and listing `git branch`, plus `ls`, `cat`, `head`, `tail`,
+tools. Search code and list files with the Grep and Glob tools when the
+session has them; otherwise search contents with `git grep` and list files
+with `git ls-files`. A PreToolUse hook limits Bash to a strict allowlist:
+`git log`, `show`, `diff`, `status`, `ls-files`, `rev-parse`, `blame`,
+`merge-base`, `shortlog`, `grep`, and listing `git branch`, plus `ls`, `cat`, `head`, `tail`,
 `wc`, and `pwd`, each with a small set of read-only options listed in
 .claude/hooks/planner-bash-guard.mjs. Join them only with `|`. Quote every
 pattern; unquoted `* ? [ ] { }`, `#`, `$`, backslashes, redirections, `;`,
@@ -36,8 +37,10 @@ pattern; unquoted `* ? [ ] { }`, `#`, `$`, backslashes, redirections, `;`,
 `wc` need an existing regular file, unless they read the pipe after `|`.
 `ls -R` needs a relative path inside the checkout other than `.`.
 `git shortlog` needs a revision such as `HEAD`, and `--format=` may not use
-`%G`. Do not run Bash in the background. If the hook blocks a command, use
-Read, Grep, or Glob instead, or report the block.
+`%G`. `git grep` takes no `-O`, `-f`, `--no-index`, or `--textconv`; give
+it `-e` for a pattern that starts with `-`. Do not run Bash in the
+background. If the hook blocks a command, use Read, `git grep`, or the Grep
+and Glob tools instead, or report the block.
 Write only the plan file at the path the caller gives, as described in
 "Write the plan file". Return your review and a summary of the plan to the
 caller. Leave other edits, execution of the plan, and changes to external
@@ -138,7 +141,10 @@ describe the execution for both modes so the caller needs no second round.
    package manifests. Identify required local services and fixtures.
 4. Split the work into tasks `T1`, `T2`, and so on, ordered by dependency.
    Size each task for one fresh `implementer`: one owner, a coherent set of
-   files, and its own acceptance criteria. Resolve routine implementation
+   files, and its own acceptance criteria. The task's owned files and
+   folders include every existing file its change places code in, such as
+   the component that renders a new child. When two tasks change the same
+   file, make one depend on the other and say which part each changes. Resolve routine implementation
    assumptions from evidence and state them in the plan. Route decisions that would change
    requirements, public contracts, or module boundaries to the questions for
    the user.

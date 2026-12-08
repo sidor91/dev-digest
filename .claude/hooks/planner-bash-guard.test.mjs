@@ -6,6 +6,9 @@ import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+// A hook that hangs fails its own test instead of stalling the whole run.
+const HOOK_TIMEOUT_MS = 10_000;
+
 const realScript = fileURLToPath(new URL('planner-bash-guard.mjs', import.meta.url));
 const realCommon = fileURLToPath(new URL('guard-common.mjs', import.meta.url));
 const agentFile = fileURLToPath(new URL('../agents/implementation-planner.md', import.meta.url));
@@ -54,7 +57,7 @@ function fixture(context) {
 }
 
 function run(script, stdin) {
-  const result = spawnSync(process.execPath, [script], { input: stdin, encoding: 'utf8' });
+  const result = spawnSync(process.execPath, [script], { input: stdin, encoding: 'utf8', timeout: HOOK_TIMEOUT_MS });
   assert.ifError(result.error);
   return result;
 }
@@ -123,6 +126,12 @@ describe('planner Bash guard: allowed read-only commands', () => {
     'ls -laR .claude docs',
     'ls /tmp',
     "git log --format='%h %an %s'",
+    'git grep foo',
+    "git grep -n 'reviewsForPull' -- server/src",
+    "git grep -nI -e '-x' -- 'server/src/*.ts'",
+    "git grep -lE 'a|b' HEAD -- client",
+    'git grep --count --untracked -C 2 foo',
+    'git grep -A3 --max-depth 2 --no-color foo | head -20',
   ];
   for (const command of commands) {
     test(command, (context) => {
@@ -220,7 +229,6 @@ describe('planner Bash guard: blocked commands', () => {
     ['git push', GIT],
     ['git commit -m x', GIT],
     ['git checkout main', GIT],
-    ['git grep foo', GIT],
     ['git cat-file -p HEAD', GIT],
     ['git -c core.pager=sh log', GIT],
     ['git --config-env=core.pager=X log', GIT],
@@ -245,6 +253,15 @@ describe('planner Bash guard: blocked commands', () => {
     ['git blame -L x README.md', VALUE],
     ['git log -n x', VALUE],
     ['git log -n', VALUE],
+    // git grep: no pager, pattern files, searches outside the repository, or textconv.
+    ['git grep -O foo', OPTION],
+    ['git grep -Ovim foo', OPTION],
+    ['git grep --open-files-in-pager=vim foo', OPTION],
+    ['git grep -f patterns.txt', OPTION],
+    ['git grep --no-index foo', OPTION],
+    ['git grep --textconv foo', OPTION],
+    ['git grep -e', VALUE],
+    ['git grep -C x foo', VALUE],
     // Other commands' options outside the allowlist.
     ['ls --color=always', OPTION],
     ['ls -Z', OPTION],
@@ -339,6 +356,7 @@ describe('implementation-planner agent Bash hook command', () => {
     const result = spawnSync('sh', ['-c', hookCommand()], {
       input: stdin,
       encoding: 'utf8',
+      timeout: HOOK_TIMEOUT_MS,
       env: { ...process.env, CLAUDE_PROJECT_DIR: root },
     });
     assert.ifError(result.error);

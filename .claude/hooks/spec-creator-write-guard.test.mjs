@@ -17,6 +17,9 @@ import { basename, dirname, join } from 'node:path';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+// A hook that hangs fails its own test instead of stalling the whole run.
+const HOOK_TIMEOUT_MS = 10_000;
+
 const realScript = fileURLToPath(new URL('spec-creator-write-guard.mjs', import.meta.url));
 const realCommon = fileURLToPath(new URL('guard-common.mjs', import.meta.url));
 const agentFile = fileURLToPath(new URL('../agents/spec-creator.md', import.meta.url));
@@ -86,7 +89,7 @@ function fixture(context) {
 }
 
 function runGuard(script, stdin) {
-  const result = spawnSync(process.execPath, [script], { input: stdin, encoding: 'utf8' });
+  const result = spawnSync(process.execPath, [script], { input: stdin, encoding: 'utf8', timeout: HOOK_TIMEOUT_MS });
   assert.ifError(result.error);
   return result;
 }
@@ -417,6 +420,7 @@ describe('spec-creator agent hook command', () => {
     const result = spawnSync('sh', ['-c', hookCommand()], {
       input: stdin,
       encoding: 'utf8',
+      timeout: HOOK_TIMEOUT_MS,
       env: { ...process.env, CLAUDE_PROJECT_DIR: root },
     });
     assert.ifError(result.error);

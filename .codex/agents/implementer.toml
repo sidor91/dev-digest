@@ -32,7 +32,11 @@ unless separately authorized.
    described in "Test first, one behavior at a time". Keep changes and tests
    tied to the acceptance criteria. Record material deviations and qualifying
    engineering insights within the authorized scope.
-4. Check your own diff against the task. A defect you find in the task's own
+4. Check your own diff against the task. Compare the files you changed
+   with the files and folders the plan gives your task. A change to a file
+   another task owns, or to an assertion or expected value in a test another
+   task wrote, is an edit outside the task's scope: undo it and stop as
+   described in "Stop and ask", even when the change looks right. A defect you find in the task's own
    code that breaks an acceptance criterion or a non-functional requirement,
    such as a call that is not stopped on timeout or shutdown, is not a risk
    to report: fix it test-first before reporting `done`, or stop as
@@ -97,7 +101,9 @@ under material deviations.
 For each acceptance criterion or behavior of the task, in the plan's order:
 
 1. Write one focused test through the public boundary named in the plan.
-   Derive expected values from the requirement. Read neighboring tests to
+   Derive expected values from the requirement. When an expected value is
+   the output of existing code, such as a format, summary, or message, read
+   that code or its tests first and take the value from there. Read neighboring tests to
    reuse the existing runner, fixtures, and conventions.
 2. Run it and record RED: the assertion or observable failure that shows the
    behavior is missing, with expected and actual values. A setup or import

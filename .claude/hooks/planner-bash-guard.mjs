@@ -2,7 +2,8 @@
 // PreToolUse guard for the implementation-planner agent's Bash tool. A strict
 // allowlist: one command, or a pipeline of commands joined by "|", where each
 // command and each of its options is listed below. Everything else is refused.
-// The planner searches with its Grep and Glob tools, not with the shell.
+// The planner searches file contents with git grep, or with its Grep and
+// Glob tools when the session has them.
 //
 //   git [--no-pager] <subcommand>, with only these options:
 //     log        --oneline -n <num> -n<num> -<num> --stat --name-only
@@ -23,6 +24,13 @@
 //     merge-base (revisions only)
 //     shortlog   -s -n -e and their clusters such as -sn, with at least one
 //                revision (without one it reads stdin)
+//     grep       -n -l -L -i -w -E -F -c -I -h -H -o and their clusters such
+//                as -nI, -e <pattern>, -A/-B/-C <num> or -A<num>,
+//                --max-depth <num>, --line-number --files-with-matches
+//                --ignore-case --word-regexp --extended-regexp
+//                --fixed-strings --count --untracked --cached --no-color
+//                (no -O/--open-files-in-pager, -f, --no-index, or
+//                --textconv)
 //   --format= and --pretty= values may not contain %G (signature
 //   placeholders run gpg or ssh-keygen).
 //   ls    -l -a -A -R -1 -h -d -t -r -F, alone or clustered (-la). With -R,
@@ -93,6 +101,14 @@ const GIT = {
   branch: { flags: ['-a', '-r', '--list', '--show-current', '-v', '-vv'], positional: false },
   'merge-base': {},
   shortlog: { cluster: /^-[sne]+$/, minPositional: 1 },
+  grep: {
+    flags: ['--line-number', '--files-with-matches', '--ignore-case', '--word-regexp', '--extended-regexp',
+      '--fixed-strings', '--count', '--untracked', '--cached', '--no-color'],
+    values: { '-e': /^.+$/, '-A': NUM, '-B': NUM, '-C': NUM, '--max-depth': NUM },
+    patterns: [/^-[ABC]\d+$/],
+    cluster: /^-[nlLiwEFcIhHo]+$/,
+    dashdash: true,
+  },
 };
 
 // Commands that read files, or stdin when no file is given.
