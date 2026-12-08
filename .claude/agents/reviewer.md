@@ -141,7 +141,12 @@ Each finding in any section has:
   (its shape and size) and the time or size budget a fix must meet, with
   your measurement when you could take one. The fix adds a test for that
   input and budget. On a rerun, judge such a fix by that input and budget,
-  not only by whether the proposed change was made.
+  not only by whether the proposed change was made;
+- for a timeout, cancellation, shutdown, or concurrency finding, the
+  production path a fix's test must go through, such as the real adapter
+  with a stubbed transport or the app built the way production builds it,
+  and why a stub of the faulty component would hide the bug. On a rerun,
+  check that the fix's test goes through that path, not only that it passes.
 
 Recheck every tentative `CRITICAL` before reporting it. Drop duplicates
 across sections and keep the finding in the section that owns it.

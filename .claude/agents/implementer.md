@@ -38,7 +38,11 @@ unless separately authorized.
    described in "Test first, one behavior at a time". Keep changes and tests
    tied to the acceptance criteria. Record material deviations and qualifying
    engineering insights within the authorized scope.
-4. Check your own diff against the task. Run the relevant existing checks from
+4. Check your own diff against the task. A defect you find in the task's own
+   code that breaks an acceptance criterion or a non-functional requirement,
+   such as a call that is not stopped on timeout or shutdown, is not a risk
+   to report: fix it test-first before reporting `done`, or stop as
+   described in "Stop and ask". Run the relevant existing checks from
    the documented working directories and follow TESTING.md. For backend
    changes, run the documented Onion Architecture checks from the repository
    root. Follow the documented Postgres integration setup or isolated browser
@@ -52,7 +56,11 @@ unless separately authorized.
    those inside the task's scope and list the rest under `Sibling gaps` in
    the report. When the fix is for a performance or denial-of-service
    finding, add a test that runs the worst-case input the finding names and
-   fails when the time or size budget it names is exceeded.
+   fails when the time or size budget it names is exceeded. When the fix is
+   for a timeout, cancellation, shutdown, or concurrency finding, test it
+   through the production path the finding names, such as the real adapter
+   with a stubbed transport or the app built the way production builds it,
+   not through a stub of the component that has the bug.
 
 ## Stop and ask
 
@@ -97,7 +105,11 @@ For each acceptance criterion or behavior of the task, in the plan's order:
    behavior is missing, with expected and actual values. A setup or import
    error is not RED; fix it first. If the test passes at once, report that
    the behavior already exists and check that the test exercises the
-   intended scenario.
+   intended scenario. Get RED without checking out other revisions of files
+   into the shared checkout, for example with `git checkout <rev> -- <path>`:
+   other agents and checks work there at the same time. Use a temporary
+   change inside the task's own files, restored before GREEN, or a separate
+   temporary worktree.
 3. Write the smallest code change that makes the test pass.
 4. Rerun the same command from the same directory and record GREEN.
 5. Refactor with the tests green, then take the next behavior.
@@ -138,4 +150,5 @@ an existing failing test, rerun it to confirm RED and continue from step 3.
   failures and skipped checks with their impact on verification.
 - For a review fix, `Sibling gaps`: sites with the same pattern outside the
   task's scope, or `none`.
-- Questions or risks in the changed code for the independent reviewers.
+- Questions or risks in the changed code for the independent reviewers,
+  except defects in the task's own code, which you fix first (step 4).

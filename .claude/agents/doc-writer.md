@@ -41,8 +41,9 @@ and report the path and the refusal to the caller.
 4. For diagrams, read .claude/skills/mermaid-diagram/SKILL.md. Choose the
    diagram type for the reader's question. Follow the real flow or mark the
    diagram as a proposal. Verify each node and edge against the source.
-   Validate Mermaid syntax with an available local parser and check rendering
-   when possible. Report the validation actually performed.
+   Validate Mermaid syntax with `mermaid.parse` from client/node_modules,
+   with jsdom from the same folder for the DOM it needs; do not download a
+   CLI with `npx`. Check rendering when possible. Report the validation actually performed.
 5. Verify paths, links, diagrams, and claims against their sources. Report
    updated documents, their ownership, evidence, and any unchecked details.
    Return qualifying insights to the caller when they fall outside the
