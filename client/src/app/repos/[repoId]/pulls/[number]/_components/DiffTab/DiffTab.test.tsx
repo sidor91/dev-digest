@@ -235,6 +235,33 @@ describe('Files changed target (AC-43, AC-44, AC-45)', () => {
     expect(scrollIntoView).toHaveBeenCalledTimes(1);
   });
 
+  it('scrolls once per layout when switching between Smart and Original order', () => {
+    show(files, { path: 'README.md', line: 2 });
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Original order' }));
+    expect(scrollIntoView).toHaveBeenCalledTimes(2);
+    expect(card('README.md').contains(scrollIntoView.mock.contexts[1] as HTMLElement)).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Smart order' }));
+    expect(scrollIntoView).toHaveBeenCalledTimes(3);
+    expect(card('README.md').contains(scrollIntoView.mock.contexts[2] as HTMLElement)).toBe(true);
+  });
+
+  it('keeps a large target card open without scrolling again after its group is collapsed and re-expanded', () => {
+    const big = files.map(f => f.path === 'src/z.ts' ? { ...f, additions: 500 } : f);
+    show(big, { path: 'src/z.ts', line: 2 });
+    expect(screen.getByRole('button', { name: /^src\/z\.ts/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: /^Core/ }));
+    expect(screen.queryByRole('button', { name: /^src\/z\.ts/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Core/ }));
+
+    expect(screen.getByRole('button', { name: /^src\/z\.ts/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+
   it('neither scrolls nor expands a group without a target', () => {
     show();
 

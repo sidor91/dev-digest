@@ -41,19 +41,21 @@ export function FileCard({ file, commenting, findings = [], renderFinding, findi
   // A Files changed target (AC-43, AC-44): open this card once per target, then scroll to the
   // row with the target's new-side line, or to the card when no rendered row has that number.
   // The caller keeps the handled key (`handledTargetKey`), because this card remounts when its
-  // group is collapsed and re-expanded and must not scroll again then.
+  // group is collapsed and re-expanded: it opens again then, but must not scroll again.
   const cardRef = React.useRef<HTMLDivElement>(null);
   const handledTarget = React.useRef<string | null>(null);
   const targetKey = target ? diffTargetKey(target) : null;
   const targetLine = target?.line;
   const lineNotShown = targetLine != null && !showsNewLine(lines, targetLine);
   React.useEffect(() => {
-    if (targetKey == null || handledTarget.current === targetKey || handledTargetKey === targetKey) return;
+    if (targetKey == null || handledTarget.current === targetKey) return;
     if (!open) {
       setOpen(true);
       return;
     }
     handledTarget.current = targetKey;
+    // The caller already scrolled to this target in this layout: the card only had to open again.
+    if (handledTargetKey === targetKey) return;
     onTargetHandled?.(targetKey);
     const row = targetLine != null && !lineNotShown ? cardRef.current?.querySelector(`[data-new-line="${targetLine}"]`) : null;
     if (row) row.scrollIntoView({ block: "center" });
