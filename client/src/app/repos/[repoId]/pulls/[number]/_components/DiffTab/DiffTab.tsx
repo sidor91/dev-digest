@@ -62,7 +62,7 @@ export function DiffTab({ prId, filesCount, files, canComment, visibility, onVis
     {!reviews.isError && reviews.data && !reviews.data.some(r => r.kind === "review") && <p>{t("hint")}</p>}
     {mode === "smart" && smart.isLoading && <p role="status">{t("loading")}</p>}
     {mode === "smart" && (smart.isError || (smart.data && !valid)) && <div role="alert">{t("error")} <button onClick={() => smart.refetch()}>{t("retry")}</button></div>}
-    {mode === "original" || smart.isError || (smart.data && !valid) ? viewer(files) : smart.data && valid ? files.length === 0 ? viewer(files) : grouped.map(group => {
+    {layout === "original" ? viewer(files) : smart.data ? files.length === 0 ? viewer(files) : grouped.map(group => {
       const fileCount = group.files.length;
       const filesWithFindings = group.files.filter(file => findingPaths.has(file.path)).length;
       const open = expanded[group.role];
