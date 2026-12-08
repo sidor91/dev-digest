@@ -12,6 +12,7 @@ import repoIntel from './repo-intel/routes.js';
 import { projectContext } from './project-context/composition.js';
 import { blast } from './blast/composition.js';
 import { onboarding } from './onboarding/composition.js';
+import { brief } from './brief/composition.js';
 
 /**
  * Module registry. Each feature module is a Fastify plugin in
@@ -40,4 +41,5 @@ export const modules: Record<string, FastifyPluginAsync> = {
   projectContext,
   blast,
   onboarding,
+  brief,
 };
