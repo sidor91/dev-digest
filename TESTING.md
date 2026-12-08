@@ -85,7 +85,7 @@ seeded database with no provider key or GitHub token. See
 
 ```sh
 # per package
-cd client        && pnpm test           # + pnpm typecheck
+cd client        && pnpm test           # + pnpm typecheck, pnpm format:check, pnpm lint
 cd reviewer-core && npm test
 cd mcp           && npm run typecheck && npm test   # builds first; the API smoke is skipped
 
@@ -120,7 +120,7 @@ files plus the commits since the merge base with `--base` (default `main`).
 `scripts/verify.mjs` maps them to checks the way the `paths:` filters of
 `.github/workflows/*.yml` do, including dependent packages:
 
-- `client/` runs the client typecheck and tests.
+- `client/` runs the client format check (`pnpm format:check`), lint (`pnpm lint`), typecheck, and tests.
 - `server/` runs the server typecheck and unit tests plus the
   [Onion Architecture check](#onion-architecture) and its test.
 - `reviewer-core/` runs its typecheck and tests, and also the server checks,

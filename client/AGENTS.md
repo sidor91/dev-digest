@@ -5,7 +5,8 @@ Next.js 15 App Router studio with React 19 and TanStack Query.
 ## Checks
 
 - Build with `pnpm build`.
-- Verify UI changes with `pnpm test` and `pnpm typecheck`.
+- Verify UI changes with `pnpm test`, `pnpm typecheck`, `pnpm format:check`, and `pnpm lint`.
+- Run `pnpm format` before finishing. Fix a new lint error by restructuring the code (extract a helper or component), not with `eslint-disable` or a new suppression. See [Code style](README.md#code-style).
 
 ## Read when
 

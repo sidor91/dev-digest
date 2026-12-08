@@ -66,9 +66,11 @@ describe('parseArgs', () => {
   });
 });
 
+const CLIENT_CHECKS = ['client: pnpm format:check', 'client: pnpm lint', 'client: pnpm typecheck', 'client: pnpm test'];
+
 describe('checksFor', () => {
-  test('client files run the client typecheck and tests', () => {
-    assert.deepEqual(labels(checksFor(['client/src/app/page.tsx'])), ['client: pnpm typecheck', 'client: pnpm test']);
+  test('client files run the client format check, lint, typecheck, and tests', () => {
+    assert.deepEqual(labels(checksFor(['client/src/app/page.tsx'])), CLIENT_CHECKS);
   });
 
   test('server files run typecheck, unit tests, and the Onion Architecture check', () => {
@@ -155,7 +157,7 @@ describe('checksFor', () => {
   });
 
   test('a workflow file runs the checks of that workflow', () => {
-    assert.deepEqual(labels(checksFor(['.github/workflows/client.yml'])), ['client: pnpm typecheck', 'client: pnpm test']);
+    assert.deepEqual(labels(checksFor(['.github/workflows/client.yml'])), CLIENT_CHECKS);
     assert.deepEqual(labels(checksFor(['.github/workflows/server-unit.yml'])), [
       'server: pnpm typecheck',
       "server: pnpm exec vitest run --exclude **/*.it.test.ts",

@@ -84,3 +84,30 @@ mocked, so they need neither the API nor a browser. The real browser journeys
 (client + API + seeded DB) are covered by the deterministic agent-browser suite
 in [`../e2e`](../e2e/README.md) and the `e2e-web.yml` workflow. See
 [`../TESTING.md`](../TESTING.md).
+
+## Code style
+
+Prettier 3 (`.prettierrc.json`, print width 100) formats the client and ESLint 9
+(`eslint.config.mjs`, flat config) lints it. Do not hand-tune formatting.
+
+```sh
+pnpm format         # prettier --write .
+pnpm format:check   # what CI and scripts/verify.sh run
+pnpm lint           # eslint .
+```
+
+Besides `next/core-web-vitals`, `next/typescript`, and `eslint-config-prettier`,
+the config enforces structure rules: `no-nested-ternary`, `complexity` 15,
+`max-depth` 4, `max-lines-per-function` 150 (the last two are off in
+`*.test.ts(x)`), and `react-hooks/exhaustive-deps` as an error. Unused variables
+need a `_` prefix, and an unused `eslint-disable` directive is an error.
+`.prettierignore` skips `*.md`, the generated `eslint-suppressions.json`, and
+`src/vendor/shared/`, a byte-comparable copy of `../server/src/vendor/shared/`.
+
+Structure violations that existed when the rules were added are recorded in
+`eslint-suppressions.json` (ESLint bulk suppressions); a new violation fails
+`pnpm lint`. After fixing suppressed code, run `pnpm exec eslint . --prune-suppressions`
+to drop the stale entries. Never run `--suppress-all` to hide a new violation.
+`next build` skips its own lint pass (`eslint.ignoreDuringBuilds` in
+`next.config.mjs`) because it does not read the suppressions file; `pnpm lint`
+is the gate, run by `scripts/verify.sh` and `.github/workflows/client.yml`.

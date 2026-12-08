@@ -91,6 +91,8 @@ const CHECKS = {
   agentConfig: check('.', ['node', '--test', '.claude/agent-config.test.mjs'], []),
   hooks: check('.', ['node', '--test', '.claude/hooks/*.test.mjs'], []),
   scripts: check('.', ['node', '--test', 'scripts/*.test.mjs'], []),
+  clientFormat: check('client', ['pnpm', 'format:check'], ['client']),
+  clientLint: check('client', ['pnpm', 'lint'], ['client']),
   clientTypecheck: check('client', ['pnpm', 'typecheck'], ['client']),
   clientTest: check('client', ['pnpm', 'test'], ['client']),
   serverTypecheck: check('server', ['pnpm', 'typecheck'], SERVER_NEEDS),
@@ -119,7 +121,7 @@ export function checksFor(files, { integration = false, existingDirs = [] } = {}
   for (const raw of files) {
     const file = raw.replace(/^\.\//, '');
     if (SPEC_ONLY.some((prefix) => file.startsWith(prefix)) || file.startsWith('.scratch/')) continue;
-    if (file.startsWith('client/')) add('clientTypecheck', 'clientTest');
+    if (file.startsWith('client/')) add('clientFormat', 'clientLint', 'clientTypecheck', 'clientTest');
     // Mirrors the paths: filters of .github/workflows/*.yml.
     if (file.startsWith('server/')) {
       add('serverTypecheck', 'serverUnit', 'architecture', 'architectureTest');
@@ -140,7 +142,7 @@ export function checksFor(files, { integration = false, existingDirs = [] } = {}
     if (file.startsWith('.claude/hooks/') || /^\.claude\/agents\/[^/]+\.md$/.test(file)) add('hooks');
     if (file.startsWith('scripts/')) add('scripts');
     // A workflow file runs the checks of its own workflow.
-    if (file === '.github/workflows/client.yml') add('clientTypecheck', 'clientTest');
+    if (file === '.github/workflows/client.yml') add('clientFormat', 'clientLint', 'clientTypecheck', 'clientTest');
     if (file === '.github/workflows/server-unit.yml') add('serverTypecheck', 'serverUnit');
     if (file === '.github/workflows/server-integration.yml' && integration) add('serverIntegration');
     if (file === '.github/workflows/reviewer-core.yml') add('coreTypecheck', 'coreTest');
