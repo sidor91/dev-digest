@@ -114,14 +114,14 @@ describe("PrBriefBlock — empty (AC-2, AC-6, AC-15)", () => {
 });
 
 describe("PrBriefBlock — generating (AC-3)", () => {
-  it("shows a skeleton for the summary, Risk areas, and Review focus and disables Generate while the request runs", async () => {
+  it("shows a skeleton for the summary and Review focus and disables Generate while the request runs (the Risk areas skeleton is in the Intent card)", async () => {
     stubApi({ gets: [ok(state({ brief: null }))], posts: ["hold"] });
     renderBlock();
     fireEvent.click(await screen.findByRole("button", { name: m.pr.generate }));
     const status = await within(block()).findByRole("status");
     expect(status).toHaveTextContent(m.pr.generating);
-    expect(within(block()).getByLabelText(m.riskAreas.title)).toHaveAttribute("aria-busy", "true");
-    expect(within(block()).getByLabelText(m.focus.title)).toHaveAttribute("aria-busy", "true");
+    expect(within(block()).queryByRole("group", { name: m.riskAreas.title })).not.toBeInTheDocument();
+    expect(within(block()).getByRole("group", { name: m.focus.title })).toHaveAttribute("aria-busy", "true");
     expect(within(block()).getByRole("button", { name: m.pr.generate })).toBeDisabled();
   });
 

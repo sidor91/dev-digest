@@ -3,10 +3,13 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { NextIntlClientProvider } from 'next-intl';
 import type { PullIntent } from '@devdigest/shared';
+import type { PrBrief, PrBriefState } from '@devdigest/shared/contracts/brief';
 import blastMessages from '../../../../../../../../messages/en/blast.json';
 import briefMessages from '../../../../../../../../messages/en/brief.json';
 import prReviewMessages from '../../../../../../../../messages/en/prReview.json';
 import { OverviewTab } from './OverviewTab';
+
+type OverviewProps = Parameters<typeof OverviewTab>[0];
 
 afterEach(cleanup);
 const intent: PullIntent = {
@@ -148,5 +151,127 @@ describe('PR overview intent', () => {
     expect(screen.getByRole('region', { name: 'PR intent' })).toHaveTextContent('Prevent account abuse');
     expect(screen.getByRole('region', { name: 'Blast radius' })).toBeInTheDocument();
     vi.unstubAllGlobals();
+  });
+});
+
+const storedBrief: PrBrief = {
+  summary: 'Adds a token bucket rate limiter in front of the public router.',
+  risks: { risks: [
+    { kind: 'security', title: 'Limiter keyed by a spoofable header', explanation: 'The key comes from X-Forwarded-For.', severity: 'high',
+      file_refs: ['src/middleware/ratelimit.ts', 'src/api/public/index.ts'] },
+  ] },
+  review_focus: [
+    { file: 'src/config.ts', line: 12, reason: 'live key committed in plaintext' },
+    { file: 'src/middleware/ratelimit.ts', line: 52, reason: '429 branch omits Retry-After' },
+  ],
+  intent: null, blast: null, history: { history: [] },
+  inputs: { used: [{ input: 'diff_stats', cut: false }], missing: [] },
+  head_sha: 'a1b2c3d4e5f6', generated_at: '2026-12-08T10:00:00.000Z', model: 'gpt-4o-mini',
+  tokens_in: 8200, tokens_out: 1300, cost_usd: 0.014,
+};
+const CHANGED = ['src/config.ts', 'src/middleware/ratelimit.ts'];
+
+function renderWithBrief(answer: PrBriefState | 'hold', props: Partial<OverviewProps> = {}, onOpenFile = vi.fn()) {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+    url.includes('/brief') && answer !== 'hold' ? Response.json(answer) : new Promise<Response>(() => {})));
+  const query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ blast: blastMessages, brief: briefMessages, prReview: prReviewMessages }}>
+      <QueryClientProvider client={query}>
+        <OverviewTab prBody={null} intent={intent} brief={{ prId: 'pr-1', reviews: [], changedFiles: CHANGED, onOpenFile }} {...props} />
+      </QueryClientProvider>
+    </NextIntlClientProvider>,
+  );
+  return onOpenFile;
+}
+const intentCard = () => screen.getByRole('region', { name: 'PR intent' });
+const briefBlock = () => screen.getByRole('region', { name: briefMessages.pr.title });
+const chipsIntent: PullIntent = { ...intent, risk_areas: ['Intent chip risk'], risk_area_details: [{ label: 'Intent chip risk', level: 'high' }] };
+
+describe('PR overview with a PR Brief', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('shows the brief Risk areas in the Intent card in place of the Intent risk chips (AC-36)', async () => {
+    renderWithBrief({ brief: storedBrief, out_of_date: false, generating: false }, { intent: chipsIntent });
+
+    expect(await within(intentCard()).findByText('Limiter keyed by a spoofable header')).toBeInTheDocument();
+    expect(within(intentCard()).getByRole('list', { name: briefMessages.riskAreas.title })).toHaveTextContent(briefMessages.severity.high);
+    expect(within(intentCard()).queryByText('Intent chip risk')).not.toBeInTheDocument();
+    expect(within(briefBlock()).queryByText('Limiter keyed by a spoofable header')).not.toBeInTheDocument();
+  });
+
+  it('keeps the Intent risk chips while the pull request has no stored brief (AC-36)', async () => {
+    renderWithBrief({ brief: null, out_of_date: false, generating: false }, { intent: chipsIntent });
+
+    expect(await within(briefBlock()).findByRole('button', { name: briefMessages.pr.generate })).toBeInTheDocument();
+    expect(within(intentCard()).getByText('Intent chip risk')).toBeInTheDocument();
+    expect(within(intentCard()).getByRole('list', { name: 'Risk areas' })).toHaveTextContent('High risk');
+  });
+
+  it.each([
+    ['not generated', { ...intent, status: 'not_generated', intent: null, summary: null } as PullIntent],
+    ['unavailable', { ...intent, status: 'unavailable', intent: null, summary: null, reason: 'Classifier failed' } as PullIntent],
+  ])('shows the brief Risk areas in the Intent card when Intent is %s (Q5)', async (_name, state) => {
+    renderWithBrief({ brief: storedBrief, out_of_date: false, generating: false }, { intent: state });
+
+    expect(await within(intentCard()).findByText('Limiter keyed by a spoofable header')).toBeInTheDocument();
+  });
+
+  it('shows the noRisks message in the Intent card when the brief has no risk (AC-41)', async () => {
+    renderWithBrief({ brief: { ...storedBrief, risks: { risks: [] } }, out_of_date: false, generating: false }, { intent: chipsIntent });
+
+    expect(await within(intentCard()).findByText(briefMessages.noRisks)).toBeInTheDocument();
+    expect(within(intentCard()).queryByText('Intent chip risk')).not.toBeInTheDocument();
+  });
+
+  it('opens a changed risk file and keeps a blast radius file as plain text (AC-39, AC-40)', async () => {
+    const onOpenFile = renderWithBrief({ brief: storedBrief, out_of_date: false, generating: false });
+
+    fireEvent.click(await within(intentCard()).findByRole('button', { name: 'Open src/middleware/ratelimit.ts in Files changed' }));
+
+    expect(onOpenFile).toHaveBeenCalledWith('src/middleware/ratelimit.ts');
+    expect(within(intentCard()).getByText('src/api/public/index.ts').closest('button, a')).toBeNull();
+  });
+
+  it('shows Review focus in the PR Brief block and opens the selected file and line (AC-42)', async () => {
+    const onOpenFile = renderWithBrief({ brief: storedBrief, out_of_date: false, generating: false });
+
+    const focus = await within(briefBlock()).findByRole('list', { name: briefMessages.focus.title });
+    expect(within(focus).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'src/config.ts:12 — live key committed in plaintext',
+      'src/middleware/ratelimit.ts:52 — 429 branch omits Retry-After',
+    ]);
+    fireEvent.click(within(focus).getByRole('button', { name: /^src\/config\.ts:12/ }));
+    expect(onOpenFile).toHaveBeenCalledWith('src/config.ts', 12);
+  });
+
+  it('shows Risk areas and Review focus skeletons while the brief generates (AC-3)', async () => {
+    renderWithBrief({ brief: storedBrief, out_of_date: false, generating: true }, { intent: chipsIntent });
+
+    expect(await within(intentCard()).findByRole('group', { name: briefMessages.riskAreas.title })).toHaveAttribute('aria-busy', 'true');
+    expect(within(briefBlock()).getByRole('group', { name: briefMessages.focus.title })).toHaveAttribute('aria-busy', 'true');
+    expect(screen.queryByText('Limiter keyed by a spoofable header')).not.toBeInTheDocument();
+    expect(screen.queryByText('Intent chip risk')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('group', { name: briefMessages.riskAreas.title })).toHaveLength(1);
+  });
+
+  it('shows the Risk areas skeleton in the Intent card while this page\'s generate request waits', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) =>
+      init?.method === 'POST' ? new Promise<Response>(() => {})
+        : url.includes('/brief') ? Response.json({ brief: null, out_of_date: false, generating: false }) : new Promise<Response>(() => {})));
+    const query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ blast: blastMessages, brief: briefMessages, prReview: prReviewMessages }}>
+        <QueryClientProvider client={query}>
+          <OverviewTab prBody={null} intent={chipsIntent} brief={{ prId: 'pr-1', reviews: [], changedFiles: CHANGED }} />
+        </QueryClientProvider>
+      </NextIntlClientProvider>,
+    );
+    expect(await within(intentCard()).findByText('Intent chip risk')).toBeInTheDocument();
+
+    fireEvent.click(await within(briefBlock()).findByRole('button', { name: briefMessages.pr.generate }));
+
+    expect(await within(intentCard()).findByRole('group', { name: briefMessages.riskAreas.title })).toHaveAttribute('aria-busy', 'true');
+    expect(within(intentCard()).queryByText('Intent chip risk')).not.toBeInTheDocument();
   });
 });

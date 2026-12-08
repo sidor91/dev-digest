@@ -5,8 +5,16 @@ import { Button, Icon, LiveLogStream, SectionLabel, type LogLine } from "@devdig
 import type { PullIntent, RunEvent } from "@devdigest/shared";
 import { BlastRadiusCard, type BlastRadiusCardProps } from "../BlastRadiusCard";
 import { PrBriefBlock, type PrBriefBlockProps } from "../PrBriefBlock";
+import { RiskAreasList } from "../RiskAreasList";
+import { useBriefGenerating, usePullBrief } from "@/lib/hooks/brief";
 import { s } from "./styles";
 import styles from "./OverviewTab.module.css";
+
+/** The PR Brief on the Overview tab: the block's inputs plus the paths the brief's Risk areas may open. */
+export interface OverviewBriefProps extends PrBriefBlockProps {
+  /** Paths of the pull request's changed files; a risk file among them opens Files changed. */
+  changedFiles?: readonly string[];
+}
 
 interface OverviewTabProps {
   prBody: string | null | undefined;
@@ -17,8 +25,9 @@ interface OverviewTabProps {
   intentEvents?: RunEvent[];
   intentError?: boolean;
   blast?: BlastRadiusCardProps;
-  /** The PR Brief block above the cards; omitted, the tab shows the cards only. */
-  brief?: PrBriefBlockProps;
+  /** The PR Brief block above the cards, and its Risk areas in the Intent card; omitted, the tab
+      shows the cards only, with Intent's risk chips. */
+  brief?: OverviewBriefProps;
 }
 
 function safeSourceUrl(url: string | null): string | undefined {
@@ -34,9 +43,17 @@ function safeSourceUrl(url: string | null): string | undefined {
 export function OverviewTab({ prBody, intent, generating = false, generationError = false, onGenerate, intentEvents = [], intentError = false, blast, brief }: OverviewTabProps) {
   const status = intent?.status;
   const pending = generating && (!intent || status === "not_generated");
+  const showsIntent = !pending && !intentError && !!intent && status !== "not_generated" && status !== "unavailable";
+  const intentChips = showsIntent && intent
+    ? <RiskAreas risks={intent.risk_area_details ?? intent.risk_areas.map((label) => ({ label, level: null }))} />
+    : null;
+  // AC-36, Q5: a stored brief's Risk areas replace Intent's chips in every Intent state.
+  const riskAreas = brief
+    ? <BriefRiskAreas prId={brief.prId} changedFiles={brief.changedFiles} onOpenFile={brief.onOpenFile} intentChips={intentChips} />
+    : intentChips;
   return (
     <>
-      {brief && <PrBriefBlock {...brief} />}
+      {brief && <PrBriefBlock prId={brief.prId} reviews={brief.reviews} onOpenFile={brief.onOpenFile} />}
       <div className={styles.cardsRow}>
         <section className={styles.card} aria-label="PR intent">
           <SectionLabel icon="Target">Intent</SectionLabel>
@@ -70,10 +87,11 @@ export function OverviewTab({ prBody, intent, generating = false, generationErro
                 <Scope kind="in" items={intent.in_scope} />
                 <Scope kind="out" items={intent.out_of_scope} />
               </div>
-              <RiskAreas risks={intent.risk_area_details ?? intent.risk_areas.map((label) => ({ label, level: null }))} />
+              {riskAreas}
               <Sources sources={intent.sources} />
             </>
           )}
+          {!showsIntent && riskAreas}
         </section>
         {blast && <BlastRadiusCard {...blast} />}
       </div>
@@ -85,6 +103,31 @@ export function OverviewTab({ prBody, intent, generating = false, generationErro
       )}
     </>
   );
+}
+
+/** The brief's Risk areas while a brief is stored, a skeleton while one generates, and Intent's
+    risk chips otherwise (AC-3, AC-36). Nothing while the brief state is still loading. */
+function BriefRiskAreas({ prId, changedFiles, onOpenFile, intentChips }: {
+  prId: string | null;
+  changedFiles?: readonly string[];
+  onOpenFile?: (path: string, line?: number) => void;
+  intentChips: React.ReactNode;
+}) {
+  const query = usePullBrief(prId);
+  const generating = useBriefGenerating(prId);
+  if (!prId) return <>{intentChips}</>;
+  if (generating) return <RiskAreasList risks={[]} loading />;
+  const stored = query.data?.brief;
+  if (stored) {
+    return (
+      <RiskAreasList
+        risks={stored.risks.risks}
+        changedFiles={changedFiles}
+        onOpenFile={onOpenFile ? (path) => onOpenFile(path) : undefined}
+      />
+    );
+  }
+  return query.isPending ? null : <>{intentChips}</>;
 }
 
 function Sources({ sources }: { sources: PullIntent['sources'] }) {

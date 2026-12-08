@@ -13,7 +13,7 @@ import {
 } from "@devdigest/shared/contracts/brief";
 import messages from "../../../messages/en/brief.json";
 import prReviewMessages from "../../../messages/en/prReview.json";
-import { BRIEF_FAILURE_CODES, BRIEF_POLL_MS, briefKey, useGeneratePullBrief, usePullBrief } from "./brief";
+import { BRIEF_FAILURE_CODES, BRIEF_POLL_MS, briefKey, useBriefGenerating, useGeneratePullBrief, usePullBrief } from "./brief";
 
 const PR = "pr-1";
 const PATH = `/pulls/${PR}/brief`;
@@ -247,6 +247,45 @@ describe("useGeneratePullBrief", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(BRIEF_POLL_MS); });
     await waitFor(() => expect(read.result.current.data?.generating).toBe(false));
     expect(count(calls, "POST")).toBe(1);
+  });
+});
+
+describe("useBriefGenerating", () => {
+  it("is true while another component's generate request waits, and false once it answers (AC-3)", async () => {
+    let answerPost!: (answer: Answer) => void;
+    const postAnswer = new Promise<Answer>((resolve) => { answerPost = resolve; });
+    stubApi({ gets: [ok(state())], post: postAnswer });
+    const { wrapper } = setup();
+    const watcher = renderHook(() => useBriefGenerating(PR), { wrapper });
+    await waitFor(() => expect(watcher.result.current).toBe(false));
+    const generate = renderHook(() => useGeneratePullBrief(PR), { wrapper });
+
+    let posting!: Promise<unknown>;
+    act(() => { posting = generate.result.current.mutateAsync(); });
+    await waitFor(() => expect(watcher.result.current).toBe(true));
+
+    answerPost(ok(state()));
+    await act(async () => { await posting; });
+    await waitFor(() => expect(watcher.result.current).toBe(false));
+  });
+
+  it("is true while the server reports a running generation", async () => {
+    stubApi({ gets: [ok(state({ generating: true }))] });
+    const { wrapper } = setup();
+    const { result } = renderHook(() => useBriefGenerating(PR), { wrapper });
+
+    await waitFor(() => expect(result.current).toBe(true));
+  });
+
+  it("ignores a generate request for another pull request", async () => {
+    stubApi({ gets: [ok(state())], post: "hold" });
+    const { wrapper } = setup();
+    const watcher = renderHook(() => useBriefGenerating(PR), { wrapper });
+    const other = renderHook(() => useGeneratePullBrief("pr-2"), { wrapper });
+
+    act(() => { void other.result.current.mutateAsync().catch(() => {}); });
+    await waitFor(() => expect(other.result.current.isPending).toBe(true));
+    expect(watcher.result.current).toBe(false);
   });
 });
 

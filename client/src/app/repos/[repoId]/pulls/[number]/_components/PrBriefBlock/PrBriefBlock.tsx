@@ -1,6 +1,7 @@
 /* PrBriefBlock — the PR Brief on the Overview tab (SPEC-2026-12-08-pr-brief, AC-1 to AC-10,
-   AC-14, AC-29, AC-48). States: loading, Empty (Generate), Generating (skeletons, buttons
-   disabled), Failed (message by code, retry, previous brief kept), Ready, Out of date.
+   AC-14, AC-29, AC-42, AC-46, AC-48). States: loading, Empty (Generate), Generating (skeletons,
+   buttons disabled), Failed (message by code, retry, previous brief kept), Ready, Out of date.
+   The brief's Risk areas, and their skeleton, show in the Intent card (OverviewTab).
    Every model-written text renders as React text: never Markdown or HTML. */
 "use client";
 
@@ -12,6 +13,7 @@ import type { ReviewRecord } from "@devdigest/shared";
 import type { BriefInputName, BriefMissingReason, BriefInputs, PrBrief } from "@devdigest/shared/contracts/brief";
 import { CostValue } from "@/app/repos/[repoId]/pulls/_components/CostValue/CostValue";
 import { useGeneratePullBrief, usePullBrief, type BriefFailureCode } from "@/lib/hooks/brief";
+import { ReviewFocusList } from "../ReviewFocusList";
 import { VerdictBanner } from "../VerdictBanner";
 import { latestReviewBanner, shortenMiddle } from "./helpers";
 import styles from "./PrBriefBlock.module.css";
@@ -20,6 +22,8 @@ export interface PrBriefBlockProps {
   prId: string | null;
   /** The pull request's reviews, newest first; the banner shows the latest one of kind `review`. */
   reviews?: ReviewRecord[];
+  /** Opens Files changed at a file, and at a line when given. Without it Review focus items are plain text. */
+  onOpenFile?: (path: string, line?: number) => void;
 }
 
 /** Where a missing API key is added. */
@@ -27,7 +31,7 @@ const API_KEYS_SETTINGS_HREF = "/settings/api-keys";
 const DOCUMENT_PREFIX = "document:";
 const DEGRADED_PREFIX = "degraded:";
 
-export function PrBriefBlock({ prId, reviews }: PrBriefBlockProps) {
+export function PrBriefBlock({ prId, reviews, onOpenFile }: PrBriefBlockProps) {
   const t = useTranslations("brief");
   const query = usePullBrief(prId);
   const generate = useGeneratePullBrief(prId);
@@ -64,7 +68,7 @@ export function PrBriefBlock({ prId, reviews }: PrBriefBlockProps) {
       ) : generating ? (
         <GeneratingPanel hasBrief={!!stored} />
       ) : stored ? (
-        <ReadyPanel brief={stored} outOfDate={!!state?.out_of_date} reviews={reviews} onRefresh={start} />
+        <ReadyPanel brief={stored} outOfDate={!!state?.out_of_date} reviews={reviews} onRefresh={start} onOpenFile={onOpenFile} />
       ) : (
         <div className={styles.panel}>
           <p className={styles.emptyTitle}>{t("pr.emptyTitle")}</p>
@@ -96,7 +100,8 @@ function FailureNotice({ code, canRetry, onRetry }: { code: BriefFailureCode; ca
   );
 }
 
-/** AC-3: skeletons in place of the summary, Risk areas, and Review focus; the action is shown disabled. */
+/** AC-3: skeletons in place of the summary and Review focus (the Intent card shows the Risk areas
+    one); the action is shown disabled. */
 function GeneratingPanel({ hasBrief }: { hasBrief: boolean }) {
   const t = useTranslations("brief");
   return (
@@ -114,26 +119,19 @@ function GeneratingPanel({ hasBrief }: { hasBrief: boolean }) {
         <Skeleton height={14} />
         <Skeleton height={14} width="80%" />
       </div>
-      <div className={styles.skeletonGroup} role="group" aria-label={t("riskAreas.title")} aria-busy="true">
-        <p className={styles.skeletonLabel} aria-hidden="true">{t("riskAreas.title")}</p>
-        <Skeleton height={36} width="55%" />
-        <Skeleton height={36} width="45%" />
-      </div>
-      <div className={styles.skeletonGroup} role="group" aria-label={t("focus.title")} aria-busy="true">
-        <p className={styles.skeletonLabel} aria-hidden="true">{t("focus.title")}</p>
-        <Skeleton height={14} width="70%" />
-        <Skeleton height={14} width="65%" />
-        <Skeleton height={14} width="50%" />
+      <div className={styles.focus}>
+        <ReviewFocusList loading />
       </div>
     </div>
   );
 }
 
-function ReadyPanel({ brief, outOfDate, reviews, onRefresh }: {
+function ReadyPanel({ brief, outOfDate, reviews, onRefresh, onOpenFile }: {
   brief: PrBrief;
   outOfDate: boolean;
   reviews?: ReviewRecord[];
   onRefresh: () => void;
+  onOpenFile?: (path: string, line?: number) => void;
 }) {
   const t = useTranslations("brief");
   const review = latestReviewBanner(reviews);
@@ -162,6 +160,7 @@ function ReadyPanel({ brief, outOfDate, reviews, onRefresh }: {
         actions={actions}
       />
       <MissingInputs missing={brief.inputs.missing} />
+      <ReviewFocusList items={brief.review_focus} onOpenFile={onOpenFile} />
     </>
   );
 }

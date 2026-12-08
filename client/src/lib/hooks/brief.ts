@@ -5,13 +5,18 @@
    resolve the `.js` re-exports of the vendored `@devdigest/shared` index. */
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BriefErrorCode, PrBriefState } from "@devdigest/shared/contracts/brief";
 import { api, ApiError } from "../api";
 
 /** Query identity of a pull request's brief state, shared by the read and the generate mutation. */
 export function briefKey(prId: string | null | undefined) {
   return ["brief", prId] as const;
+}
+
+/** Mutation identity of a pull request's generate request, so other components can see it running. */
+export function briefGenerateKey(prId: string | null | undefined) {
+  return ["brief", prId, "generate"] as const;
 }
 
 /** How often the state is re-read while the server reports a running generation
@@ -51,6 +56,7 @@ export function briefFailureCode(error: unknown): BriefFailureCode {
 export function useGeneratePullBrief(prId: string | null | undefined) {
   const qc = useQueryClient();
   const mutation = useMutation({
+    mutationKey: briefGenerateKey(prId),
     mutationFn: async () => PrBriefState.parse(await api.post<unknown>(`/pulls/${prId}/brief`)),
     onSuccess: async (next) => {
       // A read started during the generation would answer with the old brief; drop it first.
@@ -66,4 +72,12 @@ export function useGeneratePullBrief(prId: string | null | undefined) {
   });
   const errorCode = mutation.error ? briefFailureCode(mutation.error) : null;
   return { ...mutation, errorCode };
+}
+
+/** True while a brief generation for the pull request runs: the server reports one, or a generate
+    request from any component on this page is still waiting for its answer. */
+export function useBriefGenerating(prId: string | null | undefined): boolean {
+  const serverGenerating = usePullBrief(prId).data?.generating ?? false;
+  const requests = useIsMutating({ mutationKey: briefGenerateKey(prId), exact: true });
+  return serverGenerating || requests > 0;
 }

@@ -56,6 +56,8 @@ Record verified lessons from client work. Describe the symptom, cause, and reusa
 
 - 2026-12-06 — The agent Context tab's inherited rows follow skill links and skill enable, rename and delete, and the project-context lists show a "used by" count that depends on them and on agent deletion. Skill mutations in `client/src/lib/hooks/skills.ts` invalidate the Context tab keys and `projectContextLists`; in `agents.ts`, `useSaveAgentSkills` invalidates the agent's Context tab key and `projectContextLists`, and `useDeleteAgent` invalidates `projectContextLists`, because the 30 s `staleTime` would otherwise survive a remount. The agent hooks first missed `projectContextLists`; `src/lib/hooks/agents.test.tsx` pins it. Restoring a skill version is not covered.
 
+- 2026-12-08 — Two components that each call the same mutation hook do not share `isPending`: the Intent card could not see the PR Brief block's running generate request, and the brief state from `GET` reports `generating` only after a refetch. Give the mutation a `mutationKey` and read `useIsMutating({ mutationKey, exact: true })` in the data layer. Evidence: `client/src/lib/hooks/brief.ts` (`briefGenerateKey`, `useBriefGenerating`) and its test "is true while another component's generate request waits", which failed with `expected false to be true` before the key existed.
+
 ## Tool & Library Notes
 
 - 2026-11-29 — Running `pnpm build` and `pnpm typecheck` concurrently can make TypeScript fail with TS6053 for `.next/types` files while Next.js regenerates them. Run the checks sequentially. The production build and the following standalone typecheck both passed in the same checkout.
@@ -68,6 +70,7 @@ Record verified lessons from client work. Describe the symptom, cause, and reusa
 - 2026-12-08 — `useFormatter().relativeTime` without `now` logs `ENVIRONMENT_FALLBACK` in the app, because the layout sets no global `now`. Pass `useNow({ updateInterval })`. Tests that set the provider `now` hide it. Evidence: the Onboarding Tour header under `client/src/app/repos/[repoId]/onboarding-tour/`.
 - 2026-12-08 — TanStack `useMutation` `isPending` reaches the button a tick late, so a fast double click sends two requests. Guard double clicks with a ref. Found on the Generate and Regenerate buttons of the Onboarding Tour page.
 - 2026-12-08 — Vitest path filters containing `[repoId]` match nothing, because the brackets are read as a pattern. Filter by a substring such as `onboarding-tour`.
+- 2026-12-08 — `@testing-library/user-event` is not a client dependency, so `userEvent` imports fail. Use `fireEvent`, and cover keyboard use by asserting a native `<button type="button">` (tag and type), as in `client/src/app/repos/[repoId]/pulls/[number]/_components/RiskAreasList/RiskAreasList.test.tsx`.
 
 ## Recurring Errors & Fixes
 
