@@ -1,0 +1,5 @@
+# Commits that only reformat code. GitHub skips them in blame views; locally run
+# `git config blame.ignoreRevsFile .git-blame-ignore-revs` once per clone.
+
+# style(client): format the client with Prettier
+44736000f8b6df32f1b3d47a2122f150c8a8a3b9
