@@ -7,7 +7,7 @@ import { useTranslations } from "next-intl";
 import { Icon } from "@devdigest/ui";
 import type { PrFile } from "@/lib/types";
 import { AUTO_EXPAND_MAX_LINES } from "../constants";
-import { parsePatch, type Line } from "../helpers";
+import { diffTargetKey, parsePatch, showsNewLine, type DiffTarget, type Line } from "../helpers";
 import {
   buildThreads,
   keysForLine,
@@ -30,12 +30,32 @@ function threadsForLine(ln: Line, matched: Map<string, CommentThread[]>): Commen
   return out;
 }
 
-export function FileCard({ file, commenting, findings = [], renderFinding, findingLabels }: { file: PrFile; commenting?: DiffCommentApi; findings?: import("@devdigest/shared").FindingRecord[]; renderFinding?: (finding: import("@devdigest/shared").FindingRecord) => React.ReactNode; findingLabels?: { file: string; blocker: string; warning: string; suggestion: string } }) {
+export function FileCard({ file, commenting, findings = [], renderFinding, findingLabels, target }: { file: PrFile; commenting?: DiffCommentApi; findings?: import("@devdigest/shared").FindingRecord[]; renderFinding?: (finding: import("@devdigest/shared").FindingRecord) => React.ReactNode; findingLabels?: { file: string; blocker: string; warning: string; suggestion: string }; target?: DiffTarget | null }) {
   const t = useTranslations("shell");
+  const tTarget = useTranslations("prReview.diffTarget");
   const [open, setOpen] = React.useState(
     (file.additions ?? 0) + (file.deletions ?? 0) <= AUTO_EXPAND_MAX_LINES
   );
   const lines = React.useMemo(() => parsePatch(file.patch), [file.patch]);
+
+  // A Files changed target (AC-43, AC-44): open this card once per target, then scroll to the
+  // row with the target's new-side line, or to the card when no rendered row has that number.
+  const cardRef = React.useRef<HTMLDivElement>(null);
+  const handledTarget = React.useRef<string | null>(null);
+  const targetKey = target ? diffTargetKey(target) : null;
+  const targetLine = target?.line;
+  const lineNotShown = targetLine != null && !showsNewLine(lines, targetLine);
+  React.useEffect(() => {
+    if (targetKey == null || handledTarget.current === targetKey) return;
+    if (!open) {
+      setOpen(true);
+      return;
+    }
+    handledTarget.current = targetKey;
+    const row = targetLine != null && !lineNotShown ? cardRef.current?.querySelector(`[data-new-line="${targetLine}"]`) : null;
+    if (row) row.scrollIntoView({ block: "center" });
+    else cardRef.current?.scrollIntoView({ block: "start" });
+  }, [targetKey, targetLine, lineNotShown, open]);
 
   // Group this file's comments into threads, then split into ones we can anchor
   // to a rendered line vs. "outdated" (GitHub dropped the line / it's not here).
@@ -56,7 +76,7 @@ export function FileCard({ file, commenting, findings = [], renderFinding, findi
     : 0;
 
   return (
-    <div style={s.fileCard}>
+    <div ref={cardRef} style={s.fileCard}>
       <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} style={{ ...s.fileHeader, width: "100%", border: 0, textAlign: "left", cursor: "pointer" }}>
         <Icon.ChevronRight size={13} style={chevronFor(open)} />
         <Icon.FileText size={14} style={s.fileIcon} />
@@ -79,6 +99,11 @@ export function FileCard({ file, commenting, findings = [], renderFinding, findi
       </button>
       {open && (
         <div style={s.fileBody}>
+          {lineNotShown && (
+            <div role="status" style={s.targetNotice}>
+              {tTarget("lineNotShown", { line: targetLine })}
+            </div>
+          )}
           {lines.length === 0 ? (
             <div style={s.noDiff}>{t("diffViewer.noDiffText")}</div>
           ) : (

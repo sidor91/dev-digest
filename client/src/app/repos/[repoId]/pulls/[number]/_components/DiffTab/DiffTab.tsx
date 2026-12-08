@@ -3,16 +3,20 @@
 import React from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { SectionLabel, Button } from "@devdigest/ui";
-import { DiffViewer, type DiffCommentApi } from "@/components/diff-viewer";
+import { DiffViewer, diffTargetKey, type DiffCommentApi, type DiffTarget } from "@/components/diff-viewer";
 import { usePrComments, useCreatePrComment, usePullSmartDiff, usePrReviews, useFindingAction } from "@/lib/hooks/reviews";
 import { notify } from "@/lib/toast";
 import type { PrFile, SmartDiffRole } from "@devdigest/shared";
 import { FindingCard } from "../FindingCard";
 import styles from "./DiffTab.module.css";
 
-interface DiffTabProps { prId: string | null; filesCount: number; files: PrFile[]; canComment?: boolean; visibility?: boolean | null; onVisibilityChange?: (value: boolean | null) => void }
+interface DiffTabProps {
+  prId: string | null; filesCount: number; files: PrFile[]; canComment?: boolean; visibility?: boolean | null; onVisibilityChange?: (value: boolean | null) => void;
+  /** A file and line to open and scroll to, from the page URL (AC-43 to AC-45). */
+  target?: DiffTarget | null;
+}
 const roles: SmartDiffRole[] = ["core", "tests", "wiring", "docs", "boilerplate"];
-export function DiffTab({ prId, filesCount, files, canComment, visibility, onVisibilityChange }: DiffTabProps) {
+export function DiffTab({ prId, filesCount, files, canComment, visibility, onVisibilityChange, target = null }: DiffTabProps) {
   const t = useTranslations("prReview.smartDiff");
   const format = useFormatter();
   const { data: comments } = usePrComments(prId);
@@ -30,10 +34,20 @@ export function DiffTab({ prId, filesCount, files, canComment, visibility, onVis
   const showComments = visible ?? findings.length > 0;
   const paths = smart.data?.groups.flatMap(g => g.files.map(f => f.path)) ?? [];
   const valid = paths.length === files.length && new Set(paths).size === paths.length && new Set(files.map(f => f.path)).size === files.length && files.every(f => paths.includes(f.path)) && roles.every(role => smart.data?.groups.filter(g => g.role === role).length === 1);
+  // Expand the Smart Diff group that holds the target file once per target (AC-43); the user may
+  // collapse it again. The original order shows every file, so it needs nothing.
+  const targetRole = valid && target ? smart.data?.groups.find(g => g.files.some(f => f.path === target.path))?.role : undefined;
+  const targetKey = target ? diffTargetKey(target) : null;
+  const expandedForTarget = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    if (targetKey == null || !targetRole || expandedForTarget.current === targetKey) return;
+    expandedForTarget.current = targetKey;
+    setExpanded(current => current[targetRole] ? current : { ...current, [targetRole]: true });
+  }, [targetKey, targetRole]);
   const grouped = roles.map(role => ({ role, files: files.filter(f => smart.data?.groups.find(g => g.role === role)?.files.some(x => x.path === f.path)) }));
   const commenting: DiffCommentApi = { comments: comments ?? [], canComment: !!canComment && !!prId, showComments, posting: create.isPending, onSubmit: async input => { try { const res = await create.mutateAsync(input); setVisible(true); return res; } catch (err) { notify.error(err instanceof Error ? err.message : "Couldn't post the comment to GitHub."); throw err; } } };
   const renderFinding = (f: typeof findings[number]) => <FindingCard f={f} defaultExpanded pending={action.isPending} onAction={(kind) => action.mutate({ findingId: f.id, action: kind, ...(prId ? { prId } : {}) }, { onError: err => notify.error(err instanceof Error ? err.message : t("actionError")) })} />;
-  const viewer = (items: PrFile[]) => <DiffViewer files={items} commenting={commenting} findings={findings} renderFinding={renderFinding} findingLabels={{ file: t("fileHasFindings"), blocker: t("blocker"), warning: t("warning"), suggestion: t("suggestion") }} />;
+  const viewer = (items: PrFile[]) => <DiffViewer files={items} commenting={commenting} findings={findings} renderFinding={renderFinding} findingLabels={{ file: t("fileHasFindings"), blocker: t("blocker"), warning: t("warning"), suggestion: t("suggestion") }} target={target} />;
   return <section>
     <SectionLabel icon="Code" right={(comments?.length || findings.length) ? <Button kind="ghost" size="sm" icon={showComments ? "EyeOff" : "Eye"} onClick={() => setVisible(!showComments)}>{showComments ? t("hide") : t("show")} ({(comments?.length ?? 0) + findings.length})</Button> : undefined}>Files changed · {filesCount} files</SectionLabel>
     <div style={{ display: "flex", gap: 8, marginBottom: 12 }}><Button aria-pressed={mode === "smart"} kind={mode === "smart" ? "secondary" : "ghost"} size="sm" onClick={() => setMode("smart")}>{t("smart")}</Button><Button aria-pressed={mode === "original"} kind={mode === "original" ? "secondary" : "ghost"} size="sm" onClick={() => setMode("original")}>{t("original")}</Button></div>

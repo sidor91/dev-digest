@@ -39,3 +39,21 @@ export function parsePatch(patch: string | null | undefined): Line[] {
   }
   return out;
 }
+
+/** A file to open in the diff and the new-side line to scroll to (SPEC-2026-12-08-pr-brief,
+    AC-43 to AC-45). Without a line, the file card itself is the target. */
+export interface DiffTarget {
+  path: string;
+  line?: number;
+}
+
+/** Identity of a target by value, so that a re-created object with the same file and line is
+    handled once. */
+export function diffTargetKey(target: DiffTarget): string {
+  return `${target.path}\n${target.line ?? ""}`;
+}
+
+/** Whether a parsed patch renders a row with this new-side line number. */
+export function showsNewLine(lines: readonly Line[], line: number): boolean {
+  return lines.some((ln) => (ln.kind === "add" || ln.kind === "ctx") && ln.newNo === line);
+}

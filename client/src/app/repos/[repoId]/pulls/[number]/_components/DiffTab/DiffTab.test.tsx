@@ -1,8 +1,9 @@
 import React from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import type { PrFile } from '@devdigest/shared';
+import type { DiffTarget } from '@/components/diff-viewer';
 import prReview from '../../../../../../../../messages/en/prReview.json';
 import shell from '../../../../../../../../messages/en/shell.json';
 
@@ -25,8 +26,8 @@ import { DiffTab } from './DiffTab';
 const paths = ['README.md', 'src/z.ts', 'pnpm-lock.yaml', 'test/z.test.ts', 'src/a.ts', 'index.ts'];
 const files = paths.map(path => ({ path, additions: 1, deletions: 0, patch: '@@ -1,1 +1,2 @@\n old\n+new code' }));
 const finding = { id: 'f1', review_id: 'r1', severity: 'WARNING', category: 'bug', title: 'Missing boundary', file: 'src/z.ts', start_line: 2, end_line: 2, rationale: 'Boundary is skipped.', suggestion: null, confidence: 1, kind: 'finding', trifecta_components: null, evidence: null, accepted_at: null, dismissed_at: null };
-function show(testFiles: PrFile[] = files) {
-  const ui = () => <NextIntlClientProvider locale="en" messages={{ prReview, shell }}><DiffTab prId="p1" filesCount={testFiles.length} files={testFiles} /></NextIntlClientProvider>;
+function show(testFiles: PrFile[] = files, target?: DiffTarget | null) {
+  const ui = (next: DiffTarget | null | undefined = target) => <NextIntlClientProvider locale="en" messages={{ prReview, shell }}><DiffTab prId="p1" filesCount={testFiles.length} files={testFiles} target={next} /></NextIntlClientProvider>;
   return { ...render(ui()), ui };
 }
 afterEach(() => { cleanup(); state.findings = []; state.smartError = false; state.refetch.mockReset(); });
@@ -132,4 +133,100 @@ describe('Smart Diff', () => {
     expect(screen.getByRole('button', { name: 'Core 1 file with findings 2 files' })).toBeInTheDocument();
   });
 
+});
+
+describe('Files changed target (AC-43, AC-44, AC-45)', () => {
+  const scrollIntoView = vi.fn();
+  beforeEach(() => { Element.prototype.scrollIntoView = scrollIntoView; });
+  afterEach(() => { scrollIntoView.mockReset(); delete (Element.prototype as Partial<Element>).scrollIntoView; });
+
+  /** The file card (header button's parent) of a path. */
+  const card = (path: string) => screen.getByRole('button', { name: new RegExp(`^${path.replace(/[.]/g, '\\.')}`) }).parentElement!;
+  const scrolled = () => {
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    return scrollIntoView.mock.contexts[0] as HTMLElement;
+  };
+  const notice = (line: number) => prReview.diffTarget.lineNotShown.replace('{line}', String(line));
+
+  it('expands the collapsed group that holds the target file once and scrolls to the line row', () => {
+    const view = show(files, { path: 'README.md', line: 2 });
+
+    expect(screen.getByRole('button', { name: /^Docs/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: /^Boilerplate/ })).toHaveAttribute('aria-expanded', 'false');
+    const row = scrolled();
+    expect(card('README.md').contains(row)).toBe(true);
+    expect(row).toHaveTextContent('new code');
+    expect(row).toHaveTextContent('2');
+    expect(screen.queryByText(notice(2))).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Docs/ }));
+    view.rerender(view.ui());
+    expect(screen.getByRole('button', { name: /^Docs/ })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('still scrolls to the target when the Smart Diff is invalid and the original order shows', () => {
+    state.smartError = true;
+    show(files, { path: 'src/a.ts', line: 1 });
+
+    const row = scrolled();
+    expect(card('src/a.ts').contains(row)).toBe(true);
+    expect(row).toHaveTextContent('old');
+  });
+
+  it('opens a large collapsed file card for the target', () => {
+    const big = files.map(f => f.path === 'src/z.ts' ? { ...f, additions: 500 } : f);
+    show(big, { path: 'src/z.ts', line: 2 });
+
+    expect(screen.getByRole('button', { name: /^src\/z\.ts/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(card('src/z.ts').contains(scrolled())).toBe(true);
+  });
+
+  it('scrolls to a file without a patch and shows that the line is not in the shown diff', () => {
+    show(files.map(f => f.path === 'src/a.ts' ? { ...f, patch: null } : f), { path: 'src/a.ts', line: 12 });
+
+    expect(scrolled()).toBe(card('src/a.ts'));
+    expect(within(card('src/a.ts')).getByText(notice(12))).toBeVisible();
+    expect(screen.getAllByText(/is not in the shown diff/)).toHaveLength(1);
+  });
+
+  it('shows the notice when the patch does not show the line', () => {
+    show(files, { path: 'src/z.ts', line: 40 });
+
+    expect(scrolled()).toBe(card('src/z.ts'));
+    expect(within(card('src/z.ts')).getByText(notice(40))).toBeVisible();
+  });
+
+  it('scrolls to the file card without a notice when the target has no line (a risk file)', () => {
+    show(files, { path: 'pnpm-lock.yaml' });
+
+    expect(screen.getByRole('button', { name: /^Boilerplate/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(scrolled()).toBe(card('pnpm-lock.yaml'));
+    expect(screen.queryByText(/is not in the shown diff/)).not.toBeInTheDocument();
+  });
+
+  it('scrolls again when the target changes', () => {
+    const view = show(files, { path: 'src/z.ts', line: 2 });
+    expect(card('src/z.ts').contains(scrolled())).toBe(true);
+
+    scrollIntoView.mockReset();
+    view.rerender(view.ui({ path: 'index.ts', line: 1 }));
+    expect(card('index.ts').contains(scrolled())).toBe(true);
+  });
+
+  it('handles a re-created target with the same file and line once', () => {
+    const view = show(files, { path: 'README.md', line: 2 });
+    fireEvent.click(screen.getByRole('button', { name: /^Docs/ }));
+
+    view.rerender(view.ui({ path: 'README.md', line: 2 }));
+
+    expect(screen.getByRole('button', { name: /^Docs/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+
+  it('neither scrolls nor expands a group without a target', () => {
+    show();
+
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /^Docs/ })).toHaveAttribute('aria-expanded', 'false');
+  });
 });

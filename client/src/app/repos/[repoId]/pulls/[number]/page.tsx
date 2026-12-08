@@ -2,11 +2,11 @@
    - Findings panel (VerdictBanner + FindingCards)
    - RunReviewDropdown (run all / a specific agent) + live SSE RunStatus
    - Basic file-by-file diff viewer in the Files tab
-   Tab state lives in query (?tab). */
+   Tab state lives in query (?tab), and the Files changed target in ?file and ?line. */
 "use client";
 
 import React from "react";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useParams } from "next/navigation";
 import { Skeleton, ErrorState } from "@devdigest/ui";
 import { AppShell } from "../../../../../components/app-shell";
 import { RepoNotFound } from "@/components/repo-not-found";
@@ -22,13 +22,13 @@ import { useActiveRepo, useRepoNotFound } from "../../../../../lib/repo-context"
 import { ApiError } from "../../../../../lib/api";
 import { githubPrUrl } from "../../../../../lib/github-urls";
 import { useTrackedRuns } from "./_components/useTrackedRuns/useTrackedRuns";
+import { usePrPageUrl } from "./_components/usePrPageUrl/usePrPageUrl";
 import type { FindingRecord } from "@devdigest/shared";
 
 export default function PRDetailPage() {
   const params = useParams<{ repoId: string; number: string }>();
-  const search = useSearchParams();
-  const router = useRouter();
   const { repoId, number } = params;
+  const url = usePrPageUrl(`/repos/${repoId}/pulls/${number}`);
   const { activeRepo } = useActiveRepo();
   const repoNotFound = useRepoNotFound(repoId);
   // The route is keyed by PR number, but every PR API is keyed by the row's
@@ -70,16 +70,8 @@ export default function PRDetailPage() {
     if (prId) qc.invalidateQueries({ queryKey: ["pr-runs", prId] });
   };
 
-  const tab = search.get("tab") ?? "overview";
-  const traceRunId = search.get("trace");
+  const { tab, trace: traceRunId, target: diffTarget, setParam, setTab, openFile } = url;
   const activeTraceRun = activeRuns?.find((run) => run.run_id === traceRunId);
-  const setParam = (key: string, val: string | null) => {
-    const sp = new URLSearchParams(search.toString());
-    if (val == null) sp.delete(key);
-    else sp.set(key, val);
-    router.replace(`/repos/${repoId}/pulls/${number}${sp.toString() ? `?${sp.toString()}` : ""}`);
-  };
-  const setTab = (t: string) => setParam("tab", t);
 
   // Reviews come newest-first; each is its own run (grouped into accordions).
   const runs = reviews ?? [];
@@ -148,7 +140,7 @@ export default function PRDetailPage() {
       />
 
       <div style={{ padding: "24px 32px 44px", display: "flex", flexDirection: "column", gap: 24, maxWidth: 1080, margin: "0 auto" }}>
-        {tab === "overview" && <OverviewTab prBody={pr.body} intent={intent} generating={generateIntent.isPending} generationError={generateIntent.isError} onGenerate={() => generateIntent.mutate()} intentEvents={generateIntent.events} intentError={intentError} brief={{ prId, reviews }} blast={{ prId, repoId, headSha: pr.head_sha, repoFullName }} />}
+        {tab === "overview" && <OverviewTab prBody={pr.body} intent={intent} generating={generateIntent.isPending} generationError={generateIntent.isError} onGenerate={() => generateIntent.mutate()} intentEvents={generateIntent.events} intentError={intentError} brief={{ prId, reviews, changedFiles: pr.files.map((f) => f.path), onOpenFile: openFile }} blast={{ prId, repoId, headSha: pr.head_sha, repoFullName }} />}
 
         {tab === "findings" && (
           <FindingsTab
@@ -185,6 +177,7 @@ export default function PRDetailPage() {
             filesCount={pr.files_count}
             files={pr.files}
             canComment={pr.status === "open"}
+            target={diffTarget}
           />
         )}
       </div>

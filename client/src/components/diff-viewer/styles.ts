@@ -36,6 +36,14 @@ export const s = {
     padding: "8px 0",
     background: "var(--bg-surface)",
   } satisfies CSSProperties,
+  targetNotice: {
+    margin: "0 12px 8px",
+    padding: "8px 12px",
+    borderRadius: 6,
+    fontSize: 12.5,
+    color: "var(--text-secondary)",
+    background: "var(--bg-hover)",
+  } satisfies CSSProperties,
   noDiff: {
     padding: "14px 18px",
     fontSize: 13,

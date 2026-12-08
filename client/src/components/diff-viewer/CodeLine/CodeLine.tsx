@@ -44,7 +44,7 @@ export function CodeLine({
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
     >
-      <div style={{ ...lineRowFor(ln.kind), borderLeft: findings.length ? `3px solid ${findings.some(f => f.severity === "CRITICAL") ? "var(--crit)" : findings.some(f => f.severity === "WARNING") ? "var(--warn)" : "var(--sugg)"}` : undefined }}>
+      <div data-new-line={ln.newNo} style={{ ...lineRowFor(ln.kind), borderLeft: findings.length ? `3px solid ${findings.some(f => f.severity === "CRITICAL") ? "var(--crit)" : findings.some(f => f.severity === "WARNING") ? "var(--warn)" : "var(--sugg)"}` : undefined }}>
         <span className="mono tnum" style={{ ...s.lineNo, position: "relative" }}>
           {showAdd && target && (
             <button
