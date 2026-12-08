@@ -4,6 +4,7 @@ import React from "react";
 import { Button, Icon, LiveLogStream, SectionLabel, type LogLine } from "@devdigest/ui";
 import type { PullIntent, RunEvent } from "@devdigest/shared";
 import { BlastRadiusCard, type BlastRadiusCardProps } from "../BlastRadiusCard";
+import { PrBriefBlock, type PrBriefBlockProps } from "../PrBriefBlock";
 import { s } from "./styles";
 import styles from "./OverviewTab.module.css";
 
@@ -16,6 +17,8 @@ interface OverviewTabProps {
   intentEvents?: RunEvent[];
   intentError?: boolean;
   blast?: BlastRadiusCardProps;
+  /** The PR Brief block above the cards; omitted, the tab shows the cards only. */
+  brief?: PrBriefBlockProps;
 }
 
 function safeSourceUrl(url: string | null): string | undefined {
@@ -28,11 +31,12 @@ function safeSourceUrl(url: string | null): string | undefined {
   }
 }
 
-export function OverviewTab({ prBody, intent, generating = false, generationError = false, onGenerate, intentEvents = [], intentError = false, blast }: OverviewTabProps) {
+export function OverviewTab({ prBody, intent, generating = false, generationError = false, onGenerate, intentEvents = [], intentError = false, blast, brief }: OverviewTabProps) {
   const status = intent?.status;
   const pending = generating && (!intent || status === "not_generated");
   return (
     <>
+      {brief && <PrBriefBlock {...brief} />}
       <div className={styles.cardsRow}>
         <section className={styles.card} aria-label="PR intent">
           <SectionLabel icon="Target">Intent</SectionLabel>

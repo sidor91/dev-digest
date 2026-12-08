@@ -4,6 +4,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { NextIntlClientProvider } from 'next-intl';
 import type { PullIntent } from '@devdigest/shared';
 import blastMessages from '../../../../../../../../messages/en/blast.json';
+import briefMessages from '../../../../../../../../messages/en/brief.json';
+import prReviewMessages from '../../../../../../../../messages/en/prReview.json';
 import { OverviewTab } from './OverviewTab';
 
 afterEach(cleanup);
@@ -100,6 +102,51 @@ describe('PR overview intent', () => {
     const pullIntent = screen.getByRole('region', { name: 'PR intent' });
     expect(blast.parentElement).toBe(pullIntent.parentElement);
     expect(String(fetch.mock.calls[0]?.[0])).toContain('/pulls/pr-1/blast');
+    vi.unstubAllGlobals();
+  });
+
+  it('shows the PR Brief block above the Intent and Blast radius cards (AC-1)', async () => {
+    const fetch = vi.fn(async (url: string) =>
+      url.includes('/brief') ? Response.json({ brief: null, out_of_date: false, generating: false }) : new Promise<Response>(() => {}));
+    vi.stubGlobal('fetch', fetch);
+    const query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ blast: blastMessages, brief: briefMessages, prReview: prReviewMessages }}>
+        <QueryClientProvider client={query}>
+          <OverviewTab prBody={null} intent={intent}
+            brief={{ prId: 'pr-1', reviews: [] }}
+            blast={{ prId: 'pr-1', repoId: 'repo-1', headSha: 'head-sha', repoFullName: 'acme/api' }} />
+        </QueryClientProvider>
+      </NextIntlClientProvider>,
+    );
+    const block = screen.getByRole('region', { name: briefMessages.pr.title });
+    const pullIntent = screen.getByRole('region', { name: 'PR intent' });
+    const blast = screen.getByRole('region', { name: 'Blast radius' });
+    expect(block.compareDocumentPosition(pullIntent) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(block.compareDocumentPosition(blast) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(block.contains(pullIntent)).toBe(false);
+    expect(await within(block).findByRole('button', { name: briefMessages.pr.generate })).toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps the Intent and Blast radius cards while the brief generates (AC-3)', async () => {
+    const fetch = vi.fn(async (url: string) =>
+      url.includes('/brief') ? Response.json({ brief: null, out_of_date: false, generating: true }) : new Promise<Response>(() => {}));
+    vi.stubGlobal('fetch', fetch);
+    const query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ blast: blastMessages, brief: briefMessages, prReview: prReviewMessages }}>
+        <QueryClientProvider client={query}>
+          <OverviewTab prBody={null} intent={intent}
+            brief={{ prId: 'pr-1', reviews: [] }}
+            blast={{ prId: 'pr-1', repoId: 'repo-1', headSha: 'head-sha', repoFullName: 'acme/api' }} />
+        </QueryClientProvider>
+      </NextIntlClientProvider>,
+    );
+    const block = screen.getByRole('region', { name: briefMessages.pr.title });
+    expect(await within(block).findByRole('status')).toHaveTextContent(briefMessages.pr.generating);
+    expect(screen.getByRole('region', { name: 'PR intent' })).toHaveTextContent('Prevent account abuse');
+    expect(screen.getByRole('region', { name: 'Blast radius' })).toBeInTheDocument();
     vi.unstubAllGlobals();
   });
 });
