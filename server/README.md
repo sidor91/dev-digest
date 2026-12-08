@@ -11,7 +11,7 @@ swapped for mocks in tests.
 > memory, plugins, …) — each is a self-contained `modules/<name>/` plugin plus,
 > usually, a slot it starts feeding the reviewer prompt. The DB schema already
 > contains **every** table; the unused ones simply sit empty until a milestone fills
-> them. (`blast` has landed: `modules/blast/`, `GET /pulls/:id/blast`.)
+> them. (`blast` has landed: `modules/blast/`, `GET /pulls/:id/blast`; so has `brief`: `modules/brief/`, `GET`/`POST /pulls/:id/brief`.)
 
 - **Stack:** Fastify 5 (`@fastify/helmet`, `@fastify/rate-limit`, `@fastify/cors`,
   `fastify-sse-v2` for streaming run traces), Drizzle ORM, `postgres`, pgvector.
@@ -81,6 +81,7 @@ flowchart TB
   subgraph Intel["Repo intelligence"]
     repoIntel["repo-intel<br/>/repos/:id/index-state · /resync"]
     blast["blast<br/>/pulls/:id/blast"]
+    brief["brief<br/>/pulls/:id/brief"]
     onboarding["onboarding<br/>/repos/:id/onboarding-tour · /generate"]
   end
   subgraph Platform["Platform"]
@@ -226,6 +227,44 @@ Listing, refresh and preview only read the local copy and never write to it.
    `status`, `version`, `tokens`, `text`); both are absent or empty on traces
    saved before the feature and on runs without attachments. No model call is
    added.
+
+## PR Brief
+
+`modules/brief/` stores and generates the PR Brief of one pull request: a summary,
+Risk areas, and Review focus (see the [glossary](../GLOSSARY.md)). Facts come
+from stored data only (the pull request, its stored Intent, the blast radius, the
+latest review, linked issues, and project documents); the model call writes the
+text. Spec: [PR Brief](../docs/specs/2026-12-08-pr-brief/spec.md). Layers:
+`domain/` (budget, output checks, changed ranges, freshness), `application/`
+(`pr-brief.ts`, ports), `infrastructure/` (`brief-store.ts`, `brief-writer.ts`,
+`prompt.ts`, fact readers), `http/routes.ts`, wired in `composition.ts`.
+
+| Endpoint | Behavior |
+|----------|----------|
+| `GET /pulls/:id/brief` | Stored brief plus state, including `out_of_date` when the head commit differs from the stored one. No model call, no repository files, no external service. `404` for an unknown or foreign pull request. |
+| `POST /pulls/:id/brief` | No body. Generates a brief, waits for it, and answers `200` with the new state. Limited to 10 per client per minute (`429`; the global limit is off under `NODE_ENV=test`). |
+
+Generation failures use the API error envelope with a fixed message
+(`BRIEF_ERROR_MESSAGES`); raw provider text only goes to the log. Status codes:
+`404` unknown pull request; `409 already_generating` while one runs for the pull
+request (no model call); `400 missing_api_key`; `502 provider_error` or
+`invalid_output`; `504 timeout`; `500 internal`. A rate-limit `429` carries the
+generic `internal_error` code, so check the HTTP status.
+
+- **One model call**, no resend on invalid output, with the provider and model of
+  the `risk_brief` feature in Settings (its default when none is chosen) at
+  temperature 0 and a fixed timeout.
+- **Input budget:** at most 8,000 tokens counted with cl100k_base, fixed
+  instructions included (`domain/limits.ts`, `BRIEF_INPUT_TOKEN_BUDGET`). No line
+  of diff code is sent.
+- **Storage:** one row per pull request in `pr_brief`, replaced on each
+  generation; its head SHA decides `out_of_date`.
+- **Log:** one line per finished call with the pull request, model, counted and
+  reported tokens, and cost. Known limit: a real OpenAI, Anthropic, or OpenRouter
+  adapter that rejects the structured output throws without usage, so that line
+  has no tokens or cost.
+- **Seed:** `pnpm db:seed` writes one `pr_brief` row for PR #482
+  (`src/db/seed-brief.ts`) and never overwrites a generated brief.
 
 ## Testing
 

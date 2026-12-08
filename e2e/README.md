@@ -105,6 +105,7 @@ a CI artifact by `.github/workflows/e2e-web.yml`).
 | `10-project-context` | sidebar → Project Context → default pattern, three fixture documents, "Indexed: 3 files"; never presses Refresh |
 | `11-context-tabs` | agent and skill Context tabs list the same three documents, none attached; never presses Save |
 | `12-onboarding-tour` | sidebar → Onboarding Tour → seeded tour: five sections, seeded content, run-command warning, `not_cloned` reason; never presses Generate (no model call) |
+| `13-pr-brief` | PR #482 Overview → seeded PR Brief (summary, a Risk area, Review focus) → select the `src/config.ts:12` item → Files changed with file and line in the URL and the "not in the shown diff" notice; reload keeps the place; back to Overview shows the same brief; never presses Generate or Refresh (no model call) |
 
 ### Fixture checkout for flows 10 and 11
 

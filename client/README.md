@@ -4,7 +4,7 @@ The DevDigest UI: import repos, browse pull requests, run and read AI reviews,
 and author agents. App Router + React Server/Client components, data via
 **TanStack Query** hooks over the Fastify API. (This is the starter surface;
 later milestones add the Skills, Memory, Eval, Brief, multi-agent, CI, and
-dashboard screens. The Blast Radius card on the PR Overview tab has landed.)
+dashboard screens. The Blast Radius card and the PR Brief block on the PR Overview tab have landed.)
 
 - **Stack:** Next.js 15 (App Router), React 19, TanStack Query, `next-intl`
   (messages in `messages/<locale>/*.json`), `recharts`, `mermaid`,
@@ -62,6 +62,16 @@ Guided reading path, and First tasks. It polls `GET /repos/:id/onboarding-tour`
 while a generation runs and starts one with Generate or Regenerate
 (`POST …/generate`). It is not the add-repository page: `/onboarding` is that
 form. Server behavior: [onboarding module](../server/src/modules/onboarding/README.md).
+
+**PR Brief** (Overview tab of a pull request, above the Intent and Blast radius
+cards) shows the stored summary, a banner with the latest review's verdict, and
+the "Review focus — read these first" list (`PrBriefBlock`, `ReviewFocusList`).
+The brief's Risk areas show in the Intent card (`RiskAreasList`). Generate and
+refresh call `POST /pulls/:id/brief`; the page reads `GET /pulls/:id/brief`. A
+Review focus item switches to Files changed and scrolls to the file and line
+through the page URL (`usePrPageUrl`); a line that is not in the shown diff gets
+a notice. Strings are in `messages/en/brief.json`. Server behavior:
+[server/README.md](../server/README.md#pr-brief).
 
 Cross-cutting chrome lives in `src/components/app-shell` (nav, breadcrumbs,
 `g`-then-key shortcuts). Pages are thin; feature logic sits in colocated

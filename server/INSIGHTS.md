@@ -3,6 +3,7 @@
 Record verified lessons from server work. Describe the symptom, cause, and reusable takeaway, with a link to supporting evidence.
 
 ## What Works
+- 2026-12-08 — To test how an `INSERT … SELECT` store handles a foreign-key failure (`23503`) in the middle of the statement, add a `BEFORE INSERT` trigger that deletes the parent row. The race is then reliable instead of timing-dependent. Evidence: `server/test/brief-store.it.test.ts`.
 
 ## What Doesn't Work
 
@@ -104,6 +105,10 @@ Record verified lessons from server work. Describe the symptom, cause, and reusa
 
 - 2026-12-08 — Polled status endpoints: capture the in-memory generation status before reading the stored result. Reading the row first let `idle` arrive together with the stale row (about 1 run in 6 of the integration test), and the client stops polling on `idle`. Evidence: `server/src/modules/onboarding/application/onboarding-tour.ts` (`OnboardingTourService.readTour`) and its unit test.
 - 2026-12-08 — Infrastructure code may not import `platform/errors` (`server/architecture/rules.mjs` classifies it as HTTP), so recognise a `ConfigError` by `code === 'config_error'`, as the onboarding `classifyGenerationError` does for `missing_api_key`. Evidence: `server/src/modules/onboarding/infrastructure/tour-writer.ts` (`classifyGenerationError`) and `server/architecture/rules.mjs`.
+- 2026-12-08 — The homework starter names `getIntent(prId)` in `server/src/modules/reviews/repository.ts`; it does not exist. Stored Intent is read through `IntentStore.find` plus `readPullIntent`. Evidence: `server/src/modules/brief/infrastructure/intent-fact.ts`.
+- 2026-12-08 — A generation writer that always hands over a `settled` promise keeps a busy state for microtasks after a failed provider call. Hand it over only while the call is pending. Evidence: `server/src/modules/brief/infrastructure/brief-writer.ts` and its tests "hands over no settled promise" and "fails on a provider error…".
+- 2026-12-08 — The real LLM adapters throw "structured output failed schema validation" without usage (`server/src/adapters/llm/openai.ts:172`, `server/src/adapters/llm/anthropic.ts:190`, `reviewer-core/src/llm/openrouter.ts:134`), so the cost on a failure log line must come from the adapter; the PR Brief failure line has no tokens or cost for that case (deferred, spec AC-17 known limit). Evidence: [PR Brief spec, Non-functional](../docs/specs/2026-12-08-pr-brief/spec.md#non-functional).
+- 2026-12-08 — Review runs start with `void this.executor.executeRuns(...)`, not through `container.jobs`, so `jobs.onIdle()` does not wait for them. In a test, poll `agent_runs.status`. `POST /pulls/:id/review` needs `agentId` or `all: true`. Evidence: `server/test/brief.it.test.ts`.
 
 ## Tool & Library Notes
 
@@ -128,6 +133,8 @@ Record verified lessons from server work. Describe the symptom, cause, and reusa
 - 2026-12-08 — Fastify `preClose` hooks run before `onClose` hooks, and `onClose` hooks run last-registered-first (avvio `_closeQ.unshift`). `buildApp` registers its pool-close `onClose` hook after the modules, so a module `onClose` that waits on database work runs after the pool is closed. Use `preClose` to wait for background work. The own-pool close test in `server/test/onboarding-tour.it.test.ts` was RED with `onClose` and GREEN with `preClose`; see `server/src/modules/onboarding/composition.ts`.
 - 2026-12-08 — `withTimeout` only stops waiting; it does not cancel the provider call. Since commits 2da5fe6 and 7efcb9a, an OpenAI or Anthropic request with `timeoutMs` gets the SDK options `{ timeout, maxRetries: 0 }`, and the adapter retries `APIConnectionError` but not `APIConnectionTimeoutError`. Known gap: two 5xx answers in a row near the deadline can still overlap one call (no overall retry deadline). Evidence: `server/test/llm-adapter-timeout.test.ts`, `server/src/adapters/llm/openai.ts`, `server/src/adapters/llm/anthropic.ts`.
 - 2026-12-08 — `buildApp` registers `@fastify/rate-limit` only when `nodeEnv !== 'test'`, so a route rate limit shows a 429 only on an app built with `NODE_ENV=production`. Evidence: the 429 test in `server/test/onboarding-tour.it.test.ts`.
+- 2026-12-08 — Refines the 2026-12-05 entry that `buildApp` has no log-capture seam. `vi.spyOn(app.log, 'info')` after `buildApp` does see the log lines a module writes, so a DB-backed test can assert a log line without the bare-Fastify setup. Evidence: the AC-17 test in `server/test/brief.it.test.ts`.
+- 2026-12-08 — cl100k counts of joined prompt parts can differ from the sum of the part counts when a part ends without a newline before a non-space character. Brief prompt parts end with `\n\n` so the parts add up. Evidence: `server/src/modules/brief/infrastructure/prompt.ts`.
 
 ## Recurring Errors & Fixes
 
@@ -142,6 +149,7 @@ Record verified lessons from server work. Describe the symptom, cause, and reusa
 - 2026-12-04 — A test that adds a repository starts a background clone job and its follow-up jobs. Closing the database before they finish leaves unhandled `CONNECTION_ENDED` rejections that fail the run. Await `app.container.jobs.onIdle()` before closing. Evidence in `server/test/repos.it.test.ts` (`afterAll`) and `server/src/platform/jobs.ts` (`onIdle`).
 - 2026-12-04 — A failed review run records only `Review failed`: the executor's `catch` replaces the error text in the run row and the run log, and the API log line for the failed agent carried only the duration. Neither Studio nor a client can say why the run failed. A run on a 119-file pull request failed after 1 s with 0 tokens; one small request through `OpenRouterProvider` with the same model showed HTTP 402 (not enough credits). Evidence: `server/src/modules/reviews/run-executor.ts` (`runOneAgent`, the `catch` block), observed in the local API log and run row.
 - 2026-12-05 — A route test can replace the repo-intel facade with a partial stub through `ContainerOverrides.repoIntel`. `buildApp` and the module registry call no facade method at startup, so a stub that implements only the methods the route reads (cast with `as unknown as RepoIntel`, the rest throwing) is enough. This avoids seeding index rows to test a reader of the index. Evidence in `server/test/blast.it.test.ts` (`stubRepoIntel`) and `server/src/platform/container.ts` (`repoIntel` getter).
+- 2026-12-08 — The default seed now writes one `pr_brief` row for PR #482. A test that asserts "no brief" must use a pull request it creates, not the seeded one. Evidence: `server/src/db/seed-brief.ts`.
 
 ## Session Notes
 
@@ -149,3 +157,4 @@ Record verified lessons from server work. Describe the symptom, cause, and reusa
 
 - 2026-12-04 — `parseRepoUrl` accepts `git@github.com:owner/repo`, but `POST /repos` returns 422 for it because `RepoInput` requires `z.string().url()` first. Should the API accept the SSH form? Observed with an injected request; evidence in `server/src/vendor/shared/contracts/platform.ts` (`RepoInput`) and `server/src/modules/repos/helpers.ts` (`parseRepoUrl`).
 - 2026-12-05 — The blast radius cannot tell apart two changed symbols with the same name in different changed files. A facade caller row names its target only by `viaSymbol` (a name, no declaring file), so `mapBlastRadius` groups both symbols' callers under one `downstream` entry, and a caller in either declaring file is dropped as an own-file caller. Is this rare enough to accept, or should `BlastCallerRow` carry the target's file? Next check: count same-named exported symbols per PR on the demo repository. Evidence: `server/src/modules/repo-intel/types.ts` (`BlastCallerRow`) and `server/src/modules/blast/domain/blast-map.ts` (`mapBlastRadius`, `declarationKey`).
+- 2026-12-08 — AC-27's strict-order budget fill of the PR Brief prompt lets a long changed-file or caller list push out the description and findings. Is the order right for large pull requests? Next check: generate a brief for a real PR with 100+ callers and read what survived. Evidence: `server/src/modules/brief/domain/budget.ts`.

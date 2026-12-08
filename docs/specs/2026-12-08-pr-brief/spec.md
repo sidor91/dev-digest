@@ -1,7 +1,7 @@
 # Spec: PR Brief
 
 Spec ID: SPEC-2026-12-08-pr-brief
-Status: approved
+Status: implemented
 Supersedes: none
 
 ## Problem and why
@@ -103,9 +103,11 @@ PR Brief block and states
   shall show a short explanation and a "Generate brief" button. (Source: US-1,
   G-1. Verify: unit.)
 - AC-3: WHILE a generation for the pull request runs, the PR Brief block
-  shall show a loading skeleton in place of the summary, Risk areas, and
-  Review focus, disable the Generate and refresh buttons, and keep showing
-  the Intent and Blast radius cards. (Source: US-4. Verify: unit.)
+  shall show a loading skeleton in place of the summary and Review focus,
+  the Intent card shall show the skeleton in place of the Risk areas (where
+  the brief's risks appear, AC-36), the system shall disable the Generate
+  and refresh buttons, and the Intent and Blast radius cards shall stay
+  visible. (Source: US-4. Verify: unit.)
 - AC-4: WHEN a generation succeeds, the page shall show the new brief without
   a page reload. (Source: US-4. Verify: unit.)
 - AC-5: IF a generation fails, THEN the PR Brief block shall show the error
@@ -267,7 +269,9 @@ Review focus
 - AC-43: WHEN the user selects a Review focus item, the system shall switch
   to the Files changed tab, expand the Smart Diff group that holds the file
   if it is collapsed, and scroll to that file and line. (Source: US-3, G-5.
-  Verify: e2e.)
+  Verify: e2e for the switch, the file, and the line; unit for the group
+  expansion, because every file of the seeded demo PR #482 is in an expanded
+  group. Evidence: `DiffTab.test.tsx`.)
 - AC-44: IF the selected line is not in the diff shown for the file, for
   example because the file has no patch, THEN the Files changed tab shall
   scroll to the file and show a notice that line N is not in the shown diff.
@@ -357,6 +361,11 @@ Contract and demo data
 - Reading the brief makes no model call, reads no repository files, and
   calls no external service.
 - The server log records the tokens and cost of each generation (AC-17).
+  Known limit: the line carries them on every path where the usage is known.
+  When a real OpenAI, Anthropic, or OpenRouter adapter rejects the structured
+  output itself, the adapter throws without usage, so that failure line has
+  no tokens or cost. Fixing it needs a shared LLM adapter change in server
+  and reviewer-core; the user deferred it.
 - One brief is stored per pull request and replaced on each generation.
 
 ## Inputs (provenance)

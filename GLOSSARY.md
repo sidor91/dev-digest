@@ -57,3 +57,17 @@ _Avoid_: Reading list, learning path
 **First task**:
 A `TODO` or `FIXME` line in an indexed non-test source file, with its path, line, marker, and text. The tour lists at most 10, found without a model call.
 _Avoid_: Starter issue, good first issue
+
+### PR Brief
+
+**PR Brief**:
+The stored, model-written summary, Risk areas, and Review focus of one pull request at one head commit. The system builds it from precomputed facts (stored Intent, blast radius, latest review, changed files) and one model call. One brief is stored per pull request and replaced on each generation; it is reported out of date when the head commit moves on.
+_Avoid_: Risk brief (that is the name of its model feature in Settings), PR summary, digest
+
+**Review focus**:
+The ordered `file:line — reason` places in changed files of the pull request that a reviewer should read first. Selecting one opens the Files changed tab at that file and line.
+_Avoid_: Hotspots, reading list (the Onboarding tour's Reading path is a different thing)
+
+**Risk area**:
+One concrete risk of a pull request, with a title, severity, explanation, and files from the pull request or its blast radius. Shown in the Intent card.
+_Avoid_: Risk chip (the Intent's own short risk labels), finding (a reviewer agent's result)
