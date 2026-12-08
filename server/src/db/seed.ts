@@ -9,6 +9,7 @@ import {
 } from './seed-prompts.js';
 import { seedTestQualityReviewer } from './seed-test-quality.js';
 import { seedOnboardingTour } from './seed-onboarding.js';
+import { seedPrBrief } from './seed-brief.js';
 
 /** Default provider/model for the built-in reviewer agents. */
 const DEFAULT_PROVIDER = 'openrouter' as const;
@@ -20,7 +21,7 @@ const DEFAULT_MODEL = 'deepseek/deepseek-v4-flash';
  *
  * Seeds: default workspace + system user + membership, default settings,
  * demo repo (acme/payments-api), PR #482 with files/commits, a sample review
- * with a few findings, and the built-in reviewer agents. Test Quality Reviewer starts
+ * with a few findings, a PR Brief for it, and the built-in reviewer agents. Test Quality Reviewer starts
  * with three ordered skills in the workspace catalog.
  */
 
@@ -190,6 +191,9 @@ async function seedDefaultWorkspace(db: Parameters<Parameters<Db['transaction']>
       },
     ]);
   }
+
+  // ---- demo PR brief for #482 (a real generation is never overwritten) ----
+  await seedPrBrief(db, pr!.id);
 
   // ---- built-in agents (the three starter presets) ----
   // Prompt bodies live in ./seed-prompts.ts (mirrored in docs/agent-prompts/*.md).
