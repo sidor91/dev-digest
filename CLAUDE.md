@@ -11,7 +11,7 @@ Project subagents live in [.claude/agents/](.claude/agents/) and mirror the Code
 | `implementation-planner` | Review the requirements, ask the user's questions, and write a Development Plan split into tasks `T1..Tn` with skills and verification. Writes no specifications | Edits only `.scratch/<slug>/plan.md`; Bash runs only read-only commands (hooks) |
 | `test-writer` | Manual only: write one behavior's test, e.g. to reproduce a bug | Edits tests |
 | `implementer` | Execute one plan task test-first (RED → GREEN) and run the relevant checks | Edits code |
-| `reviewer` | Review a change in one pass: architecture boundaries, every plan item and requirement with its missing test cases, and security when it applies | Read-only |
+| `reviewer` | Review a change in one pass: architecture boundaries and code structure, every plan item and requirement with its missing test cases, and security when it applies | Read-only |
 | `architecture-reviewer` | Manual only: check client, Onion, and package boundaries on a diff | Read-only |
 | `plan-verifier` | Manual only: check every plan item and requirement against the code | Read-only |
 | `doc-writer` | Update the owning docs and validate diagrams | Edits docs |

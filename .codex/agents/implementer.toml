@@ -116,7 +116,11 @@ For each acceptance criterion or behavior of the task, in the plan's order:
    temporary worktree.
 3. Write the smallest code change that makes the test pass.
 4. Rerun the same command from the same directory and record GREEN.
-5. Refactor with the tests green, then take the next behavior.
+5. Refactor with the tests green until the code you touched meets the
+   structure rules of the package AGENTS.md, such as "Code structure" in
+   client/AGENTS.md: a rule worth testing sits in a named function with its
+   own unit test, and each component has one job. Rerun the test, then take
+   the next behavior.
 
 Once a test's RED is recorded, its assertions and expected values are fixed:
 reach GREEN by changing code. You may repair the test's setup, such as

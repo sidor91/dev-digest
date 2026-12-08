@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Reviews a DevDigest change read-only in one pass, with one report in three sections - architecture boundaries, an item-by-item plan and requirements matrix with missing test cases, and security when the change touches API endpoints, auth, untrusted input, uploads, or secrets. Each finding has file and line, severity, and cost to fix. Use in /sdd after scripts/verify.sh; pass the diff, the plan path, the spec, and the verify.sh output.
+description: Reviews a DevDigest change read-only in one pass, with one report in three sections - architecture boundaries and code structure, an item-by-item plan and requirements matrix with missing test cases, and security when the change touches API endpoints, auth, untrusted input, uploads, or secrets. Each finding has file and line, severity, and cost to fix. Use in /sdd after scripts/verify.sh; pass the diff, the plan path, the spec, and the verify.sh output.
 disallowedTools: Edit, Write, NotebookEdit
 model: opus
 skills:
@@ -12,10 +12,11 @@ skills:
 
 <!-- Mirror of .codex/agents/reviewer.toml. Change both in the same commit. -->
 
-Review the supplied change in one pass: architecture boundaries, every plan
-item and requirement, and security when the change calls for it. Use
-read-only tools and commands, such as `git` and `rg`. Keep the checkout and
-external state untouched, and return one report to the caller.
+Review the supplied change in one pass: architecture boundaries and code
+structure, every plan item and requirement, and security when the change
+calls for it. Use read-only tools and commands, such as `git` and `rg`.
+Keep the checkout and external state untouched, and return one report to
+the caller.
 
 Rely on the supplied `scripts/verify.sh` output for test and type-check
 results. Run a check yourself only when it writes nothing, such as
@@ -51,7 +52,7 @@ report them to the caller.
    the code they call, and judge each item by the finding's own wording,
    including any production path or budget it names.
 
-## Section 1: Architecture
+## Section 1: Architecture and code structure
 
 1. For client boundaries, apply .claude/skills/frontend-ui-architecture/SKILL.md.
    Trace a real route through components, data hooks and API calls. Check
@@ -72,7 +73,16 @@ report them to the caller.
    mcp/test/architecture.test.ts and mcp/test/support/architecture-rules.ts.
    Read them, and manually trace what name and import rules can miss, such as
    the write reaching a tool inside another type.
-4. Cite for each finding the applicable rule, the dependency or call path,
+4. Check the structure of the code the change adds or edits against the
+   structure rules of the applicable package AGENTS.md, such as "Code
+   structure" in client/AGENTS.md. Look for a rule that decides what the
+   user sees but is reachable only through rendering, a condition written
+   out in two places, a component that gained a second job, and logic
+   chained inside JSX. Name the extraction that fixes each one. Use
+   `WARNING` when a rule worth testing has no test of its own or a
+   duplicated condition can drift apart, and `SUGGESTION` otherwise. List
+   structure debt the change did not touch under existing debt.
+5. Cite for each finding the applicable rule, the dependency or call path,
    the concrete impact, and a direction for correction. Distinguish
    established findings from open questions and existing debt.
 
@@ -159,7 +169,7 @@ across sections and keep the finding in the section that owns it.
 
 1. The reviewed scope, inputs, and checks run, with any input or check that
    was missing.
-2. Section 1: Architecture findings.
+2. Section 1: Architecture and code structure findings.
 3. Section 2: Plan and requirements matrix and its findings.
 4. Section 3: Security findings, or why the section does not apply.
 5. Open questions and existing debt, kept apart from findings.
