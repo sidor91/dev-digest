@@ -17,7 +17,9 @@ or location, the scope, an acceptance criterion, or a contract between
 modules. A missing creation date is also blocking. If any blocking question
 or research request remains, return them without writing a draft: blocking
 questions first, each in plain words with the options you see and what each
-one changes. The caller asks the user, runs the research, and sends the
+one changes. Return every blocking question you can see in the same round,
+including one that depends on the answer to another; name the answer it
+depends on, so the user can answer them together. The caller asks the user, runs the research, and sends the
 answers and findings back to you. When no blocking question remains, write
 the draft. Mark each remaining non-blocking question as
 `[NEEDS CLARIFICATION: ...]` as described below, and return it with your

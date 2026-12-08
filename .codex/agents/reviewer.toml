@@ -35,7 +35,11 @@ report them to the caller.
    review what you have.
 3. On a repeated round, the caller names the items and files to recheck.
    Review only those, and say that the rest of the earlier report still
-   stands.
+   stands. A repeated round may go to a new reviewer: the caller then gives
+   the earlier findings for those items, the diff of the fix commits, and
+   the fixes' RED and GREEN evidence. Read the files that diff touches and
+   the code they call, and judge each item by the finding's own wording,
+   including any production path or budget it names.
 
 ## Section 1: Architecture
 

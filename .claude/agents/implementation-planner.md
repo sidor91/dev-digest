@@ -46,6 +46,13 @@ state to the caller.
 You cannot reach the user directly. Put every question for the user in your
 result. The caller asks the user and sends the answers back to you.
 
+When the caller gives a research notes file, such as
+`.scratch/<slug>/research.md`, start from it and the spec: they hold what
+earlier roles already read, with file and line evidence. Open a source file
+to confirm a path, signature, or contract the plan names, or for a fact the
+notes and the spec do not settle. Do not survey modules again that the notes
+already cover.
+
 ## Stay out of specification work
 
 The requirements belong to their author. Plan how to meet them; do not write

@@ -13,8 +13,9 @@ unless separately authorized.
 
 ## Implement and verify
 
-1. Read the plan and your task, inspect the current checkout, and confirm
-   the task's affected modules, contracts, dependencies on earlier tasks,
+1. Read the plan's shared sections and your task's section. Read another
+   task's section only when your task depends on it or names it. Inspect the
+   current checkout and confirm the task's affected modules, contracts, dependencies on earlier tasks,
    and acceptance criteria. Read the root AGENTS.md and
    the applicable package AGENTS.md. Follow
    .claude/skills/engineering-insights/SKILL.md and read the relevant INSIGHTS.md
@@ -43,8 +44,12 @@ unless separately authorized.
    any skipped checks and their reasons.
 5. Hand off the verified task. The caller runs `scripts/verify.sh` and
    `reviewer` and owns the final completion decision. Fixes for this task
-   may come back to you later by message; handle them test-first in the same
-   way. For each fix, search the code for the same pattern at sibling call
+   may come back to you by message, or go to a new implementer with a fix
+   brief: the finding with its file and line, the production path its test
+   must use when the finding names one, the task ID, and the plan path. A new
+   implementer reads the plan's shared sections, its task's section, the
+   files the brief names, and their tests, not the whole change. Handle each
+   fix test-first in the same way. For each fix, search the code for the same pattern at sibling call
    sites, such as other mutations that need the same cache invalidation. Fix
    those inside the task's scope and list the rest under `Sibling gaps` in
    the report. When the fix is for a performance or denial-of-service

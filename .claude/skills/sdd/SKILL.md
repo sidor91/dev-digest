@@ -80,6 +80,7 @@ Update it after every stage, gate answer, and agent report.
 - Spec: <path> (<status>)
 - Plan: .scratch/<slug>/plan.md (<draft | approved>)
 - Execution mode: <multi-agent | single-agent>; implementer model: <sonnet | opus>
+- Commits: <per stage | one at the end>
 - Tasks: <T1 done, T2 in progress, ...>
 - Open acceptance criteria: <none | list>
 
@@ -124,6 +125,12 @@ reports first. Ask the user only what is still open.
    manual acceptance check. Codex: skip this step.
 3. Collect the inputs. Ask only for what is missing.
 4. Pick a short kebab-case slug. Create or resume the run file.
+5. Commits are made per stage by default: the approved spec after Gate 1,
+   one commit per plan task, one per review round, and the docs. With the
+   intake questions, ask whether the user wants one commit at the end
+   instead, and record the answer in the run file. The user's answer
+   approves the commits of that cadence; never stage `.scratch/` or the
+   plan, and never push.
 
 ### 2. Spec
 
@@ -138,9 +145,13 @@ reports first. Ask the user only what is still open.
    `researcher` finds an earlier implementation of the feature, for example
    on another branch, launch one `researcher` to report how it answered each
    open question before you ask the user. Offer that answer as the default
-   option and name its source.
-3. Ask the user the blocking questions. Send the findings and answers to the
-   same `spec-creator`.
+   option and name its source. Append each `researcher` report to
+   `.scratch/<slug>/research.md`: the question, the answer, and its file and
+   line evidence. Later roles start from this file instead of reading the
+   same files again.
+3. Ask the user all blocking questions of the round at once, in as many
+   question prompts in a row as the tool needs. Then send every answer and
+   finding to the same `spec-creator` in one message.
 4. It then writes the drafts with `[NEEDS CLARIFICATION: ...]` marks. Relay
    those questions and its proposals the same way.
 5. **Gate 1.** It may write several drafts, such as a spec with a PRD or an
@@ -149,12 +160,14 @@ reports first. Ask the user only what is still open.
    `spec-creator`; it sets `approved` (`accepted` for an ADR). After the user
    agrees, add any `Superseded by:` line or ADR status change it reports, and
    delete any moved draft it reports.
+6. With per-stage commits, commit the approved documents and their designs.
 
 ### 3. Plan
 
 1. Launch one `implementation-planner` for the whole stage with the approved
-   spec (or the request for a small change), any `researcher` findings, the
-   extra instructions, and the plan path `.scratch/<slug>/plan.md`. Tell it
+   spec (or the request for a small change), the research notes
+   `.scratch/<slug>/research.md` when they exist, the extra instructions,
+   and the plan path `.scratch/<slug>/plan.md`. Tell it
    that the user picks the execution mode at Gate 2, so it describes the
    execution for both modes, and that under `/sdd` single-agent means the
    main session implements test-first itself while `reviewer` and
@@ -203,7 +216,9 @@ Multi-agent:
    fits only changes with no observable behavior, such as docs, prompts, or
    config. Send gaps back to the same `implementer`.
 3. Record the agent ID of each task's `implementer` in the run file, so
-   later fixes for that task go to the same agent.
+   verify fixes for that task (stage 5) go to the same agent. With
+   per-stage commits, commit each task's files after its report passes this
+   check.
 4. If the report has status `blocked`, ask the user each item of its
    `Decisions needed` list as a plain everyday situation, with the options
    and the agent's recommendation. Record the answers under `## Decisions`
@@ -255,13 +270,21 @@ Stages 5 to 9 still run with their roles.
    large).
 2. Ask the user to pick the items to fix (multi-select). Record the picked
    and deferred items. Deferred items are not open.
-3. Send each picked item to the `implementer` of its task with SendMessage.
-   Give an item that spans several tasks to a new `implementer` with the
-   Gate 2 model. In single-agent mode, fix the items yourself. The fix is
-   test-first when behavior changes.
+3. Give each picked item, or a group of items in the same files, to a new
+   `implementer` with a fix brief: the finding with its file and line, the
+   production path its test must use when the finding names one, the task
+   ID, and the plan path. Do not resume the task's earlier `implementer`:
+   each message to it rereads its whole history (in the 2026-12-08 retro,
+   T7 took 3.09M input-equivalent over 4 follow-ups). Use Sonnet for an item
+   whose cost to fix is small, otherwise the Gate 2 model. In single-agent
+   mode, fix the items yourself. The fix is test-first when behavior
+   changes.
 4. Run `scripts/verify.sh` again and handle its exit code as in stage 5,
-   including SETUP. Then run the same `reviewer` only for the picked items
-   and the files the fixes changed, with the fixes' RED and GREEN evidence.
+   including SETUP. With per-stage commits, commit the round's fixes. Then
+   launch a new `reviewer` for the picked items only, with the earlier
+   findings for those items, the diff of this round's fixes, and their RED
+   and GREEN evidence. Do not resume the first `reviewer`: its history holds
+   the whole change.
 5. Open items are picked items still reported and new findings. The loop
    ends when the user picks nothing or a rerun finds nothing open. Run up to
    three rounds. If items are still open after round 3, stop and ask the
@@ -279,6 +302,8 @@ Stages 5 to 9 still run with their roles.
    which then sets the spec to `implemented`, before you propose the commit.
 3. Give it the verified behavior, the spec and plan paths, and the
    documentation scope. It updates the owning docs.
+4. With per-stage commits, commit the docs after the final check in stage 8
+   passes.
 
 ### 8. Final check
 
@@ -309,8 +334,10 @@ Stages 5 to 9 still run with their roles.
    Insights](../engineering-insights/SKILL.md).
 4. Check that the spec status matches the result: `implemented` when no
    acceptance criterion is open, otherwise unchanged with the open criteria
-   listed. Propose one commit: the files to stage (never `.scratch/` or the
-   plan) and the message. Commit only after the user says yes. Never push. Remind
+   listed. With per-stage commits, commit only what is left, if anything.
+   With one commit at the end, propose it: the files to stage (never
+   `.scratch/` or the plan) and the message, and commit only after the
+   user says yes. Never push. Remind
    the user that [PR Self Review](../pr-self-review/SKILL.md) must pass
    before a push or a PR.
 
