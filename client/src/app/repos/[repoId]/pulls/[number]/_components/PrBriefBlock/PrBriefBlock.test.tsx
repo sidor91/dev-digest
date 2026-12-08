@@ -89,8 +89,11 @@ function review(overrides: Partial<ReviewRecord> = {}): ReviewRecord {
   };
 }
 
-function renderBlock(props: { reviews?: ReviewRecord[] } = {}) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+function newClient() {
+  return new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+}
+
+function renderBlock(props: { reviews?: ReviewRecord[] } = {}, client = newClient()) {
   return render(
     <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ brief: briefMessages, prReview: prReviewMessages }}>
       <QueryClientProvider client={client}>
@@ -131,6 +134,23 @@ describe("PrBriefBlock — generating (AC-3)", () => {
     expect(await within(block()).findByRole("status")).toHaveTextContent(m.pr.generating);
     expect(within(block()).queryByText(brief().summary)).not.toBeInTheDocument();
     expect(within(block()).getByRole("button", { name: m.pr.refresh })).toBeDisabled();
+  });
+});
+
+describe("PrBriefBlock — remount during a generation (AC-3)", () => {
+  it("keeps the skeleton, the disabled action, and a single POST when the block remounts while the request runs", async () => {
+    const calls = stubApi({ gets: [ok(state({ brief: null }))], posts: ["hold"] });
+    const client = newClient();
+    const first = renderBlock({}, client);
+    fireEvent.click(await screen.findByRole("button", { name: m.pr.generate }));
+    expect(await within(block()).findByRole("status")).toHaveTextContent(m.pr.generating);
+    // The Overview tab unmounts on Files changed; the POST is still pending when the user returns.
+    first.unmount();
+    renderBlock({}, client);
+    expect(await within(block()).findByRole("status")).toHaveTextContent(m.pr.generating);
+    expect(within(block()).getByRole("button", { name: m.pr.generate })).toBeDisabled();
+    fireEvent.click(within(block()).getByRole("button", { name: m.pr.generate }));
+    expect(posts(calls)).toBe(1);
   });
 });
 

@@ -12,7 +12,7 @@ import { Button, SectionLabel, Skeleton } from "@devdigest/ui";
 import type { ReviewRecord } from "@devdigest/shared";
 import type { BriefInputName, BriefMissingReason, BriefInputs, PrBrief } from "@devdigest/shared/contracts/brief";
 import { CostValue } from "@/app/repos/[repoId]/pulls/_components/CostValue/CostValue";
-import { useGeneratePullBrief, usePullBrief, type BriefFailureCode } from "@/lib/hooks/brief";
+import { useBriefGenerating, useGeneratePullBrief, usePullBrief, type BriefFailureCode } from "@/lib/hooks/brief";
 import { ReviewFocusList } from "../ReviewFocusList";
 import { VerdictBanner } from "../VerdictBanner";
 import { shortenMiddle } from "../briefText";
@@ -38,7 +38,8 @@ export function PrBriefBlock({ prId, reviews, onOpenFile }: PrBriefBlockProps) {
   const generate = useGeneratePullBrief(prId);
   const state = query.data;
   const stored = state?.brief ?? null;
-  const generating = !!state?.generating || generate.isPending;
+  // Not `generate.isPending`: it belongs to this observer, and the block remounts with the Overview tab.
+  const generating = useBriefGenerating(prId);
   const failure = generate.isPending ? null : generate.errorCode;
 
   // `isPending` reaches the buttons one tick after the click; the ref makes a fast second click a no-op.
