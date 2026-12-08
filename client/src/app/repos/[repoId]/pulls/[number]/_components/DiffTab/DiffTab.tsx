@@ -44,10 +44,14 @@ export function DiffTab({ prId, filesCount, files, canComment, visibility, onVis
     expandedForTarget.current = targetKey;
     setExpanded(current => current[targetRole] ? current : { ...current, [targetRole]: true });
   }, [targetKey, targetRole]);
+  // The target whose card already opened and scrolled: a card that remounts for it, after its group
+  // was collapsed and re-expanded, must not scroll again.
+  const scrolledTarget = React.useRef<string | null>(null);
+  const markTargetScrolled = React.useCallback((key: string) => { scrolledTarget.current = key; }, []);
   const grouped = roles.map(role => ({ role, files: files.filter(f => smart.data?.groups.find(g => g.role === role)?.files.some(x => x.path === f.path)) }));
   const commenting: DiffCommentApi = { comments: comments ?? [], canComment: !!canComment && !!prId, showComments, posting: create.isPending, onSubmit: async input => { try { const res = await create.mutateAsync(input); setVisible(true); return res; } catch (err) { notify.error(err instanceof Error ? err.message : "Couldn't post the comment to GitHub."); throw err; } } };
   const renderFinding = (f: typeof findings[number]) => <FindingCard f={f} defaultExpanded pending={action.isPending} onAction={(kind) => action.mutate({ findingId: f.id, action: kind, ...(prId ? { prId } : {}) }, { onError: err => notify.error(err instanceof Error ? err.message : t("actionError")) })} />;
-  const viewer = (items: PrFile[]) => <DiffViewer files={items} commenting={commenting} findings={findings} renderFinding={renderFinding} findingLabels={{ file: t("fileHasFindings"), blocker: t("blocker"), warning: t("warning"), suggestion: t("suggestion") }} target={target} />;
+  const viewer = (items: PrFile[]) => <DiffViewer files={items} commenting={commenting} findings={findings} renderFinding={renderFinding} findingLabels={{ file: t("fileHasFindings"), blocker: t("blocker"), warning: t("warning"), suggestion: t("suggestion") }} target={target} handledTargetKey={scrolledTarget.current} onTargetHandled={markTargetScrolled} />;
   return <section>
     <SectionLabel icon="Code" right={(comments?.length || findings.length) ? <Button kind="ghost" size="sm" icon={showComments ? "EyeOff" : "Eye"} onClick={() => setVisible(!showComments)}>{showComments ? t("hide") : t("show")} ({(comments?.length ?? 0) + findings.length})</Button> : undefined}>Files changed · {filesCount} files</SectionLabel>
     <div style={{ display: "flex", gap: 8, marginBottom: 12 }}><Button aria-pressed={mode === "smart"} kind={mode === "smart" ? "secondary" : "ghost"} size="sm" onClick={() => setMode("smart")}>{t("smart")}</Button><Button aria-pressed={mode === "original"} kind={mode === "original" ? "secondary" : "ghost"} size="sm" onClick={() => setMode("original")}>{t("original")}</Button></div>

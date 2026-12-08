@@ -4,8 +4,10 @@ import { createBlastRadiusReader } from '../blast/composition.js';
 import { UsedByStore } from '../project-context/infrastructure/used-by-store.js';
 import { readPullIntent } from '../reviews/application/intent-launch.js';
 import { IntentStore } from '../reviews/infrastructure/intent-store.js';
+import { classifyFile } from '../reviews/domain/smart-diff/index.js';
 import { latestReviewFindings } from '../reviews/infrastructure/latest-review.js';
 import { createProjectContextReader } from '../reviews/infrastructure/project-context-reader.js';
+import { loadPullRevision } from '../reviews/repository/pull.repo.js';
 import { resolveFeatureModel } from '../settings/feature-models.js';
 import type { BriefFactReader } from './application/ports.js';
 import { PrBriefService } from './application/pr-brief.js';
@@ -47,7 +49,10 @@ export const brief: FastifyPluginAsync = async (app) => {
   const readBlast = createBlastRadiusReader(container);
 
   const facts: BriefFactReader = {
-    pull: createPullFactReader(db),
+    pull: createPullFactReader({
+      loadRevision: (workspaceId, prId) => loadPullRevision(db, workspaceId, prId),
+      classifyFile,
+    }),
     intent: async ({ workspaceId, pull }) => intentFact(readPullIntent(await intents.find(workspaceId, pull.id))),
     blast: async ({ workspaceId, pull }) => (await readBlast(workspaceId, pull.id))?.radius,
     linkedIssue: createLinkedIssueReader(() => container.github()),

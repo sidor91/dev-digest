@@ -148,6 +148,22 @@ suite('Seeded PR brief', () => {
     expect(githubCalls).toEqual([]);
   });
 
+  it('records the blast radius as used and degraded, as a generation with an empty map does', async () => {
+    const brief = PrBrief.parse((await readState()).brief);
+
+    // A degraded map is used AND named missing `degraded:<reason>` (plan Q3).
+    expect(brief.inputs.used).toContainEqual({ input: 'blast_radius', cut: false });
+    expect(brief.inputs.missing).toContainEqual({ input: 'blast_radius', reason: 'degraded:no_data' });
+    expect(brief.blast).toEqual({
+      changed_symbols: [],
+      downstream: [],
+      summary: '0 symbols \u00b7 0 callers \u00b7 0 endpoints \u00b7 0 crons',
+      degraded: true,
+      reason: 'no_data',
+      link_sha: SEEDED_HEAD,
+    });
+  });
+
   it('keeps a brief written by a generation when the seed runs again', async () => {
     const res = await app.inject({ method: 'POST', url: `/pulls/${prId}/brief` });
     expect(res.statusCode, res.body).toBe(200);

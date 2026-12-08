@@ -46,11 +46,21 @@ export const SEED_PR_BRIEF: PrBrief = {
     { file: 'src/api/users.ts', line: 45, reason: 'N+1 query, one lookup per user, hit harder under the new limiter' },
   ],
   intent: null,
-  blast: null,
+  // A degraded, empty map: the seeded repository has no index, so a real generation
+  // records it exactly so, as used and also missing `degraded:no_data` (plan Q3).
+  blast: {
+    changed_symbols: [],
+    downstream: [],
+    summary: '0 symbols \u00b7 0 callers \u00b7 0 endpoints \u00b7 0 crons',
+    degraded: true,
+    reason: 'no_data',
+    link_sha: 'a1b2c3d4e5f6',
+  },
   history: { history: [] },
   inputs: {
     used: [
       { input: 'diff_stats', cut: false },
+      { input: 'blast_radius', cut: false },
       { input: 'description', cut: false },
       { input: 'findings', cut: false },
     ],

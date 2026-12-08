@@ -38,6 +38,13 @@ export interface BriefFailure {
   message: string;
 }
 
+/** Tokens and cost a finished model call reported. */
+export interface BriefCallUsage {
+  tokensIn: number;
+  tokensOut: number;
+  costUsd: number | null;
+}
+
 /** An error that already knows its generation code. */
 export class BriefGenerationError extends Error {
   /**
@@ -47,11 +54,20 @@ export class BriefGenerationError extends Error {
    * retry cannot overlap a call that is still billed (plan D9).
    */
   readonly settled?: Promise<void>;
+  /**
+   * What the finished model call reported, when it finished and its output
+   * was then rejected. Only for the server log (AC-17): the call was billed.
+   */
+  readonly usage?: BriefCallUsage;
 
-  constructor(readonly code: BriefFailureCode, options?: { cause?: unknown; settled?: Promise<void> }) {
+  constructor(
+    readonly code: BriefFailureCode,
+    options?: { cause?: unknown; settled?: Promise<void>; usage?: BriefCallUsage },
+  ) {
     super(BRIEF_ERROR_MESSAGES[code], options);
     this.name = 'BriefGenerationError';
     if (options?.settled) this.settled = options.settled;
+    if (options?.usage) this.usage = options.usage;
   }
 }
 

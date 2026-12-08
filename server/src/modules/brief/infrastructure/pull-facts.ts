@@ -1,8 +1,27 @@
-import type { Db } from '../../../db/client.js';
-import { loadPullRevision } from '../../reviews/repository/pull.repo.js';
-import { classifyFile } from '../../reviews/domain/smart-diff/index.js';
 import { changedLineRanges } from '../domain/changed-ranges.js';
+import type { BriefFileRole } from '../domain/facts.js';
 import type { BriefFactReader } from '../application/ports.js';
+
+/**
+ * Where the pull request's revision and the file roles come from (wired in
+ * `composition.ts`): the reviews module's `loadPullRevision` bound to the
+ * database, and its Smart Diff `classifyFile`. Declared structurally so this
+ * adapter does not depend on that module.
+ */
+export interface PullFactSources {
+  loadRevision(
+    workspaceId: string,
+    prId: string,
+  ): Promise<
+    | {
+        pull: { title: string; body: string | null; linkedIssueNumber: number | null };
+        files: { path: string; additions: number; deletions: number; patch: string | null }[];
+        matchingDiff: boolean;
+      }
+    | undefined
+  >;
+  classifyFile(path: string): BriefFileRole;
+}
 
 /**
  * The pull request's own facts from its stored revision, read through the
@@ -12,9 +31,9 @@ import type { BriefFactReader } from '../application/ports.js';
  * patch text leaves this reader (AC-24). A stored diff of another head gives
  * no changed files and `matchingDiff: false`.
  */
-export function createPullFactReader(db: Db): BriefFactReader['pull'] {
+export function createPullFactReader(sources: PullFactSources): BriefFactReader['pull'] {
   return async ({ workspaceId, pull }) => {
-    const revision = await loadPullRevision(db, workspaceId, pull.id);
+    const revision = await sources.loadRevision(workspaceId, pull.id);
     if (!revision) return undefined;
     return {
       title: revision.pull.title,
@@ -25,7 +44,7 @@ export function createPullFactReader(db: Db): BriefFactReader['pull'] {
         path: file.path,
         additions: file.additions,
         deletions: file.deletions,
-        role: classifyFile(file.path),
+        role: sources.classifyFile(file.path),
         ranges: changedLineRanges(file.patch),
       })),
     };

@@ -30,7 +30,7 @@ function threadsForLine(ln: Line, matched: Map<string, CommentThread[]>): Commen
   return out;
 }
 
-export function FileCard({ file, commenting, findings = [], renderFinding, findingLabels, target }: { file: PrFile; commenting?: DiffCommentApi; findings?: import("@devdigest/shared").FindingRecord[]; renderFinding?: (finding: import("@devdigest/shared").FindingRecord) => React.ReactNode; findingLabels?: { file: string; blocker: string; warning: string; suggestion: string }; target?: DiffTarget | null }) {
+export function FileCard({ file, commenting, findings = [], renderFinding, findingLabels, target, handledTargetKey, onTargetHandled }: { file: PrFile; commenting?: DiffCommentApi; findings?: import("@devdigest/shared").FindingRecord[]; renderFinding?: (finding: import("@devdigest/shared").FindingRecord) => React.ReactNode; findingLabels?: { file: string; blocker: string; warning: string; suggestion: string }; target?: DiffTarget | null; handledTargetKey?: string | null; onTargetHandled?: (key: string) => void }) {
   const t = useTranslations("shell");
   const tTarget = useTranslations("prReview.diffTarget");
   const [open, setOpen] = React.useState(
@@ -40,22 +40,25 @@ export function FileCard({ file, commenting, findings = [], renderFinding, findi
 
   // A Files changed target (AC-43, AC-44): open this card once per target, then scroll to the
   // row with the target's new-side line, or to the card when no rendered row has that number.
+  // The caller keeps the handled key (`handledTargetKey`), because this card remounts when its
+  // group is collapsed and re-expanded and must not scroll again then.
   const cardRef = React.useRef<HTMLDivElement>(null);
   const handledTarget = React.useRef<string | null>(null);
   const targetKey = target ? diffTargetKey(target) : null;
   const targetLine = target?.line;
   const lineNotShown = targetLine != null && !showsNewLine(lines, targetLine);
   React.useEffect(() => {
-    if (targetKey == null || handledTarget.current === targetKey) return;
+    if (targetKey == null || handledTarget.current === targetKey || handledTargetKey === targetKey) return;
     if (!open) {
       setOpen(true);
       return;
     }
     handledTarget.current = targetKey;
+    onTargetHandled?.(targetKey);
     const row = targetLine != null && !lineNotShown ? cardRef.current?.querySelector(`[data-new-line="${targetLine}"]`) : null;
     if (row) row.scrollIntoView({ block: "center" });
     else cardRef.current?.scrollIntoView({ block: "start" });
-  }, [targetKey, targetLine, lineNotShown, open]);
+  }, [targetKey, targetLine, lineNotShown, open, handledTargetKey, onTargetHandled]);
 
   // Group this file's comments into threads, then split into ones we can anchor
   // to a rendered line vs. "outdated" (GitHub dropped the line / it's not here).

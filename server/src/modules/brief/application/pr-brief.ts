@@ -70,6 +70,10 @@ export type GenerateBriefResult =
 interface CallRecord {
   model?: string;
   countedInputTokens?: number;
+  /** Set once the model call has finished, so a later failure still logs what it cost (AC-17). */
+  tokensIn?: number;
+  tokensOut?: number;
+  costUsd?: number | null;
 }
 
 export class PrBriefService {
@@ -128,12 +132,20 @@ export class PrBriefService {
     } catch (error) {
       const failure = this.deps.classifyError(error);
       const abandoned = error instanceof BriefGenerationError ? error.settled : undefined;
+      // A finished call that was then rejected (invalid output) carries its usage on the error.
+      const usage = error instanceof BriefGenerationError ? error.usage : undefined;
+      const tokensIn = record.tokensIn ?? usage?.tokensIn;
+      const tokensOut = record.tokensOut ?? usage?.tokensOut;
+      const costUsd = record.costUsd !== undefined ? record.costUsd : usage?.costUsd;
       this.deps.log.warn(
         {
           prId: pull.id,
           code: failure.code,
           model: record.model,
           counted_input_tokens: record.countedInputTokens,
+          tokens_in: tokensIn,
+          tokens_out: tokensOut,
+          cost_usd: costUsd,
           draining: abandoned !== undefined,
           ...errorFields(error),
           durationMs: Date.now() - started,
@@ -185,6 +197,9 @@ export class PrBriefService {
     const prompt = await this.deps.buildPrompt(facts.prompt);
     record.countedInputTokens = prompt.countedTokens;
     const draft = await writer.write(prompt.messages);
+    record.tokensIn = draft.tokensIn;
+    record.tokensOut = draft.tokensOut;
+    record.costUsd = draft.costUsd;
 
     const checked = checkBriefOutput(draft.data, {
       changedFiles: pullFact.matchingDiff ? pullFact.changedFiles : [],

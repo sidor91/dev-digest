@@ -158,6 +158,8 @@ interface HarnessOptions {
   resolveWriterError?: unknown;
   previous?: StoredBrief;
   replaceResult?: boolean;
+  /** `store.replace` throws this, after the model call has finished. */
+  replaceError?: unknown;
   facts?: FactOverrides;
   /** Head returned by each `findPull` call in turn; the last one repeats. */
   heads?: string[];
@@ -221,6 +223,7 @@ function harness(options: HarnessOptions = {}) {
       },
       read: options.read ?? (async (prId) => stored.get(prId) ?? null),
       replace: async (prId, brief) => {
+        if (options.replaceError) throw options.replaceError;
         if (options.replaceResult === false) return false;
         stored.set(prId, brief);
         return true;
@@ -654,6 +657,42 @@ describe('PR Brief service: failures (AC-20, AC-21, AC-22)', () => {
     expect(line!.fields.counted_input_tokens).toEqual(expect.any(Number));
     expect((line!.fields.causeMessage as string).length).toBeLessThanOrEqual(300);
     expect(JSON.stringify(h.logs)).not.toContain(BODY_MARKER);
+  });
+
+  it('logs the reported tokens and cost when the store fails after the model call finished (AC-17)', async () => {
+    const h = harness({ replaceError: new Error('connection reset') });
+
+    const result = await h.service.generate(SCOPE);
+
+    expect(result).toEqual({ kind: 'failed', failure: { code: 'internal', message: BRIEF_ERROR_MESSAGES.internal } });
+    expect(h.requests).toHaveLength(1);
+    const warns = h.logs.filter((line) => line.level === 'warn');
+    expect(warns).toHaveLength(1);
+    expect(warns[0]!.fields).toMatchObject({
+      code: 'internal',
+      model: MODEL,
+      tokens_in: 8200,
+      tokens_out: 1300,
+      cost_usd: 0.014,
+    });
+  });
+
+  it('logs the reported tokens and cost when the writer rejects the output as invalid (AC-17)', async () => {
+    const h = harness({ answer: async () => ({ data: { summary: 'only this' } }) });
+
+    const result = await h.service.generate(SCOPE);
+
+    expect(result).toMatchObject({ kind: 'failed', failure: { code: 'invalid_output' } });
+    expect(h.requests).toHaveLength(1);
+    const warns = h.logs.filter((line) => line.level === 'warn');
+    expect(warns).toHaveLength(1);
+    expect(warns[0]!.fields).toMatchObject({
+      code: 'invalid_output',
+      model: MODEL,
+      tokens_in: 8200,
+      tokens_out: 1300,
+      cost_usd: 0.014,
+    });
   });
 });
 

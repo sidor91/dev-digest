@@ -15,7 +15,8 @@ import { CostValue } from "@/app/repos/[repoId]/pulls/_components/CostValue/Cost
 import { useGeneratePullBrief, usePullBrief, type BriefFailureCode } from "@/lib/hooks/brief";
 import { ReviewFocusList } from "../ReviewFocusList";
 import { VerdictBanner } from "../VerdictBanner";
-import { latestReviewBanner, shortenMiddle } from "./helpers";
+import { shortenMiddle } from "../briefText";
+import { latestReviewBanner } from "./helpers";
 import styles from "./PrBriefBlock.module.css";
 
 export interface PrBriefBlockProps {

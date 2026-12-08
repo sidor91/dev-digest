@@ -223,6 +223,18 @@ describe('Files changed target (AC-43, AC-44, AC-45)', () => {
     expect(scrollIntoView).toHaveBeenCalledTimes(1);
   });
 
+  it('does not scroll again when the group that holds the target is collapsed and re-expanded', () => {
+    show(files, { path: 'README.md', line: 2 });
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: /^Docs/ }));
+    expect(screen.queryByRole('button', { name: /^README\.md/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Docs/ }));
+
+    expect(screen.getByRole('button', { name: /^README\.md/ })).toBeInTheDocument();
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+
   it('neither scrolls nor expands a group without a target', () => {
     show();
 

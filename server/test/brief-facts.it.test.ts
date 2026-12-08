@@ -6,11 +6,14 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MockSecretsProvider } from '../src/adapters/mocks.js';
 import { SimpleGitClient } from '../src/adapters/git/simple-git.js';
 import { buildApp } from '../src/app.js';
+import type { Db } from '../src/db/client.js';
 import * as t from '../src/db/schema.js';
 import { seed } from '../src/db/seed.js';
 import { loadConfig } from '../src/platform/config.js';
 import type { BriefFactScope, BriefPull } from '../src/modules/brief/application/ports.js';
 import { readBriefDocuments } from '../src/modules/brief/infrastructure/documents.js';
+import { classifyFile } from '../src/modules/reviews/domain/smart-diff/index.js';
+import { loadPullRevision } from '../src/modules/reviews/repository/pull.repo.js';
 import { createPullFactReader } from '../src/modules/brief/infrastructure/pull-facts.js';
 import { createBlastRadiusReader } from '../src/modules/blast/composition.js';
 import { UsedByStore } from '../src/modules/project-context/infrastructure/used-by-store.js';
@@ -32,6 +35,12 @@ const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd,
 
 /** A patch line no fact may carry: only hunk header numbers leave the stored patch (AC-24). */
 const PATCH_MARKER = 'PATCH-BODY-MARKER';
+
+/** The sources `composition.ts` injects into the pull fact reader. */
+const pullFactSources = (db: Db) => ({
+  loadRevision: (workspaceId: string, prId: string) => loadPullRevision(db, workspaceId, prId),
+  classifyFile,
+});
 
 /** Counts characters, so the reader does not depend on the real tokenizer. */
 const tokenizer = { count: (text: string) => text.length };
@@ -130,7 +139,7 @@ suite('PR brief fact readers', () => {
         { prId: pr.id, path: 'README.md', additions: 2, deletions: 0, patch: null },
       ]);
 
-      const fact = await createPullFactReader(pg.handle.db)(scopeFor(pr));
+      const fact = await createPullFactReader(pullFactSources(pg.handle.db))(scopeFor(pr));
 
       expect(fact).toEqual({
         title: 'Retry payment calls',
@@ -158,7 +167,7 @@ suite('PR brief fact readers', () => {
     it('reads a pull request without a body or linked issue as null for both', async () => {
       const pr = await insertPull({ body: null, linkedIssueNumber: null });
 
-      const fact = await createPullFactReader(pg.handle.db)(scopeFor(pr));
+      const fact = await createPullFactReader(pullFactSources(pg.handle.db))(scopeFor(pr));
 
       expect(fact).toMatchObject({ body: null, linkedIssueNumber: null, matchingDiff: true, changedFiles: [] });
     });
@@ -167,14 +176,14 @@ suite('PR brief fact readers', () => {
       const pr = await insertPull({ detailHeadSha: 'o'.repeat(40), detailBaseSha: 'b'.repeat(40) });
       await pg.handle.db.insert(t.prFiles).values({ prId: pr.id, path: 'src/old.ts', additions: 1, deletions: 0, patch: '@@ -1 +1 @@\n+x' });
 
-      const fact = await createPullFactReader(pg.handle.db)(scopeFor(pr));
+      const fact = await createPullFactReader(pullFactSources(pg.handle.db))(scopeFor(pr));
 
       expect(fact).toMatchObject({ matchingDiff: false, changedFiles: [] });
     });
 
     it('reads nothing for a pull request of another workspace or one that is gone', async () => {
       const pr = await insertPull();
-      const reader = createPullFactReader(pg.handle.db);
+      const reader = createPullFactReader(pullFactSources(pg.handle.db));
 
       expect(await reader({ ...scopeFor(pr), workspaceId: otherWorkspaceId })).toBeUndefined();
       expect(

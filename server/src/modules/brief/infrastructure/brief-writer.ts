@@ -104,7 +104,16 @@ export function createBriefWriter(
       }
       // Adapters parse with the schema already; a provider that does not is caught here.
       const parsed = PrBriefDraft.safeParse(result.data);
-      if (!parsed.success) throw new BriefGenerationError('invalid_output', { cause: parsed.error });
+      if (!parsed.success) {
+        // The call finished and was billed: carry its usage for the log (AC-17).
+        // Known limit: a schema failure inside an adapter ("structured output
+        // failed schema validation") reaches the catch above as an error with
+        // no result, so it carries no usage.
+        throw new BriefGenerationError('invalid_output', {
+          cause: parsed.error,
+          usage: { tokensIn: result.tokensIn, tokensOut: result.tokensOut, costUsd: result.costUsd ?? null },
+        });
+      }
       return {
         data: parsed.data,
         // The requested model id from Settings, not the provider's echo.

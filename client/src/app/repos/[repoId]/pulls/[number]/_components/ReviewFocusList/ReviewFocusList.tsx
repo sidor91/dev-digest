@@ -8,7 +8,7 @@ import { useId } from "react";
 import { useTranslations } from "next-intl";
 import { Icon, Skeleton } from "@devdigest/ui";
 import type { ReviewFocusItem } from "@devdigest/shared/contracts/brief";
-import { shortenMiddle } from "../PrBriefBlock/helpers";
+import { shortenMiddle } from "../briefText";
 import styles from "./ReviewFocusList.module.css";
 
 export interface ReviewFocusListProps {

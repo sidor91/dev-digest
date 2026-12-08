@@ -9,7 +9,7 @@ import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Icon, SectionLabel, Skeleton } from "@devdigest/ui";
 import type { Risk, RiskSeverity } from "@devdigest/shared/contracts/brief";
-import { shortenMiddle } from "../PrBriefBlock/helpers";
+import { shortenMiddle } from "../briefText";
 import styles from "./RiskAreasList.module.css";
 
 export interface RiskAreasListProps {
