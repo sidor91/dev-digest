@@ -6,16 +6,17 @@ import { ReviewFocusList } from "../ReviewFocusList";
 import { RiskAreasList } from "../RiskAreasList";
 import { usePrPageUrl } from "./usePrPageUrl";
 
-const nav = vi.hoisted(() => ({ query: "", replace: vi.fn() }));
+const nav = vi.hoisted(() => ({ query: "", replace: vi.fn(), push: vi.fn() }));
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(nav.query),
-  useRouter: () => ({ replace: nav.replace, push: vi.fn() }),
+  useRouter: () => ({ replace: nav.replace, push: nav.push }),
 }));
 
 afterEach(() => {
   cleanup();
   nav.query = "";
   nav.replace.mockReset();
+  nav.push.mockReset();
 });
 
 const BASE = "/repos/r1/pulls/482";
@@ -27,14 +28,22 @@ function replacedUrl() {
   return { path: url.pathname, query: url.searchParams };
 }
 
+/** The one URL passed to `router.push`, split into its path and query. */
+function pushedUrl() {
+  expect(nav.push).toHaveBeenCalledTimes(1);
+  expect(nav.replace).not.toHaveBeenCalled();
+  const url = new URL(String(nav.push.mock.calls[0]?.[0]), "http://localhost");
+  return { path: url.pathname, query: url.searchParams };
+}
+
 describe("usePrPageUrl", () => {
-  it("opens Files changed at a file and line in one replace and keeps other parameters (AC-43, AC-45)", () => {
+  it("opens Files changed at a file and line with one history push (Back returns to the brief) and keeps other parameters (AC-43, AC-45)", () => {
     nav.query = "tab=overview&trace=run-1";
     const { result } = renderHook(() => usePrPageUrl(BASE));
 
     result.current.openFile("src/config.ts", 12);
 
-    const { path, query } = replacedUrl();
+    const { path, query } = pushedUrl();
     expect(path).toBe(BASE);
     expect(query.get("tab")).toBe("diff");
     expect(query.get("file")).toBe("src/config.ts");
@@ -48,7 +57,7 @@ describe("usePrPageUrl", () => {
 
     result.current.openFile("src/middleware/ratelimit.ts");
 
-    const { query } = replacedUrl();
+    const { query } = pushedUrl();
     expect(query.get("tab")).toBe("diff");
     expect(query.get("file")).toBe("src/middleware/ratelimit.ts");
     expect(query.has("line")).toBe(false);
@@ -130,7 +139,7 @@ describe("usePrPageUrl", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /^src\/config\.ts:12/ }));
 
-    const { path, query } = replacedUrl();
+    const { path, query } = pushedUrl();
     expect(path).toBe(BASE);
     expect(Object.fromEntries(query)).toEqual({ tab: "diff", file: "src/config.ts", line: "12" });
   });
@@ -162,6 +171,6 @@ describe("usePrPageUrl", () => {
 
     fireEvent.click(screen.getByRole("button", { name: new RegExp(path.replace(/[.]/g, "\\.")) }));
 
-    expect(Object.fromEntries(replacedUrl().query)).toEqual({ tab: "diff", file: path });
+    expect(Object.fromEntries(pushedUrl().query)).toEqual({ tab: "diff", file: path });
   });
 });

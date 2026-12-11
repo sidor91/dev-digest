@@ -1,7 +1,8 @@
 /* usePrPageUrl — the PR page's view state in the URL (SPEC-2026-12-08-pr-brief, AC-39, AC-43,
    AC-45): `tab`, the run `trace`, and the Files changed target `file` and `line`, so that a
-   reload or a shared URL opens the same place. Every change replaces the history entry and
-   keeps the parameters it does not own. */
+   reload or a shared URL opens the same place. Changes replace the history entry and keep the
+   parameters they do not own; only `openFile` (a click on a brief item) pushes a new entry, so
+   the browser's Back button returns to the Overview and the brief. */
 "use client";
 
 import React from "react";
@@ -23,11 +24,14 @@ export function usePrPageUrl(basePath: string) {
   const router = useRouter();
   const query = search.toString();
 
-  const update = (change: (params: URLSearchParams) => void) => {
+  const update = (
+    change: (params: URLSearchParams) => void,
+    history: "replace" | "push" = "replace",
+  ) => {
     const params = new URLSearchParams(query);
     change(params);
     const next = params.toString();
-    router.replace(`${basePath}${next ? `?${next}` : ""}`);
+    router[history](`${basePath}${next ? `?${next}` : ""}`);
   };
 
   const file = search.get("file");
@@ -59,6 +63,6 @@ export function usePrPageUrl(basePath: string) {
         params.set("file", path);
         if (line != null) params.set("line", String(line));
         else params.delete("line");
-      }),
+      }, "push"),
   };
 }
