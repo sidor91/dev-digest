@@ -1,6 +1,7 @@
 import type { Container } from '../../platform/container.js';
-import type { PromptAssembly, Provider, Review, RunTrace, UnifiedDiff } from '@devdigest/shared';
+import type { ProjectContextTrace, PromptAssembly, Provider, Review, RunTrace, UnifiedDiff } from '@devdigest/shared';
 import { reviewPullRequest, countBlockers, type ReviewOutcome } from '@devdigest/reviewer-core';
+import { projectContextSegments } from '@devdigest/reviewer-core/prompt.js';
 import { RunLogger } from '../../platform/run-logger.js';
 import * as schema from '../../db/schema.js';
 import type { AgentRow } from '../../db/rows.js';
@@ -12,6 +13,8 @@ import type { RunSkill, RunSkillSnapshot } from './application/run-skill.js';
 import type { IntentLaunch, PreparedIntent, RefreshPullDetail } from './application/intent-launch.js';
 import { unavailableIntent, type IntentTraceData, type ModelCall } from './domain/intent.js';
 import { createPromptAssemblyReporter, promptLogModel, type WriteVerbosePromptLog } from './application/prompt-logging.js';
+import type { ReadProjectDocuments } from './application/project-context.js';
+import { selectWithinLimit, type ProjectContextSelection, type RunContextAttachment } from './domain/project-context.js';
 
 /** Thrown by a run when the user cancels it mid-flight (between map files). */
 export class RunCancelledError extends Error {
@@ -45,6 +48,43 @@ export interface ReviewJob {
   runId: string;
   skills: RunSkillSnapshot[];
   skillsUsed: RunSkill[];
+  /** Launch snapshot of the agent's project context documents, in combined order. */
+  contextAttachments: RunContextAttachment[];
+}
+
+/** How runs read attached project context documents. */
+export interface RunProjectContext {
+  /** A new reader per launch batch, so head resolution and the PR head fetch happen at most once per PR. */
+  createReader: () => ReadProjectDocuments;
+  /** Per-run token limit for the included documents. */
+  limitTokens: number;
+}
+
+/** The documents a run read: what it sends and what its trace records. */
+interface RunDocuments {
+  selection: ProjectContextSelection;
+  /** The exact wrapped segment sent for each included document, by path. */
+  segments: Map<string, string>;
+}
+
+/** Trace fields for a run that read attached documents; empty for a run without any. */
+function projectContextTraceFields(
+  documents: RunDocuments | undefined,
+  limitTokens: number,
+): { specs_read: string[]; project_context?: ProjectContextTrace } {
+  if (!documents) return { specs_read: [] };
+  const { selection, segments } = documents;
+  return {
+    specs_read: selection.included.map(({ path }) => path),
+    project_context: {
+      limit_tokens: limitTokens,
+      total_tokens: selection.totalTokens,
+      documents: selection.records.map((record) => ({
+        ...record,
+        text: record.status === 'read' ? segments.get(record.path) ?? null : null,
+      })),
+    },
+  };
 }
 
 /**
@@ -60,6 +100,7 @@ export class ReviewRunExecutor {
     private agents: Container['agentsRepo'],
     private intent: Pick<IntentLaunch, 'load'>,
     private refreshPullDetail: RefreshPullDetail,
+    private projectContext: RunProjectContext,
     private writeVerbosePromptLog?: WriteVerbosePromptLog,
   ) {}
 
@@ -169,6 +210,9 @@ export class ReviewRunExecutor {
       ...(trace.error ? [`${trace.error} error`] : []),
     ].join(' · '), { ...trace, model: loggedIntentModel, model_call: loggedIntentCall });
 
+    // One reader for the batch: every agent of this launch shares the PR head
+    // resolution and at most one fetch of the PR head.
+    const readDocuments = this.projectContext.createReader();
     for (const job of jobs) {
       const { agent, runId } = job;
       const agentStart = Date.now();
@@ -178,7 +222,7 @@ export class ReviewRunExecutor {
         `review: agent "${agent.name}" started (${agent.provider}/${loggedModel})`,
       );
       try {
-        const outcome = await this.runOneAgent(workspaceId, pull, repo, diff, prepared, job, runLog);
+        const outcome = await this.runOneAgent(workspaceId, pull, repo, diff, prepared, job, runLog, readDocuments);
         logger?.info(
           {
             runId,
@@ -210,8 +254,9 @@ export class ReviewRunExecutor {
     prepared: PreparedIntent,
     job: ReviewJob,
     parentLog: RunLogger,
+    readDocuments: ReadProjectDocuments,
   ): Promise<RunOutcome> {
-    const { agent, runId, skills, skillsUsed } = job;
+    const { agent, runId, skills, skillsUsed, contextAttachments } = job;
     const start = Date.now();
     // Narrow the fanned-out pre-work logger to THIS run; the shared diff/intent
     // events are already in this run's buffer, so the persisted trace below
@@ -223,6 +268,7 @@ export class ReviewRunExecutor {
       (entry, message) => runLog.recordTool(entry, message), this.writeVerbosePromptLog);
     let usage: RunUsage | undefined;
     let sentPrompt: PromptAssembly | undefined;
+    let documents: RunDocuments | undefined;
     const modelCalls: ModelCall[] = [];
 
     try {
@@ -256,6 +302,12 @@ export class ReviewRunExecutor {
 
       const task = taskLine(pull) + rankNote;
 
+      // Project context: read the launch snapshot's documents in the PR's
+      // repository and keep those that fit the per-run limit. No model call.
+      if (contextAttachments.length > 0) {
+        documents = await this.readProjectContext(repo, pull, contextAttachments, readDocuments, runLog);
+      }
+
       // ---- Engine: assemble → single-pass → grounding -----------------------
       // The pure review pipeline lives in @devdigest/reviewer-core (shared with
       // the CI runner). The service owns only I/O: repo-intel context resolution
@@ -266,6 +318,7 @@ export class ReviewRunExecutor {
         diff,
         llm,
         skills: skills.map((skill) => skill.body),
+        ...(documents?.selection.included.length ? { specs: documents.selection.included } : {}),
         // Per-agent review strategy (configured in the Agent editor); falls back
         // to the studio default. single-pass = whole diff in one call.
         strategy: agent.strategy ?? REVIEW_STRATEGY,
@@ -348,7 +401,10 @@ export class ReviewRunExecutor {
         intent: prepared.trace,
         model_calls: modelCalls,
         prompt_assembly: {
-          system: '', skills: outcome.assembly.skills ? '[included]' : null, memory: null, specs: null, callers: null, repo_map: null, pr_description: null, user: '',
+          system: '', skills: outcome.assembly.skills ? '[included]' : null, memory: null,
+          // The exact Project context block sent; every chunk carries the same one.
+          specs: sentPrompt?.specs ?? null,
+          callers: null, repo_map: null, pr_description: null, user: '',
           skills_tokens: sentPrompt?.skills_tokens,
         },
         tool_calls: outcome.chunks.map(() => ({
@@ -359,7 +415,7 @@ export class ReviewRunExecutor {
         })),
         raw_output: '',
         memory_pulled: [],
-        specs_read: [],
+        ...projectContextTraceFields(documents, this.projectContext.limitTokens),
         // Persisted log = the run's FULL event buffer (incl. shared pre-work:
         // diff load + intent), not just events recorded inside this method.
         log: runLog.logFor(runId),
@@ -420,11 +476,40 @@ export class ReviewRunExecutor {
           skillsUsed,
           intent: prepared.trace,
           modelCalls,
+          documents,
         }))
         .catch(() => undefined);
       this.container.runBus.complete(runId);
       throw err;
     }
+  }
+
+  /**
+   * Read the run's attached documents at the PR head (or the working copy),
+   * apply the per-run limit, and log the outcome: one summary line and one
+   * line per skipped document. The reader never throws.
+   */
+  private async readProjectContext(
+    repo: typeof schema.repos.$inferSelect,
+    pull: PullRow,
+    attachments: RunContextAttachment[],
+    readDocuments: ReadProjectDocuments,
+    runLog: RunLogger,
+  ): Promise<RunDocuments> {
+    const reads = await readDocuments({
+      repo: { owner: repo.owner, name: repo.name },
+      pullNumber: pull.number,
+      headSha: pull.headSha,
+      paths: attachments.map(({ path }) => path),
+    });
+    const selection = selectWithinLimit(attachments, reads, this.projectContext.limitTokens);
+    const wrapped = projectContextSegments(selection.included);
+    const segments = new Map(selection.included.map(({ path }, index) => [path, wrapped[index]!]));
+    runLog.info(`Project context: ${selection.included.length} document(s) included (${selection.totalTokens.toLocaleString('en-US')} tokens)`);
+    for (const { path, status } of selection.records) {
+      if (status !== 'read') runLog.info(`Project context: skipped ${path} (${status})`);
+    }
+    return { selection, segments };
   }
 
   /**
@@ -524,8 +609,13 @@ export class ReviewRunExecutor {
     pull: PullRow,
     agent: AgentRow,
     grounding: string,
-    details?: { durationMs: number; usage?: RunUsage; sentPrompt?: PromptAssembly; skillsUsed: RunSkill[]; intent: IntentTraceData; modelCalls?: ModelCall[] },
+    details?: {
+      durationMs: number; usage?: RunUsage; sentPrompt?: PromptAssembly; skillsUsed: RunSkill[];
+      intent: IntentTraceData; modelCalls?: ModelCall[]; documents?: RunDocuments;
+    },
   ): RunTrace {
+    // Project context is recorded once the prompt carrying it was assembled.
+    const sent = details?.sentPrompt ? details.documents : undefined;
     return {
       config: {
         agent: agent.name,
@@ -545,11 +635,14 @@ export class ReviewRunExecutor {
       },
       intent: details?.intent,
       model_calls: details?.modelCalls ?? [],
-      prompt_assembly: { system: '', skills: details?.sentPrompt?.skills ? '[included]' : null, memory: null, specs: null, user: '' },
+      prompt_assembly: {
+        system: '', skills: details?.sentPrompt?.skills ? '[included]' : null, memory: null,
+        specs: details?.sentPrompt?.specs ?? null, user: '',
+      },
       tool_calls: [],
       raw_output: '',
       memory_pulled: [],
-      specs_read: [],
+      ...projectContextTraceFields(sent, this.projectContext.limitTokens),
       log: this.container.runBus.buffer(runId).map((e) => ({ t: e.t, kind: e.kind, msg: e.msg })),
     };
   }

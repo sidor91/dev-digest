@@ -15,8 +15,12 @@
 export {
   assemblePrompt,
   wrapUntrusted,
+  projectContextSegments,
+  PROJECT_CONTEXT_HEADING,
+  PROJECT_CONTEXT_PREAMBLE,
   type PromptParts,
   type AssembledPrompt,
+  type ProjectContextInput,
 } from './prompt.js';
 
 // Citation grounding — the mandatory mechanical gate for diff findings.

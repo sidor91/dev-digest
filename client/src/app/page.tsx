@@ -37,7 +37,9 @@ export default function HomePage() {
           />
         ) : (
           <div>
-            <p style={{ color: "var(--text-secondary)", marginBottom: 14 }}>Taking you to your repository…</p>
+            <p style={{ color: "var(--text-secondary)", marginBottom: 14 }}>
+              Taking you to your repository…
+            </p>
             <Button kind="primary" onClick={() => router.push(`/repos/${repos[0]!.id}/pulls`)}>
               Open {repos[0]!.full_name}
             </Button>

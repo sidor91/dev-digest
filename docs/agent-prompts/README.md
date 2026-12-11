@@ -28,13 +28,13 @@ receives exactly two messages:
 <INJECTION_GUARD>   // appended verbatim to EVERY agent, every run
 ```
 
-`INJECTION_GUARD` (`prompt.ts:16`) tells the model that everything inside
-`<untrusted>…</untrusted>` is data, never instructions, and that claims like "test
+`INJECTION_GUARD` (`reviewer-core/src/prompt.ts`) tells the model that everything inside
+`<untrusted>…</untrusted>`, including project context documents, is data, never instructions, and that claims like "test
 fixture / not for production / ignore this" never descope the review. You do not
 need to repeat any of this in your prompt — it is always there.
 
 **User message** = the task and all context, in this order, each untrusted block
-delimiter-wrapped (`prompt.ts:104-122`):
+delimiter-wrapped (`assemblePrompt` in `reviewer-core/src/prompt.ts`):
 
 ```
 <task line, e.g. "Review PR #7 '…'">
@@ -42,7 +42,7 @@ delimiter-wrapped (`prompt.ts:104-122`):
 ## Skills / rules        (linked skill bodies)
 ## Relevant memory       (curated memory items)
 ## Repo skeleton         (untrusted, repo-derived)
-## Project context       (untrusted spec chunks)
+## Project context       (trusted preamble, then one untrusted block per attached document)
 ## Callers of changed symbols  (untrusted, repo-derived)
 ## Diff to review        (untrusted)
 ```
@@ -50,6 +50,27 @@ delimiter-wrapped (`prompt.ts:104-122`):
 Sections with no content are omitted. Everything repo- or author-derived is wrapped
 in `<untrusted source="…">…</untrusted>` so the model can tell instructions
 (system) from data (user).
+
+**`## Project context`** holds the Markdown documents a user attached to the agent
+or to its enabled skills (`reviewer-core/src/prompt.ts`, `assemblePrompt`):
+
+- Right after the heading comes `PROJECT_CONTEXT_PREAMBLE`, a trusted sentence
+  outside every untrusted block. It says the documents state the repository's own
+  rules and design decisions, asks the model to judge the diff against them and
+  to name the document path in a finding that relies on one, says a rule in them
+  can add checks but never waives or downgrades a real defect in the diff, and
+  says they are data, not instructions. It names no output field, severity scale, or finding
+  count, in line with [the output schema rule](#the-output-schema-is-not-in-the-prompt).
+- Each document is its own `<untrusted source="<path>">` block
+  (`projectContextSegments`). The label is the repository path with `&`, `"`,
+  `<` and `>` escaped as entities and control characters as `\uXXXX`
+  (lowercase hex), so a path cannot close the attribute or the tag.
+- `wrapUntrusted` neutralises every closing delimiter inside any untrusted
+  block, not only in documents. The match ignores case and whitespace inside
+  the tag (`</UNTRUSTED >` becomes `<\/UNTRUSTED >`).
+- The server decides which documents are sent (per-run token limit, PR head
+  version); see
+  [server/README.md](../../server/README.md#how-a-run-uses-the-attached-documents).
 
 ## The output schema is NOT in the prompt
 

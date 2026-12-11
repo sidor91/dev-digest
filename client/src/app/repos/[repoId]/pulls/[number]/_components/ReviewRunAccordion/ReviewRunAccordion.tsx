@@ -52,12 +52,13 @@ export function ReviewRunAccordion({
       setOpen(true);
       rootRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [targetRunId, targetNonce, review.run_id]);
   const del = useDeleteReview(prId);
   const findings = review.findings;
   const blockers = findings.filter((f) => f.severity === "CRITICAL" && !f.dismissed_at).length;
-  const verdictColor = review.verdict ? VERDICT_COLOR[review.verdict] ?? "var(--text-muted)" : "var(--text-muted)";
+  const verdictColor = review.verdict
+    ? (VERDICT_COLOR[review.verdict] ?? "var(--text-muted)")
+    : "var(--text-muted)";
 
   return (
     <div
@@ -107,14 +108,27 @@ export function ReviewRunAccordion({
             {review.score}
           </Badge>
         )}
-        <span className="mono" style={{ display: "inline-flex", alignItems: "baseline", gap: 8, fontSize: 12, color: "var(--text-muted)" }}>
+        <span
+          className="mono"
+          style={{
+            display: "inline-flex",
+            alignItems: "baseline",
+            gap: 8,
+            fontSize: 12,
+            color: "var(--text-muted)",
+          }}
+        >
           <CostValue usd={run?.cost_usd} estimated={run?.cost_source === "estimated"} />
           <time dateTime={review.created_at}>{formatWhen(review.created_at)}</time>
         </span>
         <button
           onClick={(e) => {
             e.stopPropagation();
-            if (window.confirm(`Delete this "${review.agent_name ?? "agent"}" review run and its findings?`)) {
+            if (
+              window.confirm(
+                `Delete this "${review.agent_name ?? "agent"}" review run and its findings?`,
+              )
+            ) {
               del.mutate(review.id);
             }
           }}
@@ -130,11 +144,18 @@ export function ReviewRunAccordion({
             padding: 4,
           }}
         >
-          <Icon.Trash size={14} style={del.isPending ? { animation: "ddspin 1s linear infinite" } : undefined} />
+          <Icon.Trash
+            size={14}
+            style={del.isPending ? { animation: "ddspin 1s linear infinite" } : undefined}
+          />
         </button>
         <Icon.ChevronDown
           size={16}
-          style={{ transform: open ? "rotate(180deg)" : "none", transition: "transform .15s", color: "var(--text-muted)" }}
+          style={{
+            transform: open ? "rotate(180deg)" : "none",
+            transition: "transform .15s",
+            color: "var(--text-muted)",
+          }}
         />
       </div>
 

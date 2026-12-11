@@ -20,7 +20,9 @@ function MissingSkillLinks({
   const t = useTranslations("agents.skills");
   return (
     <div className={styles.toolbar}>
-      <p role="status" className={styles.hint}>{t("missingLinks", { count })}</p>
+      <p role="status" className={styles.hint}>
+        {t("missingLinks", { count })}
+      </p>
       <Button type="button" size="sm" loading={refreshing} onClick={onRefresh}>
         {t("refresh")}
       </Button>
@@ -38,7 +40,11 @@ export function SkillsTab({ agentId }: { agentId: string }) {
   const [filter, setFilter] = useState("");
 
   if (settings.isPending || catalog.isPending) {
-    return <div role="status" aria-label={t("loading")}><Skeleton height={160} /></div>;
+    return (
+      <div role="status" aria-label={t("loading")}>
+        <Skeleton height={160} />
+      </div>
+    );
   }
   if (settings.isError || catalog.isError) {
     return (
@@ -61,17 +67,25 @@ export function SkillsTab({ agentId }: { agentId: string }) {
     const skill = byId.get(skill_id);
     return skill ? [skill] : [];
   });
-  const orderedSkills = [...linkedSkills, ...catalog.data.filter((skill) => !indexById.has(skill.id))];
+  const orderedSkills = [
+    ...linkedSkills,
+    ...catalog.data.filter((skill) => !indexById.has(skill.id)),
+  ];
   const missingLinks = links.length - linkedSkills.length;
   const positions = new Map(linkedSkills.map(({ id }, position) => [id, position]));
   const query = filter.trim().toLowerCase();
   const visible = orderedSkills.filter((skill) =>
     [skill.name, skill.description, skill.type].some((text) => text.toLowerCase().includes(query)),
   );
-  const enabledCount = links.filter((link) => link.enabled && byId.get(link.skill_id)?.enabled).length;
-  const changed = links.length !== savedLinks.length || links.some((link, index) =>
-    link.skill_id !== savedLinks[index]?.skill_id || link.enabled !== savedLinks[index].enabled,
-  );
+  const enabledCount = links.filter(
+    (link) => link.enabled && byId.get(link.skill_id)?.enabled,
+  ).length;
+  const changed =
+    links.length !== savedLinks.length ||
+    links.some(
+      (link, index) =>
+        link.skill_id !== savedLinks[index]?.skill_id || link.enabled !== savedLinks[index].enabled,
+    );
 
   function edit(next: AgentSkillSetting[]) {
     if (save.isPending) return;
@@ -112,7 +126,9 @@ export function SkillsTab({ agentId }: { agentId: string }) {
           value={filter}
           onChange={setFilter}
         />
-        <p className={styles.hint}>{t("enabledCount", { enabled: enabledCount, total: catalog.data.length })}</p>
+        <p className={styles.hint}>
+          {t("enabledCount", { enabled: enabledCount, total: catalog.data.length })}
+        </p>
       </div>
       {missingLinks > 0 && (
         <MissingSkillLinks
@@ -136,7 +152,11 @@ export function SkillsTab({ agentId }: { agentId: string }) {
               className={styles.row}
               data-linked={!!link}
               onDragOver={(event) => {
-                if (!save.isPending && index !== undefined && event.dataTransfer.types.includes(dragType)) {
+                if (
+                  !save.isPending &&
+                  index !== undefined &&
+                  event.dataTransfer.types.includes(dragType)
+                ) {
                   event.preventDefault();
                   event.dataTransfer.dropEffect = "move";
                 }
@@ -169,20 +189,29 @@ export function SkillsTab({ agentId }: { agentId: string }) {
                   aria-label={t("enable", { name: skill.name })}
                   onChange={(event) => {
                     const enabled = event.currentTarget.checked;
-                    edit(link
-                      ? links.map((entry) => entry.skill_id === skill.id ? { ...entry, enabled } : entry)
-                      : [...links, { skill_id: skill.id, enabled }]);
+                    edit(
+                      link
+                        ? links.map((entry) =>
+                            entry.skill_id === skill.id ? { ...entry, enabled } : entry,
+                          )
+                        : [...links, { skill_id: skill.id, enabled }],
+                    );
                   }}
                 />
                 <strong>{skill.name}</strong>
               </label>
-              {!skill.enabled && <Badge bg="var(--warn-bg)" icon="Slash">{t("paused")}</Badge>}
+              {!skill.enabled && (
+                <Badge bg="var(--warn-bg)" icon="Slash">
+                  {t("paused")}
+                </Badge>
+              )}
               <Badge mono>{skillType(skill.type)}</Badge>
               {position !== undefined && (
                 <details
                   className={styles.rowActions}
                   onBlur={(event) => {
-                    if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+                    if (!event.currentTarget.contains(event.relatedTarget))
+                      event.currentTarget.open = false;
                   }}
                   onKeyDown={(event) => {
                     if (event.key === "Escape" && event.currentTarget.open) {
@@ -194,21 +223,36 @@ export function SkillsTab({ agentId }: { agentId: string }) {
                   <summary aria-label={t("skillActions", { name: skill.name })}>
                     <span aria-hidden="true">⋯</span>
                   </summary>
-                  <div className={styles.actionPanel} onClick={(event) => {
-                    const details = event.currentTarget.closest("details");
-                    if (details?.open) details.querySelector("summary")?.focus();
-                    if (details) details.open = false;
-                  }}>
-                    <button type="button" onClick={() => moveVisible(position, position - 1)} disabled={save.isPending || position === 0}>
+                  <div
+                    className={styles.actionPanel}
+                    onClick={(event) => {
+                      const details = event.currentTarget.closest("details");
+                      if (details?.open) details.querySelector("summary")?.focus();
+                      if (details) details.open = false;
+                    }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => moveVisible(position, position - 1)}
+                      disabled={save.isPending || position === 0}
+                    >
                       {t("moveUp", { name: skill.name })}
                     </button>
-                    <button type="button" onClick={() => moveVisible(position, position + 1)} disabled={save.isPending || position === linkedSkills.length - 1}>
+                    <button
+                      type="button"
+                      onClick={() => moveVisible(position, position + 1)}
+                      disabled={save.isPending || position === linkedSkills.length - 1}
+                    >
                       {t("moveDown", { name: skill.name })}
                     </button>
-                    <button type="button" disabled={save.isPending} onClick={(event) => {
-                      event.currentTarget.closest("li")?.querySelector("input")?.focus();
-                      edit(links.filter((entry) => entry.skill_id !== skill.id));
-                    }}>
+                    <button
+                      type="button"
+                      disabled={save.isPending}
+                      onClick={(event) => {
+                        event.currentTarget.closest("li")?.querySelector("input")?.focus();
+                        edit(links.filter((entry) => entry.skill_id !== skill.id));
+                      }}
+                    >
                       {t("unlink", { name: skill.name })}
                     </button>
                   </div>
@@ -218,15 +262,29 @@ export function SkillsTab({ agentId }: { agentId: string }) {
           );
         })}
       </ol>
-      {visible.length === 0 && <p className={styles.hint}>{t(orderedSkills.length ? "noMatch" : "empty")}</p>}
-      {save.isError && <p className={styles.error} role="alert">{save.error.message}</p>}
+      {visible.length === 0 && (
+        <p className={styles.hint}>{t(orderedSkills.length ? "noMatch" : "empty")}</p>
+      )}
+      {save.isError && (
+        <p className={styles.error} role="alert">
+          {save.error.message}
+        </p>
+      )}
       <div className={styles.actions}>
-        {save.isSuccess && <p className={styles.hint} role="status">{t("saved")}</p>}
+        {save.isSuccess && (
+          <p className={styles.hint} role="status">
+            {t("saved")}
+          </p>
+        )}
         {changed && (
-          <Button type="button" disabled={save.isPending} onClick={() => {
-            save.reset();
-            setDraft(undefined);
-          }}>
+          <Button
+            type="button"
+            disabled={save.isPending}
+            onClick={() => {
+              save.reset();
+              setDraft(undefined);
+            }}
+          >
             {t("reset")}
           </Button>
         )}
@@ -235,9 +293,14 @@ export function SkillsTab({ agentId }: { agentId: string }) {
           kind="primary"
           disabled={!changed}
           loading={save.isPending}
-          onClick={() => save.mutate(links.map(({ skill_id, enabled }) => ({ skill_id, enabled })), {
-            onSuccess: () => setDraft(undefined),
-          })}
+          onClick={() =>
+            save.mutate(
+              links.map(({ skill_id, enabled }) => ({ skill_id, enabled })),
+              {
+                onSuccess: () => setDraft(undefined),
+              },
+            )
+          }
         >
           {t("save")}
         </Button>

@@ -25,7 +25,7 @@ export function useShellCommands(): Command[] {
         group: g.section,
         icon: it.icon,
         run: () => router.push(resolveHref(it.href, repoId)),
-      }))
+      })),
     );
     navCmds.push({
       id: "settings",

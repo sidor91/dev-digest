@@ -40,7 +40,9 @@ export function CommandPalette({
   const filtered = React.useMemo(() => {
     const needle = q.trim().toLowerCase();
     if (!needle) return commands;
-    return commands.filter((c) => c.label.toLowerCase().includes(needle) || c.group?.toLowerCase().includes(needle));
+    return commands.filter(
+      (c) => c.label.toLowerCase().includes(needle) || c.group?.toLowerCase().includes(needle),
+    );
   }, [q, commands]);
 
   if (!open) return null;
@@ -65,12 +67,24 @@ export function CommandPalette({
 
   return (
     <div
-      style={{ position: "fixed", inset: 0, display: "grid", placeItems: "start center", zIndex: 60, padding: "12vh 28px 28px" }}
+      style={{
+        position: "fixed",
+        inset: 0,
+        display: "grid",
+        placeItems: "start center",
+        zIndex: 60,
+        padding: "12vh 28px 28px",
+      }}
       onKeyDown={onKey}
     >
       <div
         onClick={onClose}
-        style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.5)", animation: "ddfadein .12s ease" }}
+        style={{
+          position: "absolute",
+          inset: 0,
+          background: "rgba(0,0,0,0.5)",
+          animation: "ddfadein .12s ease",
+        }}
       />
       <div
         role="dialog"
@@ -87,7 +101,15 @@ export function CommandPalette({
           animation: "ddpop .14s ease",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 16px", borderBottom: "1px solid var(--border)" }}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 12,
+            padding: "14px 16px",
+            borderBottom: "1px solid var(--border)",
+          }}
+        >
           <Icon.Search size={16} style={{ color: "var(--text-muted)" }} />
           <input
             ref={inputRef}
@@ -110,7 +132,14 @@ export function CommandPalette({
         </div>
         <div style={{ maxHeight: 360, overflow: "auto", padding: 8 }}>
           {filtered.length === 0 ? (
-            <div style={{ padding: "28px 14px", textAlign: "center", fontSize: 14, color: "var(--text-muted)" }}>
+            <div
+              style={{
+                padding: "28px 14px",
+                textAlign: "center",
+                fontSize: 14,
+                color: "var(--text-muted)",
+              }}
+            >
               No commands match “{q}”.
             </div>
           ) : (
@@ -142,7 +171,9 @@ export function CommandPalette({
                 >
                   <I size={15} style={{ color: "var(--text-muted)", flexShrink: 0 }} />
                   <span style={{ flex: 1 }}>{c.label}</span>
-                  {c.group && <span style={{ fontSize: 12, color: "var(--text-muted)" }}>{c.group}</span>}
+                  {c.group && (
+                    <span style={{ fontSize: 12, color: "var(--text-muted)" }}>{c.group}</span>
+                  )}
                   {c.hint && (
                     <span className="mono" style={{ fontSize: 12, color: "var(--text-muted)" }}>
                       {c.hint}

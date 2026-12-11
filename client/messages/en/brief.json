@@ -15,5 +15,78 @@
     "blame": "blame",
     "noHistory": "No history available for this line.",
     "noCommits": "No commits found for this line."
+  },
+  "pr": {
+    "title": "PR Brief",
+    "emptyTitle": "No brief yet",
+    "emptyBody": "Generate a short brief of this pull request: a summary, the risk areas, and where to start reading. One model call writes it from the facts DevDigest already has.",
+    "generate": "Generate brief",
+    "refresh": "Refresh brief",
+    "retry": "Try again",
+    "generating": "Generating the brief…",
+    "outOfDate": "Out of date",
+    "outOfDateHint": "The pull request has new commits since this brief was generated.",
+    "tokens": "{tokensIn, number, ::compact-short}→{tokensOut, number, ::compact-short}",
+    "tokensLabel": "{tokensIn, number} input tokens, {tokensOut, number} output tokens",
+    "settingsLink": "Open Settings",
+    "loadError": "Could not load the brief."
+  },
+  "errors": {
+    "missing_api_key": "No API key is set for the Risk Brief model. Add one in Settings.",
+    "provider_error": "The model provider returned an error.",
+    "timeout": "The model did not answer in time.",
+    "invalid_output": "The model's answer did not match the brief format.",
+    "internal": "Generating the brief failed on the server.",
+    "already_generating": "A brief for this pull request is already being generated.",
+    "rate_limited": "Too many brief requests. Wait a minute, then try again.",
+    "not_found": "This pull request was not found.",
+    "unknown": "Could not generate the brief."
+  },
+  "inputs": {
+    "title": "Written without",
+    "item": "{input}: {reason}",
+    "cut": "cut to fit",
+    "document": "Document {path}",
+    "names": {
+      "intent": "Intent",
+      "diff_stats": "Diff stats",
+      "blast_radius": "Blast radius",
+      "description": "Description",
+      "linked_issue": "Linked issue",
+      "findings": "Review findings",
+      "documents": "Project documents"
+    },
+    "reasons": {
+      "not_generated": "not generated",
+      "unavailable": "unavailable",
+      "none": "none",
+      "over_budget": "over the input budget",
+      "degraded": "degraded ({reason})"
+    },
+    "degraded": {
+      "flag_off": "indexing turned off",
+      "index_failed": "index failed",
+      "index_partial": "index incomplete",
+      "repo_too_large": "repository too large",
+      "no_data": "no index data"
+    }
+  },
+  "riskAreas": {
+    "title": "Risk areas",
+    "expand": "Show explanation for {title}",
+    "collapse": "Hide explanation for {title}",
+    "openFile": "Open {path} in Files changed"
+  },
+  "severity": {
+    "high": "High severity",
+    "medium": "Medium severity",
+    "low": "Low severity"
+  },
+  "focus": {
+    "title": "Review focus — read these first",
+    "count": "{count, number}",
+    "item": "{file}:{line} — {reason}",
+    "open": "Open {file} at line {line} in Files changed",
+    "empty": "The brief names no place to start."
   }
 }

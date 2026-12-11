@@ -5,6 +5,7 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button, Icon, IconBtn, Kbd, TextInput, FormField } from "@devdigest/ui";
 import { useAddRepo } from "@/lib/hooks";
@@ -52,7 +53,16 @@ export function AddRepoView() {
       }}
     >
       <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 32 }}>
-        <div style={{ width: 30, height: 30, borderRadius: 8, background: "var(--text-primary)", display: "grid", placeItems: "center" }}>
+        <div
+          style={{
+            width: 30,
+            height: 30,
+            borderRadius: 8,
+            background: "var(--text-primary)",
+            display: "grid",
+            placeItems: "center",
+          }}
+        >
           <Icon.Layers size={17} style={{ color: "var(--bg-primary)" }} />
         </div>
         <span style={{ fontSize: 20, fontWeight: 700, letterSpacing: "-0.02em" }}>DevDigest</span>
@@ -74,20 +84,23 @@ export function AddRepoView() {
           <IconBtn icon="X" label="Close" onClick={close} />
         </div>
 
-        <h1 style={{ fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>Add a repository</h1>
-        <p style={{ fontSize: 14, color: "var(--text-secondary)", marginTop: 8, marginBottom: 28, lineHeight: 1.5 }}>
-          Paste a GitHub repository URL — DevDigest clones it locally and imports open PRs.
-          API keys aren’t needed here; set them once in{" "}
-          <a
-            href="/settings/api-keys"
-            onClick={(e) => {
-              e.preventDefault();
-              router.push("/settings/api-keys");
-            }}
-            style={{ color: "var(--accent-text)" }}
-          >
+        <h1 style={{ fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>
+          Add a repository
+        </h1>
+        <p
+          style={{
+            fontSize: 14,
+            color: "var(--text-secondary)",
+            marginTop: 8,
+            marginBottom: 28,
+            lineHeight: 1.5,
+          }}
+        >
+          Paste a GitHub repository URL — DevDigest clones it locally and imports open PRs. API keys
+          aren’t needed here; set them once in{" "}
+          <Link href="/settings/api-keys" style={{ color: "var(--accent-text)" }}>
             Settings → API Keys
-          </a>
+          </Link>
           .
         </p>
 
@@ -138,7 +151,16 @@ export function AddRepoView() {
         </div>
       </div>
 
-      <p style={{ fontSize: 13, color: "var(--text-muted)", marginTop: 24, display: "inline-flex", gap: 8, alignItems: "center" }}>
+      <p
+        style={{
+          fontSize: 13,
+          color: "var(--text-muted)",
+          marginTop: 24,
+          display: "inline-flex",
+          gap: 8,
+          alignItems: "center",
+        }}
+      >
         <Icon.Lock size={12} /> API keys live in Settings · <Kbd>esc</Kbd> to close
       </p>
     </div>

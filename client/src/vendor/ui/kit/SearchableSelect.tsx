@@ -199,7 +199,14 @@ export function SearchableSelect({
                     size={13}
                     style={{ color: sel ? "var(--text-primary)" : "transparent", flexShrink: 0 }}
                   />
-                  <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  <span
+                    style={{
+                      flex: 1,
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
                     {optLabel(o)}
                   </span>
                 </button>

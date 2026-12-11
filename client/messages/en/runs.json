@@ -35,6 +35,8 @@
       "skillVersion": "{name} (v{version})",
       "memoryPulled": "Memory pulled",
       "specsRead": "Specs read",
+      "specTokens": "{path} · {count, plural, one {# token} other {# tokens}}",
+      "specSkipped": "{path} · {status, select, missing {missing} unreadable {unreadable} over_limit {over limit} other {skipped}}",
       "items": "{count, plural, one {# item} other {# items}}",
       "none": "none"
     },
@@ -51,6 +53,9 @@
       "memory": "Memory (dynamic)",
       "repoMap": "Repo skeleton — repo-intel (dynamic)",
       "specs": "Project context (dynamic)",
+      "projectContext": "Project context — attached specs (untrusted)",
+      "addedTokens": "{count, plural, one {~# added token} other {~# added tokens}}",
+      "documentTokens": "{count, plural, one {# token} other {# tokens}}",
       "callers": "Callers of changed symbols — repo-intel (dynamic)",
       "user": "User / diff (dynamic)",
       "copy": "Copy",
@@ -71,7 +76,7 @@
     "running": "running",
     "completed": "completed",
     "copyRawOutput": "Copy raw output",
-  "copied": "Copied!",
+    "copied": "Copied!",
     "tracePending": "Trace is written when the run completes — see the Live log tab.",
     "loadingTrace": "Loading trace…",
     "noTrace": "No trace available yet."

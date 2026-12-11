@@ -51,7 +51,11 @@ export function AgentsListView() {
               </Button>
             }
             items={[
-              { label: t("list.createFromScratch"), icon: "Edit", onClick: () => setCreating(true) },
+              {
+                label: t("list.createFromScratch"),
+                icon: "Edit",
+                onClick: () => setCreating(true),
+              },
               { divider: true },
               ...TEMPLATES.map((tp) => ({
                 label: tp,

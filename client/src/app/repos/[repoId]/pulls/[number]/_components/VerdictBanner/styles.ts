@@ -35,6 +35,21 @@ export const s = {
     color: "var(--text-secondary)",
     marginTop: 8,
   } satisfies CSSProperties,
+  /** Summary without a verdict row above it (PR Brief with no review). */
+  summaryOnly: {
+    fontSize: 14,
+    lineHeight: 1.55,
+    color: "var(--text-secondary)",
+    margin: 0,
+    whiteSpace: "pre-wrap",
+  } satisfies CSSProperties,
+  actions: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "flex-end",
+    gap: 8,
+    flexShrink: 0,
+  } satisfies CSSProperties,
   scoreCol: {
     display: "flex",
     flexDirection: "column",

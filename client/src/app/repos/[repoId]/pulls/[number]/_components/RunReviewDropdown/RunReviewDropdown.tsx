@@ -58,7 +58,14 @@ export function RunReviewDropdown({
         hint: a.enabled ? a.model : `${a.model} · disabled`,
         onClick: () => kick({ agentId: a.id }),
       }))
-    : [{ label: "No agents yet — create one", icon: "Plus", muted: true, onClick: () => router.push("/agents") }];
+    : [
+        {
+          label: "No agents yet — create one",
+          icon: "Plus",
+          muted: true,
+          onClick: () => router.push("/agents"),
+        },
+      ];
 
   const items: DropdownItemDef[] = [
     // Merged/closed PRs can still be reviewed (informational only); lead with a
@@ -78,7 +85,12 @@ export function RunReviewDropdown({
     { divider: true },
     ...agentItems,
     { divider: true },
-    { label: t("runReview.configureAgents"), icon: "Settings", muted: true, onClick: () => router.push("/agents") },
+    {
+      label: t("runReview.configureAgents"),
+      icon: "Settings",
+      muted: true,
+      onClick: () => router.push("/agents"),
+    },
   ];
 
   return (
@@ -91,7 +103,13 @@ export function RunReviewDropdown({
           title={warnMerged ? t("runReview.mergedTooltip") : undefined}
           style={warnMerged ? { opacity: 0.6 } : undefined}
         >
-          <Button kind={kind} size={size} iconRight="ChevronDown" icon="Sparkles" loading={run.isPending}>
+          <Button
+            kind={kind}
+            size={size}
+            iconRight="ChevronDown"
+            icon="Sparkles"
+            loading={run.isPending}
+          >
             {run.isPending ? t("runReview.running") : t("runReview.runReview")}
           </Button>
         </span>

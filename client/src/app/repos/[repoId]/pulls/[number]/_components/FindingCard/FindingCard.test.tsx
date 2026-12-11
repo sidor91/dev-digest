@@ -53,10 +53,16 @@ describe("FindingCard (smoke, both themes)", () => {
     renderWithIntl(<FindingCard f={FINDING} defaultExpanded />);
     const disclosure = screen.getByRole("button", { name: /Hardcoded Stripe secret key/ });
     expect(disclosure).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByText(FINDING.title).parentElement).toHaveStyle({ whiteSpace: "normal", overflow: "visible" });
+    expect(screen.getByText(FINDING.title).parentElement).toHaveStyle({
+      whiteSpace: "normal",
+      overflow: "visible",
+    });
     fireEvent.click(disclosure);
     expect(disclosure).toHaveAttribute("aria-expanded", "false");
-    expect(screen.getByText(FINDING.title).parentElement).toHaveStyle({ whiteSpace: "nowrap", overflow: "hidden" });
+    expect(screen.getByText(FINDING.title).parentElement).toHaveStyle({
+      whiteSpace: "nowrap",
+      overflow: "hidden",
+    });
     expect(screen.queryByText("src/config.ts:11")).not.toBeInTheDocument();
     disclosure.focus();
     fireEvent.click(disclosure);

@@ -50,8 +50,17 @@ export const s = {
   toolIcon: { color: "var(--warn)" } satisfies CSSProperties,
   toolName: { fontSize: 13 } satisfies CSSProperties,
   toolArgs: { color: "var(--text-muted)" } satisfies CSSProperties,
-  toolMeta: { marginLeft: "auto", fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
-  toolMs: { fontSize: 12, color: "var(--text-secondary)", width: 50, textAlign: "right" } satisfies CSSProperties,
+  toolMeta: {
+    marginLeft: "auto",
+    fontSize: 12,
+    color: "var(--text-muted)",
+  } satisfies CSSProperties,
+  toolMs: {
+    fontSize: 12,
+    color: "var(--text-secondary)",
+    width: 50,
+    textAlign: "right",
+  } satisfies CSSProperties,
   toolDetail: {
     padding: "10px 14px",
     fontSize: 12,
@@ -68,7 +77,12 @@ export const s = {
     marginBottom: 8,
     overflow: "hidden",
   } satisfies CSSProperties,
-  promptHead: { display: "flex", alignItems: "center", gap: 8, paddingRight: 12 } satisfies CSSProperties,
+  promptHead: {
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    paddingRight: 12,
+  } satisfies CSSProperties,
   promptExpand: {
     display: "flex",
     flex: 1,
@@ -83,9 +97,18 @@ export const s = {
     cursor: "pointer",
   } satisfies CSSProperties,
   promptDetail: { fontSize: 12, color: "var(--text-secondary)" } satisfies CSSProperties,
-  promptDot: (color: string): CSSProperties => ({ width: 7, height: 7, borderRadius: 2, background: color }),
+  promptDot: (color: string): CSSProperties => ({
+    width: 7,
+    height: 7,
+    borderRadius: 2,
+    background: color,
+  }),
   promptLabel: { fontSize: 13, fontWeight: 600 } satisfies CSSProperties,
-  promptToggle: { marginLeft: "auto", fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
+  promptToggle: {
+    marginLeft: "auto",
+    fontSize: 12,
+    color: "var(--text-muted)",
+  } satisfies CSSProperties,
   promptPre: {
     margin: 0,
     padding: "12px 14px",
@@ -97,6 +120,12 @@ export const s = {
     whiteSpace: "pre-wrap",
     maxHeight: 180,
     overflow: "auto",
+  } satisfies CSSProperties,
+
+  promptChildren: {
+    padding: "10px 12px 2px",
+    borderTop: "1px solid var(--border)",
+    background: "var(--bg-surface)",
   } satisfies CSSProperties,
 
   // ---- Stat ----
@@ -111,7 +140,12 @@ export const s = {
   statVal: { fontSize: 16, fontWeight: 700, marginTop: 4 } satisfies CSSProperties,
 
   // ---- TraceBody ----
-  configList: { display: "flex", flexDirection: "column", gap: 10, fontSize: 13 } satisfies CSSProperties,
+  configList: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 10,
+    fontSize: 13,
+  } satisfies CSSProperties,
   configModel: { color: "var(--accent-text)" } satisfies CSSProperties,
   configProvider: { color: "var(--text-secondary)" } satisfies CSSProperties,
   specsWrap: { display: "flex", gap: 6, flexWrap: "wrap" } satisfies CSSProperties,

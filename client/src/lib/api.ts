@@ -2,8 +2,7 @@
    All hooks build on `apiFetch`. Errors are normalized to ApiError so the
    error-UX taxonomy (toast/inline/full-screen) can branch on status. */
 
-export const API_BASE =
-  process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:3001";
+export const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:3001";
 
 export class ApiError extends Error {
   status: number;
@@ -37,7 +36,7 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
       `Cannot reach the DevDigest engine at ${API_BASE}. Is the API running?`,
       0,
       "network_error",
-      e
+      e,
     );
   }
 

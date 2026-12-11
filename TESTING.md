@@ -58,8 +58,11 @@ Docker is unavailable.
 and a `run` with a stubbed model → grounded findings. No DB / GitHub / FS.
 
 **e2e web** — see `e2e/README.md`. Deterministic agent-browser flows over the
-main journeys (boot → PR list → PR detail; agents) against a real seeded stack.
-No `chat`, no model key.
+main journeys (boot → PR list → PR detail; agents; skills; Project Context;
+Onboarding Tour, seeded tour only; PR Brief, seeded brief only) against
+a real seeded stack. The Project Context flows read a throwaway local copy built by
+`e2e/fixtures/create-context-checkout.sh` (see
+[e2e/README.md](e2e/README.md#fixture-checkout-for-flows-10-and-11)). No `chat`, no model key.
 
 **mcp** — the local MCP server, hermetic (loopback only). Use cases with stub
 ports, the API client against a fake HTTP API, drift of the server's response
@@ -82,7 +85,7 @@ seeded database with no provider key or GitHub token. See
 
 ```sh
 # per package
-cd client        && pnpm test           # + pnpm typecheck
+cd client        && pnpm test           # + pnpm typecheck, pnpm format:check, pnpm lint
 cd reviewer-core && npm test
 cd mcp           && npm run typecheck && npm test   # builds first; the API smoke is skipped
 
@@ -96,6 +99,67 @@ cd server && pnpm test                                          # both
 npm i -g agent-browser && agent-browser install
 cd e2e && npm install && npm test
 ```
+
+## Local verify script
+
+`scripts/verify.sh` runs the checks that CI would run for your change, so you
+can find failures before pushing. Run it from the repository root. It needs
+Node.js only; it installs nothing.
+
+```sh
+./scripts/verify.sh                  # changed files since the merge base with main
+./scripts/verify.sh --base <ref>     # compare with another base
+./scripts/verify.sh --integration    # also run the server integration tests (Docker)
+./scripts/verify.sh --all            # every check, not only those of the changed packages
+./scripts/verify.sh --verbose        # print full output instead of logging it
+./scripts/verify.sh --timeout 300    # kill a check after 300 seconds
+```
+
+**What it selects.** The changed files are the staged, unstaged, and untracked
+files plus the commits since the merge base with `--base` (default `main`).
+`scripts/verify.mjs` maps them to checks the way the `paths:` filters of
+`.github/workflows/*.yml` do, including dependent packages:
+
+- `client/` runs the client format check (`pnpm format:check`), lint (`pnpm lint`), typecheck, and tests.
+- `server/` runs the server typecheck and unit tests plus the
+  [Onion Architecture check](#onion-architecture) and its test.
+- `reviewer-core/` runs its typecheck and tests, and also the server checks,
+  because `server-unit.yml` lists `reviewer-core/**` (the server compiles
+  against `../reviewer-core/src`).
+- `server/src/vendor/shared/` also runs the reviewer-core checks, as in
+  `reviewer-core.yml`.
+- `e2e/` runs its typecheck only; `mcp/` runs its typecheck and tests when
+  `mcp/package.json` exists.
+- `.claude/`, `.codex/`, `AGENTS.md`, and `CLAUDE.md` run the
+  [agent configuration checks](#agent-configuration-checks); `.claude/hooks/`
+  and `.claude/agents/*.md` also run the hook tests, and `scripts/` runs
+  `scripts/*.test.mjs`.
+- Changes under `<package>/specs/` (not `e2e/specs/`) and `.scratch/` select
+  nothing, like the `!<package>/specs/**` filters.
+
+**Output.** Each check's output goes to
+`<os.tmpdir()>/devdigest-verify-<pid>/<check>.log`. A failed check prints a
+short excerpt and the log path; the run ends with a Markdown table of
+results. `--verbose` prints everything and writes no logs.
+
+**Timeout.** A check that runs longer than the timeout is killed with
+`SIGKILL` and reported as `FAIL (timed out after <n>s; log <path>)`. The
+timeout is `--timeout <seconds>`, else the `VERIFY_TIMEOUT_SECONDS`
+environment variable, else 900 seconds (15 minutes) per check.
+
+**Exit codes.**
+
+| Code | Meaning |
+|------|---------|
+| 0 | every check passed or was skipped |
+| 1 | a check failed or timed out |
+| 2 | the script could not start (bad option or timeout value, unknown `--base` ref, git error) |
+| 3 | a needed package has no `node_modules` and no check failed; the table shows the install command (`SETUP`) |
+
+**What it does not run.** Browser e2e (`e2e/` and `e2e-web.yml`) needs the full
+stack and stays a separate step (see [Running locally](#running-locally)).
+Server integration tests run only with `--integration`, because they need
+Docker.
 
 ## Conventions
 
@@ -113,7 +177,11 @@ cd e2e && npm install && npm test
   only `--url` / `--text` / `find` locators — never the AI `chat` command.
 - **CI is path-filtered per package.** Cross-package source aliases are encoded
   in each workflow's `paths:` (e.g. `reviewer-core/**` triggers `server-unit`
-  because the server type-checks against `../reviewer-core/src`).
+  because the server type-checks against `../reviewer-core/src`). Feature
+  specs in `client/specs/`, `server/specs/`, `reviewer-core/specs/`, and
+  `mcp/specs/` are excluded with `!<package>/specs/**`, so a spec-only change
+  runs no suite.
+  `e2e/specs/` holds test flows and stays in the filter.
 - **`server/clones/**` is runtime data** (git-ignored) and never collected by
   any suite.
 
@@ -135,3 +203,66 @@ The [baseline](server/architecture/known-violations.json) lists existing debt.
 Run `node server/architecture/check.mjs --report` to see all current violations.
 Remove entries as their violations are fixed. To detect added baseline entries,
 pass `--base <full-commit-sha>` for a local commit that contains the baseline.
+
+## Agent configuration checks
+
+The `spec-creator` role runs a PreToolUse hook that limits its writes to
+`docs/prd/`, `docs/specs/`, `docs/adr/`, and the existing `specs/` folders of
+`client`, `server`, `reviewer-core`, and `mcp` (not `e2e/specs/`, which holds
+executable browser flows). It accepts only absolute paths to
+Markdown files, and blocks `..` segments, symlink escapes, hidden files, agent
+instruction files such as `CLAUDE.md`, templates, folder READMEs, and settled
+ADRs. Run its test from the repository root after changing the hook or the
+role's frontmatter. It needs no dependencies, and no CI workflow runs it.
+
+```sh
+node --test .claude/hooks/spec-creator-write-guard.test.mjs
+```
+
+A structural test checks the project roles and the `/sdd` skill: the same
+roles in `.claude/agents/` and `.codex/agents/`, each role's Claude and Codex
+model in the role files and in the `.codex/agents/README.md` table, the
+skill's user-only frontmatter and links, and that `test-writer` is not in the
+default chain. For the `/sdd` workflow it also checks that the skill names
+`reviewer` and `scripts/verify.sh` and that its stages do not run
+`architecture-reviewer` or `plan-verifier`; that `implementation-planner`
+has the tools `Read, Grep, Glob, Bash, Write, Edit` and wires both its write
+guard and its Bash guard; that `spec-creator` and `implementation-planner`
+set `experimental: cacheTtl: 1h`; and that `scripts/verify.sh` is
+executable. Run it from the repository root after changing a role file,
+the role docs, or the skill. It needs no dependencies, and no CI workflow
+runs it.
+
+```sh
+node --test .claude/agent-config.test.mjs
+```
+
+The `implementation-planner` role has two PreToolUse hooks: a write guard and
+a Bash guard. It writes `.scratch/<slug>/plan.md` itself, so `planner-write-guard.mjs` accepts
+only that absolute path and blocks `..`, symlink escapes, and hidden segments
+other than `.scratch`. `planner-bash-guard.mjs` allows only a strict allowlist of
+read-only commands and options (`git` read subcommands, `ls`, `cat`, `head`,
+`tail`, `wc`, `pwd`; a single command or a `|` pipeline), and its tests keep
+each confirmed bypass as a regression case. Both load
+`.claude/hooks/guard-common.mjs`, shared with the `spec-creator` guard, and
+block when it is missing. Run all hook tests from the repository root:
+
+```sh
+node --test .claude/hooks/*.test.mjs
+```
+
+The tests of the scripts run the same way. `scripts/verify.test.mjs` covers
+the file-to-check selection, option parsing, exit codes, failure excerpts,
+the per-check timeout, and the changed-file collection (committed, staged,
+unstaged, untracked, deleted, and renamed files in a temporary Git
+repository) of `verify.mjs`. `scripts/sdd-usage.test.mjs` covers `sdd-usage.mjs`, which
+sums the token usage of a Claude Code session by role for `/sdd` runs (Claude
+Code transcripts only, not Codex). `scripts/sdd-preflight.test.mjs` covers
+`sdd-preflight.mjs`, which checks before an `/sdd` run that the session
+started in the checkout it works in, that the role hook scripts exist there,
+and that the named packages and tools are installed (temporary Git
+checkouts and transcripts). No CI workflow runs them.
+
+```sh
+node --test scripts/*.test.mjs
+```

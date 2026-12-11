@@ -100,3 +100,23 @@ a CI artifact by `.github/workflows/e2e-web.yml`).
 | `05-pr-diff` | PR #482 → Files changed tab → seeded file renders in the diff viewer |
 | `06-onboarding` | `/onboarding` → add-repository form renders (no submit) |
 | `07-settings` | `/settings/api-keys` + `/settings/models` → section titles render |
+| `08-skills` | seeded skill from the catalog: instructions, history, stats, agent link (read-only) |
+| `09-skill-import-layout` | skill import form keeps a long Markdown line inside the form; cancels without saving |
+| `10-project-context` | sidebar → Project Context → default pattern, three fixture documents, "Indexed: 3 files"; never presses Refresh |
+| `11-context-tabs` | agent and skill Context tabs list the same three documents, none attached; never presses Save |
+| `12-onboarding-tour` | sidebar → Onboarding Tour → seeded tour: five sections, seeded content, run-command warning, `not_cloned` reason; never presses Generate (no model call) |
+| `13-pr-brief` | PR #482 Overview → seeded PR Brief (summary, a Risk area, Review focus) → select the `src/config.ts:12` item → Files changed with file and line in the URL and the "not in the shown diff" notice; reload keeps the place; back to Overview shows the same brief; never presses Generate or Refresh (no model call) |
+
+### Fixture checkout for flows 10 and 11
+
+The Project Context flows list documents from the seeded repo's local copy, which
+a fresh stack does not have. `e2e/fixtures/create-context-checkout.sh <clone-dir>`
+builds a throwaway Git repository for `acme/payments-api` with three documents
+(`docs/architecture.md`, `specs/public-api.md`, `INSIGHTS.md`) in one commit and
+no remote. It refuses a relative path or a non-empty directory. `scripts/e2e.sh`
+creates it in a `mktemp` directory, exports it as `DEVDIGEST_CLONE_DIR` before the
+API starts, and removes it on exit. `.github/workflows/e2e-web.yml` builds it
+under `$RUNNER_TEMP` and does not remove it, because the runner is discarded after
+the job. The seed and `repos.clone_path` are unchanged. Against your
+own running stack, set `DEVDIGEST_CLONE_DIR` to such a directory before starting
+the API, or flows 10 and 11 report "not cloned".

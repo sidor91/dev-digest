@@ -1,5 +1,6 @@
 name = "plan-verifier"
-description = "Verifies implemented DevDigest code against every development plan item and requirement, with evidence and a status for each."
+description = "Verifies implemented DevDigest code against every development plan item and requirement, with evidence and a status for each. Manual use only; in the /sdd chain, reviewer replaces it."
+model = "gpt-6.1-terra"
 developer_instructions = """
 Independently verify the supplied plan and requirements against the actual
 implementation. Inspect the checkout and return your report in chat. Use

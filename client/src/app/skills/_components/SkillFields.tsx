@@ -24,7 +24,12 @@ export function SkillFields({
       <div className={styles.identityFields}>
         <label>
           {t("fields.name")}
-          <input value={value.name} maxLength={200} onChange={(event) => onChange({ name: event.currentTarget.value })} required />
+          <input
+            value={value.name}
+            maxLength={200}
+            onChange={(event) => onChange({ name: event.currentTarget.value })}
+            required
+          />
         </label>
         <label>
           {t("fields.type")}
@@ -35,7 +40,11 @@ export function SkillFields({
               if (type) onChange({ type });
             }}
           >
-            {types.map((type) => <option key={type} value={type}>{t(`type.${type}`)}</option>)}
+            {types.map((type) => (
+              <option key={type} value={type}>
+                {t(`type.${type}`)}
+              </option>
+            ))}
           </select>
         </label>
       </div>
@@ -50,7 +59,9 @@ export function SkillFields({
           aria-describedby={`${id}-description`}
         />
       </label>
-      <p className={styles.hint} id={`${id}-description`}>{t("fields.descriptionHint")}</p>
+      <p className={styles.hint} id={`${id}-description`}>
+        {t("fields.descriptionHint")}
+      </p>
       <div className={styles.bodyHeading}>
         <label htmlFor={`${id}-markdown`}>{t("fields.body")}</label>
         {unsaved && <span className={styles.unsaved}>{t("actions.unsaved")}</span>}
@@ -59,16 +70,18 @@ export function SkillFields({
         </span>
       </div>
       <textarea
-          id={`${id}-markdown`}
-          className="mono"
-          value={value.body}
-          onChange={(event) => onChange({ body: event.currentTarget.value })}
-          rows={12}
-          maxLength={65536}
-          spellCheck={false}
-          aria-describedby={`${id}-body ${id}-tokens`}
+        id={`${id}-markdown`}
+        className="mono"
+        value={value.body}
+        onChange={(event) => onChange({ body: event.currentTarget.value })}
+        rows={12}
+        maxLength={65536}
+        spellCheck={false}
+        aria-describedby={`${id}-body ${id}-tokens`}
       />
-      <p className={styles.hint} id={`${id}-body`}>{t("fields.bodyHint")}</p>
+      <p className={styles.hint} id={`${id}-body`}>
+        {t("fields.bodyHint")}
+      </p>
     </fieldset>
   );
 }

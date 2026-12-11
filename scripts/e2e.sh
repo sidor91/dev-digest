@@ -54,6 +54,7 @@ command -v agent-browser >/dev/null || \
 # --- teardown trap (installed before we start anything) ----------------------
 SERVER_PID=""
 WEB_PID=""
+CLONE_DIR=""
 # Recursively kill a process and all its descendants. `pnpm exec tsx` / `next dev`
 # spawn the real listener as a GRANDCHILD, so a plain `kill $PID` + `pkill -P`
 # leaves it orphaned (port stays bound). Walk the tree leaves-first instead.
@@ -77,6 +78,8 @@ cleanup() {
     [ -n "$pids" ] && kill $pids 2>/dev/null || true
   done
   docker rm -f "$PG_CONTAINER" >/dev/null 2>&1 || true
+  # Only the temp dir this run created by mktemp; never a real clone dir.
+  if [ -n "$CLONE_DIR" ]; then rm -rf "$CLONE_DIR" || true; fi
   exit "$code"
 }
 trap cleanup EXIT INT TERM
@@ -126,6 +129,16 @@ log "applying migrations (isolated db)"
 (cd server && pnpm db:migrate)
 log "seeding demo data (isolated db)"
 (cd server && pnpm db:seed)
+
+# --- local copy for the Project Context flows ---------------------------------
+# A throwaway checkout of the seeded repo in a temp clone dir, exported BEFORE
+# the API starts (it wins over server/.env and the ~/.devdigest/workspace
+# default). The seed, repos.clone_path and real local copies stay untouched.
+TMP_ROOT="${TMPDIR:-/tmp}"
+CLONE_DIR="$(mktemp -d "${TMP_ROOT%/}/devdigest-e2e-clones.XXXXXX")"
+export DEVDIGEST_CLONE_DIR="$CLONE_DIR"
+log "creating the Project Context fixture checkout in $CLONE_DIR"
+bash e2e/fixtures/create-context-checkout.sh "$CLONE_DIR"
 
 # --- API on :$API_PORT -------------------------------------------------------
 # tsx directly (not `pnpm start`, which needs a build; not `tsx watch`, to avoid

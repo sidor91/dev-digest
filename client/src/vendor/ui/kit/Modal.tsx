@@ -17,10 +17,24 @@ export function Modal({
   footer?: React.ReactNode;
 }) {
   return (
-    <div style={{ position: "fixed", inset: 0, display: "grid", placeItems: "center", zIndex: 50, padding: 28 }}>
+    <div
+      style={{
+        position: "fixed",
+        inset: 0,
+        display: "grid",
+        placeItems: "center",
+        zIndex: 50,
+        padding: 28,
+      }}
+    >
       <div
         onClick={onClose}
-        style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.5)", animation: "ddfadein .15s ease" }}
+        style={{
+          position: "absolute",
+          inset: 0,
+          background: "rgba(0,0,0,0.5)",
+          animation: "ddfadein .15s ease",
+        }}
       />
       <div
         role="dialog"
@@ -52,14 +66,22 @@ export function Modal({
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: 16, fontWeight: 700 }}>{title}</div>
             {subtitle && (
-              <div style={{ fontSize: 13, color: "var(--text-secondary)", marginTop: 2 }}>{subtitle}</div>
+              <div style={{ fontSize: 13, color: "var(--text-secondary)", marginTop: 2 }}>
+                {subtitle}
+              </div>
             )}
           </div>
           {onClose && <IconBtn icon="X" label="Close" onClick={onClose} />}
         </div>
         <div style={{ flex: 1, overflow: "auto" }}>{children}</div>
         {footer && (
-          <div style={{ borderTop: "1px solid var(--border)", padding: "16px 24px", background: "var(--bg-surface)" }}>
+          <div
+            style={{
+              borderTop: "1px solid var(--border)",
+              padding: "16px 24px",
+              background: "var(--bg-surface)",
+            }}
+          >
             {footer}
           </div>
         )}

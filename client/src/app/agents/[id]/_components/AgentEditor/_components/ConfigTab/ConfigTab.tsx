@@ -2,12 +2,25 @@
 
 import React from "react";
 import { useTranslations } from "next-intl";
-import { FormField, TextInput, SelectInput, SearchableSelect, Textarea, Toggle, Button } from "@devdigest/ui";
+import {
+  FormField,
+  TextInput,
+  SelectInput,
+  SearchableSelect,
+  Textarea,
+  Toggle,
+  Button,
+} from "@devdigest/ui";
 import type { Agent, CiFailOn, Provider, ReviewStrategy } from "@devdigest/shared";
 import { useUpdateAgent, useProviderModels } from "../../../../../../../lib/hooks/agents";
 import { useToast } from "../../../../../../../lib/toast";
 import { toModelOptions } from "../../../../../../../lib/model-label";
-import { CI_FAIL_ON_VALUES, OUTPUT_SCHEMA_VALUE, PROVIDER_OPTIONS, STRATEGY_VALUES } from "./constants";
+import {
+  CI_FAIL_ON_VALUES,
+  OUTPUT_SCHEMA_VALUE,
+  PROVIDER_OPTIONS,
+  STRATEGY_VALUES,
+} from "./constants";
 import { s } from "./styles";
 
 /** Config tab — name/description/provider/model/system-prompt + enabled toggle. */
@@ -49,8 +62,14 @@ export function ConfigTab({ agent }: { agent: Agent }) {
   const noModels = models !== undefined && models.length === 0;
 
   // Friendly labels for the strategy select (values come from constants).
-  const strategyOptions = STRATEGY_VALUES.map((v) => ({ value: v, label: t(`config.strategyOptions.${v}`) }));
-  const ciFailOnOptions = CI_FAIL_ON_VALUES.map((v) => ({ value: v, label: t(`config.ciFailOnOptions.${v}`) }));
+  const strategyOptions = STRATEGY_VALUES.map((v) => ({
+    value: v,
+    label: t(`config.strategyOptions.${v}`),
+  }));
+  const ciFailOnOptions = CI_FAIL_ON_VALUES.map((v) => ({
+    value: v,
+    label: t(`config.ciFailOnOptions.${v}`),
+  }));
 
   const save = () =>
     update.mutate(

@@ -32,6 +32,9 @@ const csp = [
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // `pnpm lint` runs ESLint with the suppressions in eslint-suppressions.json;
+  // the build's own lint pass would not read them.
+  eslint: { ignoreDuringBuilds: true },
   env: {
     NEXT_PUBLIC_API_BASE: API_BASE,
   },

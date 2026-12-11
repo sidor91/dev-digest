@@ -8,13 +8,24 @@ import {
   PrHistory,
   SmartDiff,
   Conformance,
-  Onboarding,
+  OnboardingTour,
+  OnboardingTourState,
+  OnboardingGenerateAccepted,
   EvalRun,
   MemoryItem,
   RunTrace,
   Settings,
   Repo,
   PrDetail,
+  ProjectContextList,
+  ProjectContextFile,
+  ContextAttachments,
+  AgentContextAttachments,
+  PrBrief,
+  PrBriefState,
+  ReviewFocusItem,
+  BriefInputs,
+  BriefErrorCode,
 } from '@devdigest/shared';
 
 /**
@@ -147,18 +158,13 @@ describe('AI contracts parse fixtures', () => {
     expect(d.groups[0]!.role).toBe('core');
   });
 
-  it('Conformance / Onboarding / EvalRun / MemoryItem', () => {
+  it('Conformance / EvalRun / MemoryItem', () => {
     expect(() =>
       Conformance.parse({
         spec_id: 's1',
         spec_title: 'Spec',
         items: [{ requirement: 'r', status: 'implemented' }],
         completeness_pct: 80,
-      }),
-    ).not.toThrow();
-    expect(() =>
-      Onboarding.parse({
-        sections: [{ kind: 'architecture', title: 'T', body: 'b', links: [] }],
       }),
     ).not.toThrow();
     expect(() =>
@@ -196,6 +202,63 @@ describe('AI contracts parse fixtures', () => {
       log: [{ t: '00.00', kind: 'info', msg: 'started' }],
     });
     expect(trace.tool_calls).toHaveLength(1);
+  });
+
+  describe('project context records (AC-37)', () => {
+    const base = {
+      config: { agent: 'Security Reviewer', model: 'gpt-4.1' },
+      stats: { duration_ms: 10, tokens_in: 1, tokens_out: 1, findings: 0, grounding: '0/0 passed' },
+      prompt_assembly: { system: 's', specs: '## Project context\n…', user: 'u' },
+      tool_calls: [],
+      raw_output: '{}',
+      memory_pulled: [],
+      specs_read: ['docs/architecture.md'],
+      log: [],
+    };
+    const projectContext = {
+      limit_tokens: 16000,
+      total_tokens: 120,
+      documents: [
+        {
+          path: 'docs/architecture.md',
+          origin: 'agent',
+          status: 'read',
+          version: 'head',
+          tokens: 120,
+          text: '<untrusted label="docs/architecture.md">\nrule\n</untrusted>',
+        },
+        {
+          path: 'specs/api.md',
+          origin: { skill_id: 'skill-1', skill_name: 'API rules' },
+          status: 'over_limit',
+          version: 'working_copy',
+          tokens: 20000,
+          text: null,
+        },
+        { path: 'docs/gone.md', origin: 'agent', status: 'missing', version: null, tokens: null, text: null },
+        { path: 'docs/bin.md', origin: 'agent', status: 'unreadable', version: 'head', tokens: null, text: null },
+      ],
+    };
+
+    it('keeps parsing a trace saved without per-document records', () => {
+      const trace = RunTrace.parse(base);
+      expect(trace.specs_read).toEqual(['docs/architecture.md']);
+      expect(trace.prompt_assembly.specs).toBe('## Project context\n…');
+      expect(trace.project_context).toBeUndefined();
+    });
+
+    it('parses per-document records with origin, status, version, tokens and text', () => {
+      const trace = RunTrace.parse({ ...base, project_context: projectContext });
+      expect(trace.project_context).toEqual(projectContext);
+    });
+
+    it('rejects an unknown document status or version', () => {
+      const [first] = projectContext.documents;
+      for (const document of [{ ...first, status: 'skipped' }, { ...first, version: 'base' }]) {
+        const result = RunTrace.safeParse({ ...base, project_context: { ...projectContext, documents: [document] } });
+        expect(result.success).toBe(false);
+      }
+    });
   });
 });
 
@@ -236,5 +299,246 @@ describe('platform DTOs', () => {
         commits: [],
       }),
     ).not.toThrow();
+  });
+});
+
+describe('project context API contracts', () => {
+  const repoId = '6f1c1d4e-8a2b-4c3d-9e0f-112233445566';
+  const document = {
+    path: 'server/docs/api.md',
+    name: 'api.md',
+    folder: 'server/docs',
+    type: 'docs',
+    bytes: 512,
+    tokens: 128,
+    used_by: 2,
+  };
+
+  it('parses both document list shapes', () => {
+    expect(ProjectContextList.parse({ status: 'not_cloned', pattern: '**/INSIGHTS.md', limit_tokens: 16000 }))
+      .toEqual({ status: 'not_cloned', pattern: '**/INSIGHTS.md', limit_tokens: 16000 });
+    const ready = {
+      status: 'ready',
+      pattern: '**/INSIGHTS.md',
+      limit_tokens: 16000,
+      scanned_at: '2026-12-06T10:00:00.000Z',
+      files: 2,
+      tokens_total: 128,
+      documents: [document, { ...document, path: 'notes.md', name: 'notes.md', folder: '', type: null, tokens: null }],
+    };
+    expect(ProjectContextList.parse(ready)).toEqual(ready);
+    expect(ProjectContextList.safeParse({ ...ready, documents: [{ ...document, type: 'adr' }] }).success).toBe(false);
+  });
+
+  it('parses a document preview without readable content', () => {
+    expect(ProjectContextFile.parse({ path: 'docs/a.md', content: null, tokens: null }))
+      .toEqual({ path: 'docs/a.md', content: null, tokens: null });
+  });
+
+  it('parses agent attachments with inherited rows', () => {
+    const body = {
+      attachments: [{ repo_id: repoId, path: 'docs/a.md' }],
+      inherited: [{ repo_id: repoId, path: 'specs/b.md', skill_id: repoId, skill_name: 'API rules' }],
+    };
+    expect(AgentContextAttachments.parse(body)).toEqual(body);
+  });
+
+  it('rejects attachments with a bad repository id, path or count', () => {
+    const invalid = [
+      [{ repo_id: 'not-a-uuid', path: 'docs/a.md' }],
+      [{ repo_id: repoId, path: '' }],
+      [{ repo_id: repoId, path: 'docs/\0a.md' }],
+      [{ repo_id: repoId, path: `docs/${'a'.repeat(1021)}` }],
+      Array.from({ length: 501 }, (_, i) => ({ repo_id: repoId, path: `docs/${i}.md` })),
+    ];
+    for (const attachments of invalid) {
+      expect(ContextAttachments.safeParse({ attachments }).success).toBe(false);
+    }
+    expect(ContextAttachments.safeParse({ attachments: [{ repo_id: repoId, path: `docs/${'a'.repeat(1019)}` }] }).success)
+      .toBe(true);
+  });
+});
+
+describe('Onboarding tour wire contract', () => {
+  const tour = () => ({
+    commit_sha: 'a'.repeat(40),
+    files_indexed: 120,
+    generated_at: '2026-12-07T10:00:00.000Z',
+    model: 'gpt-4o-mini',
+    tokens_in: 12000,
+    tokens_out: 900,
+    cost_usd: 0.0123,
+    architecture: { summary_md: '# Overview', diagram: 'flowchart LR\n  A --> B' },
+    critical_paths: [{ path: 'src/server.ts', importers: 7, reason: 'Boots the API' }],
+    run_steps: [{ folder: '', command: 'pnpm install', note: null, source_path: 'package.json' }],
+    reading_path: [{ path: 'src/server.ts', reason: null }],
+    first_tasks: [{ path: 'src/a.ts', line: 12, marker: 'TODO', text: 'TODO: tidy up' }],
+  });
+  const state = (over: Record<string, unknown> = {}) => ({
+    availability: { can_generate: true, reason: null },
+    generation: { status: 'idle', error: null },
+    out_of_date: false,
+    tour: tour(),
+    ...over,
+  });
+
+  it('parses a full OnboardingTour', () => {
+    expect(OnboardingTour).toBeDefined();
+    expect(OnboardingTour.safeParse(tour()).success).toBe(true);
+  });
+
+  it('parses an unknown cost (cost_usd null)', () => {
+    expect(OnboardingTour.safeParse({ ...tour(), cost_usd: null }).success).toBe(true);
+  });
+
+  it('parses the root folder as an empty string', () => {
+    const t = tour();
+    t.run_steps[0]!.folder = '';
+    expect(OnboardingTour.safeParse(t).success).toBe(true);
+  });
+
+  it('rejects a lower-case marker', () => {
+    const t = tour();
+    (t.first_tasks[0] as { marker: string }).marker = 'todo';
+    expect(OnboardingTour.safeParse(t).success).toBe(false);
+  });
+
+  it('rejects a sixth critical path', () => {
+    const t = tour();
+    t.critical_paths = Array.from({ length: 6 }, (_, i) => ({
+      path: `src/f${i}.ts`,
+      importers: i,
+      reason: null,
+    }));
+    expect(OnboardingTour.safeParse(t).success).toBe(false);
+  });
+
+  it('parses a page state with no tour and an unavailable reason', () => {
+    const s = state({
+      availability: { can_generate: false, reason: 'repo_intel_off' },
+      tour: null,
+    });
+    expect(OnboardingTourState.safeParse(s).success).toBe(true);
+  });
+
+  it('rejects an unknown availability reason', () => {
+    const s = state({ availability: { can_generate: false, reason: 'nope' } });
+    expect(OnboardingTourState.safeParse(s).success).toBe(false);
+  });
+
+  it('parses a failed generation with an error code and the accepted response', () => {
+    const generation = {
+      status: 'failed',
+      error: { code: 'missing_api_key', message: 'Add an API key in Settings.' },
+    };
+    expect(OnboardingTourState.safeParse(state({ generation })).success).toBe(true);
+    expect(OnboardingGenerateAccepted.safeParse({ generation }).success).toBe(true);
+    expect(
+      OnboardingGenerateAccepted.safeParse({
+        generation: { status: 'running', error: null },
+      }).success,
+    ).toBe(true);
+    expect(
+      OnboardingGenerateAccepted.safeParse({
+        generation: { status: 'failed', error: { code: 'bogus', message: 'x' } },
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe('PR Brief wire contract (AC-49)', () => {
+  const brief = () => ({
+    summary: 'Adds a token bucket rate limiter in front of the public router.',
+    risks: {
+      risks: [
+        {
+          kind: 'security',
+          title: 'Limiter keyed by a spoofable header',
+          explanation: 'The key comes from X-Forwarded-For.',
+          severity: 'high',
+          file_refs: ['src/middleware/rateLimit.ts', 'src/api/public/router.ts'],
+        },
+      ],
+    },
+    review_focus: [
+      { file: 'src/middleware/rateLimit.ts', line: 28, reason: 'Where the key is built' },
+    ],
+    intent: { intent: 'Rate limit the public API', in_scope: ['limiter'], out_of_scope: [] },
+    blast: { changed_symbols: [], downstream: [], summary: '0 symbols', degraded: true, reason: 'no_data' },
+    history: { history: [] },
+    inputs: {
+      used: [
+        { input: 'diff_stats', cut: false },
+        { input: 'document:docs/a.md', cut: true },
+      ],
+      missing: [
+        { input: 'intent', reason: 'not_generated' },
+        { input: 'blast_radius', reason: 'degraded:no_data' },
+        { input: 'linked_issue', reason: 'none' },
+        { input: 'documents', reason: 'none' },
+        { input: 'findings', reason: 'over_budget' },
+        { input: 'document:docs/b.md', reason: 'unavailable' },
+      ],
+    },
+    head_sha: 'a1b2c3d4e5f6',
+    generated_at: '2026-12-08T10:00:00.000Z',
+    model: 'gpt-4o-mini',
+    tokens_in: 8200,
+    tokens_out: 1300,
+    cost_usd: 0.014,
+  });
+
+  it('parses a full PrBrief', () => {
+    expect(PrBrief.safeParse(brief()).success).toBe(true);
+  });
+
+  it('parses a brief without an Intent or blast radius snapshot (null)', () => {
+    expect(PrBrief.safeParse({ ...brief(), intent: null, blast: null }).success).toBe(true);
+  });
+
+  it('rejects a brief without summary or review_focus', () => {
+    const { summary: _summary, ...noSummary } = brief();
+    const { review_focus: _focus, ...noFocus } = brief();
+    expect(PrBrief.safeParse(noSummary).success).toBe(false);
+    expect(PrBrief.safeParse(noFocus).success).toBe(false);
+  });
+
+  it('rejects a Review focus item on line 0', () => {
+    expect(ReviewFocusItem).toBeDefined();
+    expect(ReviewFocusItem.safeParse({ file: 'a.ts', line: 1, reason: 'r' }).success).toBe(true);
+    expect(ReviewFocusItem.safeParse({ file: 'a.ts', line: 0, reason: 'r' }).success).toBe(false);
+    const b = brief();
+    b.review_focus[0]!.line = 0;
+    expect(PrBrief.safeParse(b).success).toBe(false);
+  });
+
+  it('parses an unknown cost (cost_usd null)', () => {
+    expect(PrBrief.safeParse({ ...brief(), cost_usd: null }).success).toBe(true);
+  });
+
+  it('accepts document:<path> inputs and degraded:<blast reason> reasons, rejects unknown ones', () => {
+    expect(BriefInputs).toBeDefined();
+    const inputs = (missing: { input: string; reason: string }[]) => ({ used: [], missing });
+    expect(BriefInputs.safeParse(inputs([{ input: 'document:docs/a.md', reason: 'unavailable' }])).success).toBe(true);
+    expect(BriefInputs.safeParse(inputs([{ input: 'blast_radius', reason: 'degraded:no_data' }])).success).toBe(true);
+    expect(BriefInputs.safeParse(inputs([{ input: 'blast_radius', reason: 'degraded:unknown' }])).success).toBe(false);
+    expect(BriefInputs.safeParse(inputs([{ input: 'document:', reason: 'unavailable' }])).success).toBe(false);
+    expect(BriefInputs.safeParse(inputs([{ input: 'pr_history', reason: 'none' }])).success).toBe(false);
+    expect(BriefInputs.safeParse(inputs([{ input: 'intent', reason: 'stale' }])).success).toBe(false);
+  });
+
+  it('parses a PrBriefState with no brief and with a brief', () => {
+    expect(PrBriefState).toBeDefined();
+    expect(PrBriefState.safeParse({ brief: null, out_of_date: false, generating: false }).success).toBe(true);
+    expect(PrBriefState.safeParse({ brief: brief(), out_of_date: true, generating: true }).success).toBe(true);
+    expect(PrBriefState.safeParse({ brief: null, out_of_date: false }).success).toBe(false);
+  });
+
+  it('lists the brief error codes', () => {
+    expect(BriefErrorCode).toBeDefined();
+    for (const code of ['missing_api_key', 'provider_error', 'timeout', 'invalid_output', 'internal', 'already_generating']) {
+      expect(BriefErrorCode.safeParse(code).success).toBe(true);
+    }
+    expect(BriefErrorCode.safeParse('checkout_unavailable').success).toBe(false);
   });
 });

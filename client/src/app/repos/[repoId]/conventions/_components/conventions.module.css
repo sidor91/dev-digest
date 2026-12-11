@@ -16,14 +16,18 @@
   --accent-hover: #1d4fa9;
 }
 
-.header, .toolbar, .actions, .cardHeading {
+.header,
+.toolbar,
+.actions,
+.cardHeading {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;
 }
 
-.header, .toolbar {
+.header,
+.toolbar {
   justify-content: space-between;
   margin-bottom: 16px;
 }
@@ -36,17 +40,22 @@
   overflow-wrap: anywhere;
 }
 
-.header h1 span, .success a {
+.header h1 span,
+.success a {
   color: var(--accent-text);
 }
 
-.header p, .toolbar, .hint {
+.header p,
+.toolbar,
+.hint {
   margin-top: 3px;
   color: var(--text-secondary);
   font-size: 13px;
 }
 
-.list, .form, .edit {
+.list,
+.form,
+.edit {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 12px;
@@ -62,7 +71,10 @@
   background: var(--bg-elevated);
 }
 
-.cardBody { flex: 1; min-width: 0; }
+.cardBody {
+  flex: 1;
+  min-width: 0;
+}
 
 .cardHeading h2 {
   margin: 0;
@@ -113,9 +125,12 @@
   font-size: 12px;
 }
 
-.meter { width: 90px; }
+.meter {
+  width: 90px;
+}
 
-.error, .success {
+.error,
+.success {
   margin: 0 0 12px;
   padding: 9px 12px;
   border-radius: 7px;
@@ -132,8 +147,13 @@
   background: var(--crit-bg);
 }
 
-.success { color: var(--conventions-ok-text); background: var(--ok-bg); }
-.cardBody .error { margin: 10px 0 0; }
+.success {
+  color: var(--conventions-ok-text);
+  background: var(--ok-bg);
+}
+.cardBody .error {
+  margin: 10px 0 0;
+}
 
 .dialog {
   width: min(640px, calc(100% - 32px));
@@ -147,7 +167,9 @@
   color: var(--text-primary);
 }
 
-.dialog::backdrop { background: rgb(0 0 0 / 55%); }
+.dialog::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
 
 .dialog h2 {
   margin: 0 0 16px;
@@ -164,9 +186,13 @@
   border-radius: 7px;
 }
 
-.form legend { padding-inline: 4px; font-size: 13px; }
+.form legend {
+  padding-inline: 4px;
+  font-size: 13px;
+}
 
-.form label, .edit label {
+.form label,
+.edit label {
   display: grid;
   gap: 4px;
   font-size: 13px;
@@ -180,9 +206,14 @@
   overflow-wrap: anywhere;
 }
 
-.choice input { margin-top: 3px; accent-color: var(--accent); }
+.choice input {
+  margin-top: 3px;
+  accent-color: var(--accent);
+}
 
-.form input:not([type="checkbox"]), .form textarea, .edit textarea {
+.form input:not([type="checkbox"]),
+.form textarea,
+.edit textarea {
   width: 100%;
   min-width: 0;
   padding: 7px 9px;
@@ -192,12 +223,27 @@
   color: var(--text-primary);
 }
 
-.form textarea { resize: vertical; font-family: var(--font-mono), monospace; }
-.form .hint { margin: -8px 0 0; }
-.form .actions { justify-content: flex-end; }
-.edit { margin-top: 10px; }
+.form textarea {
+  resize: vertical;
+  font-family: var(--font-mono), monospace;
+}
+.form .hint {
+  margin: -8px 0 0;
+}
+.form .actions {
+  justify-content: flex-end;
+}
+.edit {
+  margin-top: 10px;
+}
 
 @media (max-width: 720px) {
-  .card { flex-direction: column; align-items: stretch; }
-  .cardActions { display: flex; flex-wrap: wrap; }
+  .card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .cardActions {
+    display: flex;
+    flex-wrap: wrap;
+  }
 }

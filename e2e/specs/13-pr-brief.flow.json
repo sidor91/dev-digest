@@ -1,0 +1,26 @@
+{
+  "name": "PR Brief on the Overview tab opens Files changed at a Review focus item",
+  "description": "From PR #482, the Overview tab shows the seeded PR Brief (summary, a Risk area, the Review focus list) read from storage. Selecting the src/config.ts:12 focus item switches to Files changed with the file and line in the URL; the seeded files have no patch, so the file card shows the 'Line 12 is not in the shown diff' notice. A reload keeps the same place, and going back to Overview shows the same stored brief with its Refresh button (the empty state would show Generate). Read-only: never presses Generate or Refresh, and the isolated stack has no model key, so no model call happens. Opening a file in a collapsed Smart Diff group (AC-43) is not exercised here: all four seeded files of PR #482 (src/middleware/ratelimit.ts, src/api/public/webhooks.ts, src/config.ts, src/api/users.ts) classify as core, so none sits in a collapsed docs or boilerplate group, and adding a docs file to the seed would change the demo PR for every other flow. That expansion is covered by client/src/app/repos/[repoId]/pulls/[number]/_components/DiffTab/DiffTab.test.tsx (SPEC-2026-12-08-pr-brief AC-12, AC-43, AC-50).",
+  "steps": [
+    { "cmd": ["open", "{BASE}/"], "label": "load the app root" },
+    { "cmd": ["wait", "--url", "/pulls"], "label": "land on the PR list" },
+    { "cmd": ["wait", "--text", "Add rate limiting to public API endpoints"], "label": "seeded PR title row is visible" },
+    { "cmd": ["find", "text", "Add rate limiting to public API endpoints", "click"], "label": "open the PR row" },
+    { "cmd": ["wait", "--url", "/pulls/482"], "label": "navigate to the PR detail route" },
+    { "cmd": ["wait", "section[aria-label='PR Brief']"], "label": "the PR Brief block renders on the Overview tab" },
+    { "cmd": ["wait", "--text", "Adds a token-bucket rate limiter to the public API endpoints."], "label": "the seeded summary renders" },
+    { "cmd": ["wait", "--text", "Secret key committed in config"], "label": "a seeded Risk area renders" },
+    { "cmd": ["wait", "ul[aria-label='Review focus — read these first']"], "label": "the Review focus list renders" },
+    { "cmd": ["find", "role", "button", "click", "--name", "src/config.ts:12"], "label": "select the src/config.ts:12 focus item" },
+    { "cmd": ["wait", "--url", "**tab=diff&file=src%2Fconfig.ts&line=12"], "label": "Files changed is active with the file and line in the URL" },
+    { "cmd": ["wait", "--text", "src/config.ts"], "label": "the target file card renders" },
+    { "cmd": ["wait", "--text", "Line 12 is not in the shown diff"], "label": "the file without a patch shows the line notice" },
+    { "cmd": ["reload"], "label": "reload the page" },
+    { "cmd": ["wait", "--url", "**tab=diff&file=src%2Fconfig.ts&line=12"], "label": "the URL keeps the file and line after reload" },
+    { "cmd": ["wait", "--text", "Line 12 is not in the shown diff"], "label": "the same file and notice render after reload" },
+    { "cmd": ["find", "role", "button", "click", "--name", "Overview", "--exact"], "label": "go back to the Overview tab" },
+    { "cmd": ["wait", "--url", "tab=overview"], "label": "Overview is active in the URL" },
+    { "cmd": ["wait", "--text", "Adds a token-bucket rate limiter to the public API endpoints."], "label": "the same stored summary renders" },
+    { "cmd": ["is", "visible", "button[aria-label='Refresh brief']"], "assert": { "stdoutIncludes": "true" }, "label": "the stored brief offers Refresh, not the empty state's Generate" }
+  ]
+}

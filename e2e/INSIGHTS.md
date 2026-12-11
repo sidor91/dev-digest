@@ -12,9 +12,19 @@ Record verified lessons from browser tests. Describe the symptom, cause, and reu
 
 ## Codebase Patterns
 
+- 2026-12-06 — Flows that list project context documents need a local copy of the seeded repo, which a fresh stack lacks (the page shows "not cloned"). `e2e/fixtures/create-context-checkout.sh` builds a throwaway Git repository in a `mktemp` directory that `scripts/e2e.sh` exports as `DEVDIGEST_CLONE_DIR` before the API starts; the seed and `repos.clone_path` stay unchanged. Flows 10 and 11 went from 9/11 passing without it to 11/11 with it. The script ignores the caller's Git configuration (`GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=/dev/null`) and fixes author and date so the commit is the same everywhere. Evidence in `e2e/fixtures/create-context-checkout.sh`, `scripts/e2e.sh`, `.github/workflows/e2e-web.yml`.
+
 ## Tool & Library Notes
 
+- 2026-12-07 — Reproducing a RED for a flow that depends on a merged UI task: `git checkout <task commit>^ -- client` (restore with `git checkout HEAD -- client`) before `./scripts/e2e.sh`. Flow 12 then passed the page-title and five section-title waits (the T9 shell) and failed on `wait --text src/middleware/ratelimit.ts` (T10 content), 11/12 flows; with the client restored it passed 12/12. Evidence in `e2e/specs/12-onboarding-tour.flow.json`.
+
+- 2026-12-06 — `agent-browser is checked <css>` prints `true` or `false`, so assert it with `stdoutIncludes`. `find role button ... --name Context` also matches longer names such as "Project Context"; add `--exact` for short names. Evidence in `e2e/specs/11-context-tabs.flow.json`.
+
+- 2026-12-08 — `agent-browser wait --text` matches the rendered text after CSS `text-transform`, so a `SectionLabel` or list heading styled uppercase never matches its source wording. `wait --text "PR Brief"` timed out while the screenshot showed "PR BRIEF" (12/13 flows). Wait on the accessible name with a CSS selector instead, e.g. `wait "section[aria-label='PR Brief']"` or `wait "ul[aria-label='…']"`; the run then passed 13/13. Evidence in `e2e/specs/13-pr-brief.flow.json`.
+
 ## Recurring Errors & Fixes
+
+- 2026-12-07 — `./scripts/e2e.sh` hung at "waiting for web :3100" with `EADDRINUSE` for :3100 and :3101 in its log, because an orphaned `next dev -p 3100` and API on :3101 from an earlier run of the same worktree were still listening (`lsof -nP -iTCP -sTCP:LISTEN | grep -E ":(3100|3101)"`). The script's readiness `curl` then talked to the stale server and never returned, and its cleanup trap would have killed whatever holds those ports. Check the ports first and run with the documented knobs `E2E_PG_PORT=5440 E2E_API_PORT=3201 E2E_WEB_PORT=3200 E2E_PG_CONTAINER=<other name>`; that run passed 12/12. Evidence in `scripts/e2e.sh` (`wait for web`, `cleanup`).
 
 ## Session Notes
 

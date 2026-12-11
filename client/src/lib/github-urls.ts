@@ -6,10 +6,7 @@ const HOST = "https://github.com";
 
 /** Encode a repo-relative path for a URL while keeping "/" separators. */
 function encPath(file: string): string {
-  return file
-    .split("/")
-    .map(encodeURIComponent)
-    .join("/");
+  return file.split("/").map(encodeURIComponent).join("/");
 }
 
 /** https://github.com/{owner}/{repo}/pull/{number} */

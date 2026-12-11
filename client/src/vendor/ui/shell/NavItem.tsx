@@ -32,7 +32,11 @@ export function NavItem({
           fontWeight: active ? 600 : 500,
           cursor: "pointer",
           position: "relative",
-          color: active ? "var(--text-primary)" : h ? "var(--text-primary)" : "var(--text-secondary)",
+          color: active
+            ? "var(--text-primary)"
+            : h
+              ? "var(--text-primary)"
+              : "var(--text-secondary)",
           background: active ? "var(--bg-hover)" : h ? "var(--bg-elevated)" : "transparent",
           transition: "background .12s, color .12s",
         }}

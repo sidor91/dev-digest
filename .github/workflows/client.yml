@@ -1,7 +1,7 @@
 # Client suite — Next.js web app (@devdigest/web).
-# Typecheck + component/unit tests (vitest + jsdom). Hermetic: no API, no DB,
-# no browser — fetch is mocked in the tests. The full-stack browser flow lives
-# in e2e-web.yml.
+# Prettier + ESLint + typecheck + component/unit tests (vitest + jsdom).
+# Hermetic: no API, no DB, no browser — fetch is mocked in the tests. The
+# full-stack browser flow lives in e2e-web.yml.
 name: client
 
 on:
@@ -10,10 +10,12 @@ on:
     paths:
       - 'client/**'
       - '.github/workflows/client.yml'
+      - '!client/specs/**'
   pull_request:
     paths:
       - 'client/**'
       - '.github/workflows/client.yml'
+      - '!client/specs/**'
 
 permissions:
   contents: read
@@ -43,6 +45,10 @@ jobs:
           cache-dependency-path: client/pnpm-lock.yaml
 
       - run: pnpm install --frozen-lockfile
+
+      - run: pnpm format:check
+
+      - run: pnpm lint
 
       - run: pnpm typecheck
 

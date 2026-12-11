@@ -31,3 +31,36 @@ describe("VerdictBanner (smoke)", () => {
     expect(screen.getByText(/1 findings · 1 blockers/)).toBeInTheDocument();
   });
 });
+
+describe("VerdictBanner without a review (PR Brief)", () => {
+  it("shows only the summary when the verdict is null: no verdict label, counts, or score", () => {
+    renderWithIntl(
+      <VerdictBanner
+        verdict={null}
+        summary="Adds a rate limiter."
+        score={null}
+        findingsCount={0}
+        blockers={0}
+      />,
+    );
+    expect(screen.getByText("Adds a rate limiter.")).toBeInTheDocument();
+    expect(screen.queryByText(/Request changes|Approve|Comment/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/findings/)).not.toBeInTheDocument();
+    expect(screen.queryByText("PR SCORE")).not.toBeInTheDocument();
+  });
+
+  it("renders the actions slot next to the summary", () => {
+    renderWithIntl(
+      <VerdictBanner
+        verdict="approve"
+        summary="Fine."
+        score={90}
+        findingsCount={0}
+        blockers={0}
+        actions={<button type="button">Refresh brief</button>}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Refresh brief" })).toBeInTheDocument();
+    expect(screen.getByText("Approve")).toBeInTheDocument();
+  });
+});
