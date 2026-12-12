@@ -1,0 +1,15 @@
+diff --git a/server/src/modules/blast/domain/score.ts b/server/src/modules/blast/domain/score.ts
+index eeeeeee..fffffff 100644
+--- a/server/src/modules/blast/domain/score.ts
++++ b/server/src/modules/blast/domain/score.ts
+@@ -1,8 +1,9 @@
+ export interface BlastRow {
+   id: string;
+   score: number;
+ }
+
++// Renamed locals for readability; behaviour unchanged.
+ export function summarize(rows: BlastRow[]) {
+-  return rows.map((r) => ({ id: r.id, score: r.score }));
++  return rows.map((row) => ({ id: row.id, score: row.score }));
+ }
