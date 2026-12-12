@@ -19,6 +19,7 @@ For each planning or implementation step, open only the implementation skills wh
 | DevDigest UI code placement, component composition, state ownership, or frontend module boundaries | [frontend-ui-architecture](frontend-ui-architecture/SKILL.md) |
 | React components, hooks, effects, or state management | [react-best-practices](react-best-practices/SKILL.md) |
 | React component or hook behavior that needs coverage, or changes to its tests | [react-testing-library](react-testing-library/SKILL.md) |
+| Unit tests in `*.test.ts`: the clock, cleanup, what to replace, the LLM, dynamic output, and assertion comments | [unit-testing](unit-testing/SKILL.md) |
 | Zod schemas, parsing, validation, or inferred contract types | [zod](zod/SKILL.md) |
 | Complex TypeScript types, TypeScript tooling, or TypeScript migrations | [typescript-expert](typescript-expert/SKILL.md) |
 | API endpoints, authentication, authorization, untrusted input, uploads, or secrets | [security](security/SKILL.md) for implementation guidance. In `/sdd`, the `reviewer` role runs the independent security review after implementation. |
