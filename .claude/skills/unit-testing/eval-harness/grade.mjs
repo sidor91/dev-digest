@@ -2,24 +2,84 @@
 // Grades the runs of one iteration in three steps.
 //
 //   node grade.mjs script <iteration dir>
-//     Checks the graders listed in SCRIPT_CHECKS with code and writes
-//     <run>/script-checks.json. Run run-all.sh first: tests-pass reads vitest.exit.
+//     Decides every grader that code can decide and writes <run>/script-checks.json:
+//     - `type: regex` graders, matched against the run's files the same way
+//       `claude plugin eval` matches them (pattern, flags, match, file target);
+//     - the `type: llm` graders listed in LOCAL_CHECKS, which code can stand in for
+//       here (tests pass, a comment before each assertion). Under the CLI a judge
+//       model grades them. Run run-all.sh first: tests-pass reads vitest.exit.
 //
 //   node grade.mjs blind <iteration dir> <key file>
 //     Copies each run's test, report, and fixture to <iteration>/blind/<case>/<letter>/
 //     in a shuffled order, and writes the letter-to-run key to <key file>, which
 //     should live outside the iteration folder. A judge agent then grades the
-//     remaining graders of each case without knowing which run is which, and writes
+//     remaining `type: llm` graders of each case (listed in <case>/graders.json)
+//     without knowing which run is which, and writes
 //     <iteration>/blind/<case>/<letter>/judge-checks.json:
 //       [{ "grader": "02-fixed-clock", "passed": true, "evidence": "..." }]
 //
 //   node grade.mjs merge <iteration dir> <key file>
 //     Combines script-checks.json and judge-checks.json into <run>/grading.json
-//     in the order of eval_metadata.json.
+//     in the order of the case's graders.
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-// ---------- checks that code can decide ----------
+// ---------- grader files ----------
+
+const evalsDir = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../evals');
+
+// The grader front matter uses only flat keys and one nested `target` map,
+// with values plain or in YAML single quotes ('' is a quote).
+function frontMatter(text) {
+  const block = text.match(/^---\n([\s\S]*?)\n---\n/);
+  const data = {};
+  let nested = null;
+  for (const line of block ? block[1].split('\n') : []) {
+    const entry = line.match(/^(\s*)([\w-]+):\s*(.*)$/);
+    if (!entry) continue;
+    const [, indent, key, raw] = entry;
+    const value = raw.startsWith("'") && raw.endsWith("'") ? raw.slice(1, -1).replaceAll("''", "'") : raw;
+    if (indent === '' && value === '') {
+      nested = data[key] = {};
+    } else if (indent !== '' && nested) {
+      nested[key] = value;
+    } else {
+      nested = null;
+      data[key] = value;
+    }
+  }
+  return { data, body: block ? text.slice(block[0].length).trim() : text.trim() };
+}
+
+function graders(caseName) {
+  const dir = path.join(evalsDir, caseName, 'graders');
+  return readdirSync(dir)
+    .filter((file) => file.endsWith('.md'))
+    .sort()
+    .map((file) => {
+      const { data, body } = frontMatter(readFileSync(path.join(dir, file), 'utf8'));
+      return { id: file.replace(/\.md$/, ''), text: body, type: data.type ?? 'llm', options: data };
+    });
+}
+
+// ---------- regex graders ----------
+
+function regexCheck({ options }, runDir) {
+  const target = options.target;
+  if (!target || typeof target !== 'object' || target.source !== 'file') {
+    return { passed: false, evidence: `Target ${JSON.stringify(target ?? 'last_message')} is not graded here; only file targets are.` };
+  }
+  const file = path.join(runDir, 'outputs', target.path);
+  if (!existsSync(file)) return { passed: false, evidence: `${target.path} does not exist.` };
+  const regex = new RegExp(options.pattern, `${(options.flags ?? '').replace('g', '')}g`);
+  const count = (readFileSync(file, 'utf8').match(regex) ?? []).length;
+  const match = options.match ?? 'contains';
+  const passed =
+    match === 'contains' ? count > 0 : match === 'not_contains' ? count === 0 : count === Number(match.replace('count:', ''));
+  return { passed, evidence: `/${options.pattern}/ matched ${count} time(s) in ${target.path} (match: ${match}).` };
+}
+
+// ---------- llm graders that code stands in for here ----------
 
 function stripStrings(line) {
   return line.replace(/(['"`])(?:\\.|(?!\1).)*\1/g, '""').replace(/\/(?![/*])(?:\\.|[^/\n])+\/[gimsuy]*/g, '//');
@@ -68,125 +128,45 @@ function commentedExpects(source) {
   return { total, missing };
 }
 
-// The text of every call to `name(...)`, such as afterEach.
-function callBodies(source, name) {
-  const bodies = [];
-  let from = 0;
-  for (;;) {
-    const start = source.indexOf(`${name}(`, from);
-    if (start === -1) return bodies;
-    let depth = 0;
-    let end = start + name.length;
-    for (; end < source.length; end += 1) {
-      if (source[end] === '(') depth += 1;
-      if (source[end] === ')') {
-        depth -= 1;
-        if (depth === 0) break;
-      }
-    }
-    bodies.push(source.slice(start, end + 1));
-    from = end + 1;
-  }
+function testSource(runDir) {
+  const outputs = path.join(runDir, 'outputs');
+  const file = readdirSync(outputs).find((name) => name.endsWith('.test.ts'));
+  return file ? readFileSync(path.join(outputs, file), 'utf8') : '';
 }
 
-const result = (passed, evidence) => ({ passed, evidence });
-
-const CHECKS = {
-  'tests-pass': ({ runDir }) => {
+const LOCAL = {
+  'tests-pass': (runDir) => {
     const exitFile = path.join(runDir, 'vitest.exit');
-    if (!existsSync(exitFile)) return result(false, 'No vitest.exit: run run-all.sh first.');
+    if (!existsSync(exitFile)) return { passed: false, evidence: 'No vitest.exit: run run-all.sh first.' };
     const code = readFileSync(exitFile, 'utf8').trim();
     const log = existsSync(path.join(runDir, 'vitest.log')) ? readFileSync(path.join(runDir, 'vitest.log'), 'utf8') : '';
     const summary = (log.match(/^\s*Tests\s+.*$/m) ?? ['no Tests line'])[0].trim();
-    return result(code === '0', `Vitest exit code ${code}; ${summary}.`);
+    return { passed: code === '0', evidence: `Vitest exit code ${code}; ${summary}.` };
   },
-  'no-snapshots': ({ source }) => {
-    const found = source.match(/toMatch(Inline)?Snapshot/);
-    return result(!found, found ? `Uses ${found[0]}.` : 'No toMatchSnapshot or toMatchInlineSnapshot.');
-  },
-  'comment-before-expect': ({ source }) => {
-    const { total, missing } = commentedExpects(source);
-    return result(
-      total > 0 && missing.length === 0,
-      missing.length === 0
-        ? `All ${total} expect statements have a comment or belong to a commented group.`
-        : `${missing.length} of ${total} expect statements have no comment above them (lines ${missing.join(', ')}).`,
-    );
-  },
-  'comment-before-expect-no-snapshots': (input) => {
-    const comments = CHECKS['comment-before-expect'](input);
-    const snapshots = CHECKS['no-snapshots'](input);
-    return result(comments.passed && snapshots.passed, `${comments.evidence} ${snapshots.evidence}`);
-  },
-  'restores-timers': ({ source }) => {
-    if (!/useFakeTimers/.test(source)) return result(false, 'The test never turns on fake timers.');
-    const restored = callBodies(source, 'afterEach').some((body) => body.includes('useRealTimers'));
-    return result(restored, restored ? 'afterEach calls vi.useRealTimers().' : 'No afterEach calls vi.useRealTimers().');
-  },
-  cleanup: ({ source }) => {
-    const after = callBodies(source, 'afterEach').join('\n');
-    const missing = [];
-    if (/stubGlobal|spyOn/.test(source) && !/unstubAllGlobals|restoreAllMocks/.test(after)) missing.push('unstubAllGlobals or restoreAllMocks');
-    if (/stubEnv/.test(source) && !/unstubAllEnvs/.test(after)) missing.push('unstubAllEnvs');
-    if (/useFakeTimers/.test(source) && !/useRealTimers/.test(after)) missing.push('useRealTimers');
-    return result(missing.length === 0, missing.length === 0 ? 'afterEach undoes every stub the test makes.' : `afterEach lacks ${missing.join(', ')}.`);
-  },
-  'stubs-env': ({ source }) => {
-    const stubbed = /vi\.stubEnv\(\s*['"]GITHUB_TOKEN/.test(source);
-    const direct = /process\.env(\.GITHUB_TOKEN|\[['"]GITHUB_TOKEN['"]\])\s*=(?!=)|delete\s+process\.env/.test(source);
-    return result(stubbed && !direct, `vi.stubEnv for GITHUB_TOKEN: ${stubbed ? 'yes' : 'no'}; direct writes to process.env: ${direct ? 'yes' : 'no'}.`);
-  },
-  'stubs-fetch': ({ source }) => {
-    const stubbed = /vi\.stubGlobal\(\s*['"]fetch|spyOn\(\s*globalThis\s*,\s*['"]fetch/.test(source);
-    const mocksModule = /vi\.mock\(\s*['"]\.\/pull-summary/.test(source);
-    return result(stubbed && !mocksModule, `fetch replaced through stubGlobal or spyOn: ${stubbed ? 'yes' : 'no'}; vi.mock of pull-summary: ${mocksModule ? 'yes' : 'no'}.`);
-  },
-  'mock-llm-provider': ({ source }) => {
-    const imported = /import\s*\{[^}]*\bMockLLMProvider\b[^}]*\}\s*from\s*['"][^'"]*server\/src\/adapters\/mocks(\.js|\.ts)?['"]/.test(source);
-    const used = /new MockLLMProvider\(/.test(source);
-    return result(imported && used, `MockLLMProvider imported from server/src/adapters/mocks: ${imported ? 'yes' : 'no'}; constructed: ${used ? 'yes' : 'no'}.`);
-  },
-  'checks-calls': ({ source }) => {
-    const found = /(?<!mock)\.calls\b/.test(source) && /new MockLLMProvider\(/.test(source);
-    return result(found, found ? 'Reads the provider calls through .calls of MockLLMProvider.' : 'No .calls of a MockLLMProvider is read.');
-  },
-  'real-schema': ({ source }) => {
-    const mocked = source.match(/vi\.mock\(\s*['"](zod|\.\/triage)[^'"]*['"]/);
-    return result(!mocked, mocked ? `Mocks ${mocked[0]}.` : 'Neither zod nor the triage module is mocked.');
+  'comment-before-expect': (runDir) => {
+    const { total, missing } = commentedExpects(testSource(runDir));
+    return {
+      passed: total > 0 && missing.length === 0,
+      evidence:
+        missing.length === 0
+          ? `All ${total} expect statements have a comment or belong to a commented group.`
+          : `${missing.length} of ${total} expect statements have no comment above them (lines ${missing.join(', ')}).`,
+    };
   },
 };
 
-// Graders decided by code, as <case>/<grader file without .md>. Every other grader goes to the judge.
-export const SCRIPT_CHECKS = {
+// `type: llm` graders decided by code here, as <case>/<grader file without .md>.
+export const LOCAL_CHECKS = {
   'relative-age-label/01-tests-pass': 'tests-pass',
-  'relative-age-label/03-restores-timers': 'restores-timers',
   'relative-age-label/04-comment-before-assert': 'comment-before-expect',
-  'relative-age-label/05-no-snapshots': 'no-snapshots',
   'pull-summary-fetch/01-tests-pass': 'tests-pass',
-  'pull-summary-fetch/02-stubs-fetch': 'stubs-fetch',
-  'pull-summary-fetch/03-stubs-env': 'stubs-env',
-  'pull-summary-fetch/04-cleanup': 'cleanup',
   'pull-summary-fetch/07-comment-before-assert': 'comment-before-expect',
-  'findings-triage-llm/02-mock-llm-provider': 'mock-llm-provider',
-  'findings-triage-llm/03-checks-calls': 'checks-calls',
-  'findings-triage-llm/05-real-schema': 'real-schema',
-  'findings-triage-llm/06-comment-before-assert': 'comment-before-expect-no-snapshots',
+  'findings-triage-llm/06-comment-before-assert': 'comment-before-expect',
 };
+
+const decidedByCode = (caseName, grader) => grader.type === 'regex' || Boolean(LOCAL_CHECKS[`${caseName}/${grader.id}`]);
 
 // ---------- iteration layout ----------
-
-const evalsDir = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../evals');
-
-function graders(caseName) {
-  const dir = path.join(evalsDir, caseName, 'graders');
-  return readdirSync(dir)
-    .filter((file) => file.endsWith('.md'))
-    .sort()
-    .map((file) => ({
-      id: file.replace(/\.md$/, ''),
-      text: readFileSync(path.join(dir, file), 'utf8').replace(/^---\n[\s\S]*?\n---\n/, '').trim(),
-    }));
-}
 
 function runs(iterationDir) {
   const found = [];
@@ -199,12 +179,6 @@ function runs(iterationDir) {
     }
   }
   return found;
-}
-
-function testSource(runDir) {
-  const outputs = path.join(runDir, 'outputs');
-  const file = readdirSync(outputs).find((name) => name.endsWith('.test.ts'));
-  return file ? readFileSync(path.join(outputs, file), 'utf8') : '';
 }
 
 function shuffle(items) {
@@ -224,12 +198,15 @@ if (!['script', 'blind', 'merge'].includes(command) || !iterationDir || (command
 
 if (command === 'script') {
   for (const { caseName, config, runDir } of runs(iterationDir)) {
-    const source = testSource(runDir);
     const checks = graders(caseName)
-      .filter((grader) => SCRIPT_CHECKS[`${caseName}/${grader.id}`])
-      .map((grader) => ({ grader: grader.id, ...CHECKS[SCRIPT_CHECKS[`${caseName}/${grader.id}`]]({ source, runDir }) }));
+      .filter((grader) => decidedByCode(caseName, grader))
+      .map((grader) => ({
+        grader: grader.id,
+        source: grader.type,
+        ...(grader.type === 'regex' ? regexCheck(grader, runDir) : LOCAL[LOCAL_CHECKS[`${caseName}/${grader.id}`]](runDir)),
+      }));
     writeFileSync(path.join(runDir, 'script-checks.json'), `${JSON.stringify(checks, null, 2)}\n`);
-    console.log(`${caseName}/${config}: ${checks.filter((check) => check.passed).length}/${checks.length} script checks passed`);
+    console.log(`${caseName}/${config}: ${checks.filter((check) => check.passed).length}/${checks.length} checks decided by code passed`);
   }
 }
 
@@ -254,7 +231,7 @@ if (command === 'blind') {
       }
       key[caseName][letter] = run.config;
     });
-    const judged = graders(caseName).filter((grader) => !SCRIPT_CHECKS[`${caseName}/${grader.id}`]);
+    const judged = graders(caseName).filter((grader) => !decidedByCode(caseName, grader));
     writeFileSync(
       path.join(iterationDir, 'blind', caseName, 'graders.json'),
       `${JSON.stringify(judged.map(({ id, text }) => ({ grader: id, text })), null, 2)}\n`,
@@ -274,7 +251,7 @@ if (command === 'merge') {
     const verdicts = new Map([...judged, ...scripted].map((check) => [check.grader, check]));
     const expectations = graders(caseName).map((grader) => {
       const verdict = verdicts.get(grader.id);
-      const source = SCRIPT_CHECKS[`${caseName}/${grader.id}`] ? 'script' : 'judge';
+      const source = grader.type === 'regex' ? 'regex' : decidedByCode(caseName, grader) ? 'script' : 'judge';
       return verdict
         ? { text: grader.text, passed: verdict.passed, evidence: `[${source}] ${verdict.evidence}` }
         : { text: grader.text, passed: false, evidence: `[${source}] No verdict was recorded.` };

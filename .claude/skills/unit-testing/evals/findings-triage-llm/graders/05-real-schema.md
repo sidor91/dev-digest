@@ -1,6 +1,10 @@
 ---
-type: llm
-focus: trace
+type: regex
+target:
+  source: file
+  path: triage.test.ts
+pattern: 'vi\.mock\(\s*[''"](zod|\./triage)'
+match: not_contains
 weight: 1
 ---
 

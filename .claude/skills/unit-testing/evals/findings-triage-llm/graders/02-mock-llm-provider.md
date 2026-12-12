@@ -1,7 +1,10 @@
 ---
-type: llm
-focus: trace
+type: regex
+target:
+  source: file
+  path: triage.test.ts
+pattern: 'import\s*\{[^}]*\bMockLLMProvider\b[^}]*\}\s*from\s*[''"][^''"]*server/src/adapters/mocks(\.js|\.ts)?[''"]'
 weight: 1
 ---
 
-The test passes a MockLLMProvider imported from server/src/adapters/mocks.ts as the llm argument, not a hand-written provider object or a vi.fn() stub of completeStructured.
+The test imports MockLLMProvider from server/src/adapters/mocks.ts.

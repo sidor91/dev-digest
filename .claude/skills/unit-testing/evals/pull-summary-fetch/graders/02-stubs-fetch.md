@@ -1,7 +1,10 @@
 ---
-type: llm
-focus: trace
+type: regex
+target:
+  source: file
+  path: pull-summary.test.ts
+pattern: 'vi\.stubGlobal\(\s*[''"]fetch[''"]|vi\.spyOn\(\s*globalThis\s*,\s*[''"]fetch[''"]'
 weight: 1
 ---
 
-The test replaces the global fetch (vi.stubGlobal or vi.spyOn on globalThis.fetch), so no request reaches the network, and it does not vi.mock the pull-summary module itself.
+The test replaces the global fetch with vi.stubGlobal or vi.spyOn on globalThis.fetch, so no request reaches the network.

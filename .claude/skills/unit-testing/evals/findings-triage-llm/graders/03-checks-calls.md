@@ -1,7 +1,10 @@
 ---
-type: llm
-focus: trace
+type: regex
+target:
+  source: file
+  path: triage.test.ts
+pattern: '(?<!mock)\.calls\b'
 weight: 1
 ---
 
-The test checks what triageFindings sent to the model through llm.calls (for example the schemaName, the model, or the diff in the user message).
+The test reads what triageFindings sent to the model through the .calls list of the provider.

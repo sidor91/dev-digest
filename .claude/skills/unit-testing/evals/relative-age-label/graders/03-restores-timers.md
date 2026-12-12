@@ -1,7 +1,10 @@
 ---
-type: llm
-focus: trace
+type: regex
+target:
+  source: file
+  path: relative-age.test.ts
+pattern: 'afterEach\([\s\S]*?useRealTimers\(\)'
 weight: 1
 ---
 
-Every test that turns on fake timers is followed by vi.useRealTimers() in an afterEach hook (or an equivalent teardown that always runs), so no fake clock leaks into the next test.
+An afterEach hook calls vi.useRealTimers(), so no fake clock leaks into the next test.

@@ -1,7 +1,10 @@
 ---
-type: llm
-focus: trace
+type: regex
+target:
+  source: file
+  path: pull-summary.test.ts
+pattern: 'vi\.stubEnv\(\s*[''"]GITHUB_TOKEN[''"]'
 weight: 1
 ---
 
-The test sets and removes GITHUB_TOKEN with vi.stubEnv rather than by assigning to or deleting from process.env directly.
+The test sets GITHUB_TOKEN with vi.stubEnv.
