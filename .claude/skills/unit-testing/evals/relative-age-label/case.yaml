@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: relative-age-label
+expected_outcome: |
+  relative-age.test.ts covers relativeAge and isStale on a fixed clock,
+  restores real timers after each test, puts a one-line behavior comment
+  before each assertion, uses no snapshots, and passes.
+context:
+  scaffold_script: place-files.sh

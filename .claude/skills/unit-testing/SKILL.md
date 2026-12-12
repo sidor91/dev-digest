@@ -7,6 +7,17 @@ description: Rules for DevDigest unit tests in `*.test.ts`. Use when writing or 
 
 These rules cover plain unit tests in `*.test.ts`. Integration tests in `*.it.test.ts` and browser flows in `e2e/` follow [TESTING.md](../../../TESTING.md). Every test in a file you write or change follows every rule below before you hand it off.
 
+## Cases to cover
+
+List the cases from the code's contract before writing any test, and cover every one of them. The rules after this section decide how each test is written, never how many cases there are.
+
+- Every branch and early return, and every failure path with its error message.
+- Both sides of every boundary: the exact limit and one step on each side.
+- Each kind of input the code treats differently: empty, blank, missing, and values that contain the code's own separators or delimiters.
+- Each outcome of a dependency: success, every error response the code handles, and a thrown error.
+
+A case that fails against the current code is a finding: keep its test and report the input and the suspected bug.
+
 ## Fixed clock
 
 A test whose code reads the current time runs on a fixed clock, so it gives the same result on every run and in every time zone.
@@ -65,4 +76,4 @@ expect(result.findings).toHaveLength(1);
 expect(result.findings[0].line).toBe(42);
 ```
 
-A group of `expect` calls that checks one behavior together shares one comment.
+A group of `expect` calls that checks one behavior together shares one comment. Several inputs with the same behavior fit an `it.each` table, whose `expect` carries one comment for the whole table.

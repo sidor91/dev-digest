@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: findings-triage-llm
+expected_outcome: |
+  triage.test.ts drives triageFindings with the repository's MockLLMProvider,
+  keeps the real Zod schema, checks what was sent to the model through
+  llm.calls, covers the empty diff, puts a one-line behavior comment before
+  each assertion, uses no snapshots, and passes.
+context:
+  scaffold_script: place-files.sh
