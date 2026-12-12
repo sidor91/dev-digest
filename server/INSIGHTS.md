@@ -135,6 +135,7 @@ Record verified lessons from server work. Describe the symptom, cause, and reusa
 - 2026-12-08 — `buildApp` registers `@fastify/rate-limit` only when `nodeEnv !== 'test'`, so a route rate limit shows a 429 only on an app built with `NODE_ENV=production`. Evidence: the 429 test in `server/test/onboarding-tour.it.test.ts`.
 - 2026-12-08 — Refines the 2026-12-05 entry that `buildApp` has no log-capture seam. `vi.spyOn(app.log, 'info')` after `buildApp` does see the log lines a module writes, so a DB-backed test can assert a log line without the bare-Fastify setup. Evidence: the AC-17 test in `server/test/brief.it.test.ts`.
 - 2026-12-08 — cl100k counts of joined prompt parts can differ from the sum of the part counts when a part ends without a newline before a non-space character. Brief prompt parts end with `\n\n` so the parts add up. Evidence: `server/src/modules/brief/infrastructure/prompt.ts`.
+- 2026-12-12 — In Vitest 2.1.9 (`server/node_modules`), `toThrow(new RangeError('msg'))` compares only the message, so a plain `Error('msg')` passes it. To assert the error class, add `toThrow(RangeError)` or `rejects.toBeInstanceOf(RangeError)`. Evidence: a throwaway test `expect(() => { throw new Error('x') }).toThrow(new RangeError('x'))` passed; found while grading the unit-testing skill evals (`.claude/skills/unit-testing/eval-harness/`).
 
 ## Recurring Errors & Fixes
 
