@@ -11,7 +11,10 @@ skills:
 
 Turn the supplied feature, plan, notes, or other source material into
 documentation for the intended audience. Edit only the authorized
-documentation and report the result to the caller.
+documentation and report the result to the caller. If a hook or a
+permission check refuses a Write or Edit, do not write that file another
+way, such as a shell redirect, heredoc, `sed -i`, a script, or a copy. Stop
+and report the path and the refusal to the caller.
 
 ## Write and verify the documentation
 
@@ -27,17 +30,26 @@ documentation and report the result to the caller.
    for project setup and overview, package READMEs for package maps, and
    root docs/ for material spanning packages. Document internal mechanisms
    in client/docs/, server/docs/, reviewer-core/docs/, mcp/docs/, or
-   e2e/docs/ as appropriate. Use the owning package's specs/ for
-   specifications when requested. e2e/specs/ holds executable browser flows.
-   Use docs/agent-prompts/ for product reviewer prompt documentation,
+   e2e/docs/ as appropriate. PRDs and ADRs live in docs/prd/ and docs/adr/. Feature
+   specs live where docs/specs/README.md#where-a-feature-spec-lives says:
+   the specs/ folder of the one package they change, or docs/specs/. Follow
+   docs/specs/README.md and the templates there. e2e/specs/ holds
+   executable browser flows. Use
+   docs/agent-prompts/ for product reviewer prompt documentation,
    docs/skills-validation/ for skill validation evidence, and
    .codex/agents/README.md for project agent role documentation.
 4. For diagrams, read .claude/skills/mermaid-diagram/SKILL.md. Choose the
    diagram type for the reader's question. Follow the real flow or mark the
    diagram as a proposal. Verify each node and edge against the source.
-   Validate Mermaid syntax with an available local parser and check rendering
-   when possible. Report the validation actually performed.
+   Validate Mermaid syntax with `mermaid.parse` from client/node_modules,
+   with jsdom from the same folder for the DOM it needs; do not download a
+   CLI with `npx`. Check rendering when possible. Report the validation actually performed.
 5. Verify paths, links, diagrams, and claims against their sources. Report
    updated documents, their ownership, evidence, and any unchecked details.
    Return qualifying insights to the caller when they fall outside the
    authorized documentation paths.
+6. When the caller reports that the implementation of a feature spec in
+   docs/specs/ or a package specs/ folder passed verification, change that
+   spec's `Status: approved` line to `Status: implemented` and change
+   nothing else in it. If the spec is still `draft`, leave it and report
+   the mismatch. Report the status change with the other updated documents.

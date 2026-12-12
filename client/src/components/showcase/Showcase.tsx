@@ -133,10 +133,19 @@ export function Gallery() {
           <div style={s.cardBody}>Elevated surface.</div>
         </Card>
         <div style={s.w280}>
-          <EmptyState icon="GitPullRequest" title="No pull requests" body="Refresh to sync from GitHub." cta="Add repo" />
+          <EmptyState
+            icon="GitPullRequest"
+            title="No pull requests"
+            body="Refresh to sync from GitHub."
+            cta="Add repo"
+          />
         </div>
         <div style={s.w300}>
-          <ErrorState title="Engine unreachable" body="Is the API running on :3001?" onRetry={() => {}} />
+          <ErrorState
+            title="Engine unreachable"
+            body="Is the API running on :3001?"
+            onRetry={() => {}}
+          />
         </div>
         <div style={s.skeletonStack}>
           <Skeleton height={16} />
@@ -147,7 +156,11 @@ export function Gallery() {
 
       <Group title="Markdown">
         <div style={s.w420}>
-          <Markdown>{"A finding with **bold**, `inline code`, and a [link](https://example.com).\n\n- one\n- two"}</Markdown>
+          <Markdown>
+            {
+              "A finding with **bold**, `inline code`, and a [link](https://example.com).\n\n- one\n- two"
+            }
+          </Markdown>
         </div>
       </Group>
 
@@ -184,7 +197,11 @@ export function Gallery() {
           />
         </div>
         <Dropdown
-          trigger={<Button kind="secondary" iconRight="ChevronDown">Menu</Button>}
+          trigger={
+            <Button kind="secondary" iconRight="ChevronDown">
+              Menu
+            </Button>
+          }
           items={[
             { label: "Run all", icon: "Play" },
             { divider: true },
@@ -221,7 +238,13 @@ export function Gallery() {
           <BarRow label="perf-agent" value={28} max={60} color="var(--ok)" suffix="28" />
         </div>
         <div style={s.w200}>
-          <MetricCard label="ACCEPT RATE" value="68" suffix="%" delta={0.04} trend={[0.6, 0.62, 0.65, 0.68]} />
+          <MetricCard
+            label="ACCEPT RATE"
+            value="68"
+            suffix="%"
+            delta={0.04}
+            trend={[0.6, 0.62, 0.65, 0.68]}
+          />
         </div>
       </Group>
 
@@ -250,7 +273,12 @@ export function Gallery() {
         </Drawer>
       )}
       {modal && (
-        <Modal title="Example Modal" subtitle="centered" onClose={() => setModal(false)} width={480}>
+        <Modal
+          title="Example Modal"
+          subtitle="centered"
+          onClose={() => setModal(false)}
+          width={480}
+        >
           <div style={s.modalBody}>Modal body content.</div>
         </Modal>
       )}

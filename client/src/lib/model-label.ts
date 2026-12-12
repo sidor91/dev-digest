@@ -18,12 +18,14 @@ export interface PricedModel {
 const fmt = (n: number) => (n === 0 ? "0" : n < 1 ? n.toFixed(3) : n.toFixed(2));
 
 /** Compact token-count formatter for the context window (e.g. 1048576 → "1M"). */
-const ctx = (n: number) => (n >= 1_000_000 ? `${Math.round(n / 1_000_000)}M` : `${Math.round(n / 1000)}k`);
+const ctx = (n: number) =>
+  n >= 1_000_000 ? `${Math.round(n / 1_000_000)}M` : `${Math.round(n / 1000)}k`;
 
 /** Build the model dropdown label: price + context window when available. */
 export function modelLabel(m: PricedModel): string {
   const parts: string[] = [];
-  if (m.pricing) parts.push(`$${fmt(m.pricing.promptPerM)}/$${fmt(m.pricing.completionPerM)} per 1M`);
+  if (m.pricing)
+    parts.push(`$${fmt(m.pricing.promptPerM)}/$${fmt(m.pricing.completionPerM)} per 1M`);
   if (m.contextLength) parts.push(`${ctx(m.contextLength)} ctx`);
   return parts.length ? `${m.id} — ${parts.join(" · ")}` : m.id;
 }

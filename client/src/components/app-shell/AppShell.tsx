@@ -7,7 +7,11 @@ import React from "react";
 import { AppFrame, CommandPalette, ShortcutsHelp, type Crumb } from "@devdigest/ui";
 import { useGlobalShortcuts, useShellCommands, useShellContext } from "./hooks";
 
-export function AppShell({ children, crumb, compactOnMobile }: {
+export function AppShell({
+  children,
+  crumb,
+  compactOnMobile,
+}: {
   children: React.ReactNode;
   crumb?: Crumb[];
   compactOnMobile?: boolean;

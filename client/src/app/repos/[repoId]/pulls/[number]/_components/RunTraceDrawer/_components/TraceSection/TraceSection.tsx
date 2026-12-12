@@ -22,7 +22,12 @@ export function TraceSection({
   const I = Icon[icon];
   return (
     <div style={s.section}>
-      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} style={s.sectionHead}>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        style={s.sectionHead}
+      >
         <I size={15} style={s.sectionIcon} />
         <span style={s.sectionTitle}>{title}</span>
         {right}

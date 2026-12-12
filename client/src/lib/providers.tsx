@@ -2,12 +2,7 @@
 "use client";
 
 import React from "react";
-import {
-  QueryClient,
-  QueryClientProvider,
-  QueryCache,
-  MutationCache,
-} from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, QueryCache, MutationCache } from "@tanstack/react-query";
 import { ThemeProvider } from "./theme";
 import { RepoProvider } from "./repo-context";
 import { ToastProvider, notify } from "./toast";
@@ -41,7 +36,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
         mutationCache: new MutationCache({
           onError: (err) => notify.error(errorMessage(err)),
         }),
-      })
+      }),
   );
   return (
     <QueryClientProvider client={qc}>

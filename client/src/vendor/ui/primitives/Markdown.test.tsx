@@ -22,7 +22,11 @@ describe("Markdown", () => {
   });
 
   it("drops dangerous link schemes", () => {
-    render(<Markdown>{"[a](javascript:alert(1)) [b](data:text/html,<b>x</b>) [c](vbscript:x)"}</Markdown>);
+    render(
+      <Markdown>
+        {"[a](javascript:alert(1)) [b](data:text/html,<b>x</b>) [c](vbscript:x)"}
+      </Markdown>,
+    );
     const els = screen.queryAllByText(/^[abc]$/);
     expect(els).toHaveLength(3);
     for (const el of els) {

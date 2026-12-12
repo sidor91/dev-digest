@@ -32,16 +32,15 @@ export function PrDetailHeader({
     onRunStart();
   }, [onRunStart]);
 
-  const handleRunsStarted = useCallback((ids: string[]) => {
-    onRunsStarted(ids);
-  }, [onRunsStarted]);
+  const handleRunsStarted = useCallback(
+    (ids: string[]) => {
+      onRunsStarted(ids);
+    },
+    [onRunsStarted],
+  );
 
   const statusColor =
-    pr.status === "merged"
-      ? "var(--ok)"
-      : pr.status === "closed"
-        ? "var(--stale)"
-        : "var(--warn)";
+    pr.status === "merged" ? "var(--ok)" : pr.status === "closed" ? "var(--stale)" : "var(--warn)";
 
   return (
     <div style={s.root}>
@@ -83,9 +82,7 @@ export function PrDetailHeader({
             size="sm"
             icon="ExternalLink"
             disabled={!githubUrl}
-            onClick={() =>
-              githubUrl && window.open(githubUrl, "_blank", "noopener,noreferrer")
-            }
+            onClick={() => githubUrl && window.open(githubUrl, "_blank", "noopener,noreferrer")}
           >
             View on GitHub
           </Button>
@@ -103,8 +100,8 @@ export function PrDetailHeader({
         <div style={s.staleBanner}>
           <Icon.AlertTriangle size={13} style={{ color: "var(--warn)", flexShrink: 0 }} />
           <span>
-            This PR is already {pr.status} — running a review is informational and won't affect the
-            merged code.
+            This PR is already {pr.status} — running a review is informational and won&apos;t affect
+            the merged code.
           </span>
         </div>
       )}
@@ -114,7 +111,12 @@ export function PrDetailHeader({
         pad="0"
         tabs={[
           { key: "overview", label: "Overview", icon: "FileText" },
-          { key: "findings", label: "Agent runs", icon: "AlertOctagon", count: findingsCount || undefined },
+          {
+            key: "findings",
+            label: "Agent runs",
+            icon: "AlertOctagon",
+            count: findingsCount || undefined,
+          },
           { key: "diff", label: "Files changed", icon: "Code", count: pr.files_count },
         ]}
       />

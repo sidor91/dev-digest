@@ -148,6 +148,20 @@
       "when": 1796385045246,
       "tag": "0020_repo_name_case",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796582979911,
+      "tag": "0021_context_attachments",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796678482410,
+      "tag": "0022_onboarding_tour",
+      "breakpoints": true
     }
   ]
 }

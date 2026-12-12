@@ -35,7 +35,11 @@ export function Markdown({ children }: { children?: string | null }) {
         urlTransform={safeUrlTransform}
         components={{
           img: ({ alt, src }) => (
-            <span className="mono" data-testid="md-image-placeholder" style={{ color: "var(--text-secondary)" }}>
+            <span
+              className="mono"
+              data-testid="md-image-placeholder"
+              style={{ color: "var(--text-secondary)" }}
+            >
               [image{alt ? `: ${alt}` : ""}]{typeof src === "string" && src ? ` (${src})` : ""}
             </span>
           ),

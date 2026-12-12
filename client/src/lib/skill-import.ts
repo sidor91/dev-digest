@@ -4,7 +4,8 @@ import { isMap, parseDocument } from "yaml";
 const MAX_MARKDOWN_BYTES = 64 * 1024;
 const MAX_ARCHIVE_BYTES = 5 * 1024 * 1024;
 const MARKDOWN_TOO_LARGE = "The skill Markdown must be 64 KiB or smaller.";
-const SKILL_ENTRY_REQUIRED = "The ZIP must contain exactly one SKILL.md. Upload the desired Markdown file separately.";
+const SKILL_ENTRY_REQUIRED =
+  "The ZIP must contain exactly one SKILL.md. Upload the desired Markdown file separately.";
 
 type SkillPreview = Pick<Skill, "name" | "description" | "type" | "body">;
 
@@ -55,19 +56,26 @@ async function readArchive(bytes: Uint8Array): Promise<string> {
     const decoder = new TextDecoder("utf-8", { fatal: true });
     let size = 0;
     let text = "";
-    await entry.getData(new WritableStream<Uint8Array>({
-      write(chunk) {
-        size += chunk.byteLength;
-        if (size > MAX_MARKDOWN_BYTES) throw new Error(MARKDOWN_TOO_LARGE);
-        text += decoder.decode(chunk, { stream: true });
-      },
-    }));
+    await entry.getData(
+      new WritableStream<Uint8Array>({
+        write(chunk) {
+          size += chunk.byteLength;
+          if (size > MAX_MARKDOWN_BYTES) throw new Error(MARKDOWN_TOO_LARGE);
+          text += decoder.decode(chunk, { stream: true });
+        },
+      }),
+    );
     return text + decoder.decode();
   } catch (cause) {
-    if (cause instanceof Error && [SKILL_ENTRY_REQUIRED, MARKDOWN_TOO_LARGE].includes(cause.message)) {
+    if (
+      cause instanceof Error &&
+      [SKILL_ENTRY_REQUIRED, MARKDOWN_TOO_LARGE].includes(cause.message)
+    ) {
       throw cause;
     }
-    throw new Error("Could not read SKILL.md from the ZIP. Upload a valid ZIP or the Markdown file separately.");
+    throw new Error(
+      "Could not read SKILL.md from the ZIP. Upload a valid ZIP or the Markdown file separately.",
+    );
   } finally {
     await reader.close();
   }
@@ -93,5 +101,8 @@ export async function readSkillFile(file: File): Promise<SkillPreview> {
     }
   }
   if (text.includes("\0")) throw new Error("The selected skill must contain plain Markdown text.");
-  return parseMarkdown(text, file.name.slice(0, -(extension.length + 1)).trim() || "Untitled skill");
+  return parseMarkdown(
+    text,
+    file.name.slice(0, -(extension.length + 1)).trim() || "Untitled skill",
+  );
 }

@@ -2,6 +2,10 @@ import 'dotenv/config';
 import { z } from 'zod';
 import { homedir } from 'node:os';
 import { join, isAbsolute, resolve } from 'node:path';
+import {
+  InvalidProjectContextPatternError,
+  parsePatterns,
+} from '../modules/project-context/domain/patterns.js';
 
 /**
  * Central, zod-validated environment config. Loaded once at startup.
@@ -45,6 +49,25 @@ const EnvSchema = z.object({
     (v) => (v === '' ? undefined : v),
     z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).optional(),
   ),
+  // Project context discovery: globs separated by whitespace (a glob may hold
+  // commas). Empty or unset gives the defaults; an invalid glob stops startup.
+  PROJECT_CONTEXT_PATTERN: z
+    .string()
+    .optional()
+    .transform((raw, ctx) => {
+      try {
+        return parsePatterns(raw);
+      } catch (error) {
+        if (!(error instanceof InvalidProjectContextPatternError)) throw error;
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: error.message });
+        return z.NEVER;
+      }
+    }),
+  // Per-run token limit for the combined project context documents.
+  PROJECT_CONTEXT_MAX_TOKENS: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z.coerce.number().int().positive().default(16000),
+  ),
 });
 
 export type AppConfig = {
@@ -78,6 +101,10 @@ export type AppConfig = {
    * EXACTLY like the ripgrep-only baseline.
    */
   repoIntelEnabled: boolean;
+  /** Globs that select project context documents (PROJECT_CONTEXT_PATTERN). */
+  projectContextPatterns: string[];
+  /** Per-run token limit for project context documents (PROJECT_CONTEXT_MAX_TOKENS). */
+  projectContextMaxTokens: number;
 };
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -108,6 +135,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     webOrigin: `http://localhost:${parsed.WEB_PORT}`,
     embeddingsEnabled: parsed.EMBEDDINGS_ENABLED === 'true',
     repoIntelEnabled: parsed.REPO_INTEL_ENABLED !== 'false',
+    projectContextPatterns: parsed.PROJECT_CONTEXT_PATTERN,
+    projectContextMaxTokens: parsed.PROJECT_CONTEXT_MAX_TOKENS,
   };
 }
 

@@ -33,9 +33,12 @@ import type {
   BlastCallerRow,
   BlastChangedSymbol,
   BlastResult,
+  EndpointFileRow,
   FileRankRow,
+  ImportEdgeRow,
   IndexResult,
   IndexState,
+  RankedFileRow,
   RefRow,
   RepoIntel,
   RepoMapResult,
@@ -699,6 +702,26 @@ export class RepoIntelService implements RepoIntel {
       paths.push(chain);
     }
     return paths;
+  }
+
+  /** Every ranked file (rank DESC, path ASC) — onboarding tour. `[]` when the flag is off. */
+  async getRankedFiles(repoId: string): Promise<RankedFileRow[]> {
+    if (!this.container.config.repoIntelEnabled) return [];
+    return this.repo.getAllRankedPaths(repoId);
+  }
+
+  /** Every import edge of the repo — onboarding tour. `[]` when the flag is off. */
+  async getImportEdges(repoId: string): Promise<ImportEdgeRow[]> {
+    if (!this.container.config.repoIntelEnabled) return [];
+    const edges = await this.repo.getEdges(repoId);
+    return edges.map((e) => ({ from: e.fromFile, to: e.toFile }));
+  }
+
+  /** Files with endpoint facts — onboarding tour. `[]` when the flag is off. */
+  async getEndpointFiles(repoId: string): Promise<EndpointFileRow[]> {
+    if (!this.container.config.repoIntelEnabled) return [];
+    const rows = await this.repo.getEndpointFacts(repoId);
+    return rows.map((r) => ({ path: r.filePath, endpoints: r.endpoints }));
   }
 }
 

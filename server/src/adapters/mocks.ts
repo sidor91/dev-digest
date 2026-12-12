@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { z } from 'zod';
 import type {
   LLMProvider,
@@ -19,6 +20,7 @@ import type {
   IssueMeta,
   GitClient,
   GitFileReadOptions,
+  GitTreeFile,
   CloneOptions,
   UnifiedDiff,
   BlameLine,
@@ -250,6 +252,14 @@ export interface MockGitOptions {
   head?: string;
   /** Head `currentHead()` returns AFTER `sync()` runs — simulates fetch+reset advancing HEAD. */
   syncedHead?: string;
+  /** Paths committed as symlinks or submodules: never listed, reported unreadable on read. */
+  nonRegular?: string[];
+}
+
+/** Git's blob object ID for `content`, as `git hash-object` computes it. */
+function gitBlobId(content: string): string {
+  const bytes = Buffer.from(content);
+  return createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
 }
 
 export class MockGitClient implements GitClient {
@@ -298,17 +308,33 @@ export class MockGitClient implements GitClient {
     return this.opts.files?.[path] ?? '';
   }
 
+  async listFilesAt(): Promise<GitTreeFile[]> {
+    return Object.entries(this.opts.files ?? {}).map(([path, content]) => ({
+      path,
+      blob: gitBlobId(content),
+      bytes: Buffer.byteLength(content),
+    }));
+  }
+
   async readFilesAt(
     _repo: RepoRef,
     _sha: string,
     paths: string[],
-    { limit, maxBytes, accept, onFileOverLimit }: GitFileReadOptions,
+    { limit, maxBytes, accept, onFileOverLimit, onFileUnreadable }: GitFileReadOptions,
   ): Promise<Map<string, string>> {
     const files = paths.flatMap((path) => {
+      if (this.opts.nonRegular?.includes(path)) {
+        onFileUnreadable?.(path);
+        return [];
+      }
       const content = this.opts.files?.[path];
-      if (!content?.trim() || content.includes('\0')) return [];
+      if (content === undefined) return [];
       if (Buffer.byteLength(content) > maxBytes) {
         onFileOverLimit?.(path);
+        return [];
+      }
+      if (!content.trim() || content.includes('\0')) {
+        onFileUnreadable?.(path);
         return [];
       }
       if (accept && !accept(path, content)) return [];

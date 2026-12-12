@@ -458,6 +458,32 @@ export class RepoIntelRepository {
       .limit(limit);
   }
 
+  /** Every `file_rank` row for a repo: rank DESC, then path ASC (onboarding tour). */
+  async getAllRankedPaths(repoId: string): Promise<Array<{ path: string; rank: number }>> {
+    return this.db
+      .select({ path: t.fileRank.filePath, rank: t.fileRank.rank })
+      .from(t.fileRank)
+      .where(eq(t.fileRank.repoId, repoId))
+      .orderBy(desc(t.fileRank.rank), asc(t.fileRank.filePath));
+  }
+
+  /** Files with at least one endpoint fact (cron-only rows are excluded). */
+  async getEndpointFacts(
+    repoId: string,
+  ): Promise<Array<{ filePath: string; endpoints: string[] }>> {
+    const rows = await this.db
+      .select({ filePath: t.fileFacts.filePath, endpoints: t.fileFacts.endpoints })
+      .from(t.fileFacts)
+      .where(
+        and(
+          eq(t.fileFacts.repoId, repoId),
+          sql`jsonb_array_length(${t.fileFacts.endpoints}) > 0`,
+        ),
+      )
+      .orderBy(asc(t.fileFacts.filePath));
+    return rows.map((r) => ({ filePath: r.filePath, endpoints: (r.endpoints as string[]) ?? [] }));
+  }
+
   /** Repo-map candidates: symbols with a signature, joined to rank, ordered. */
   async getRepoMapCandidates(repoId: string): Promise<RepoMapCandidateRow[]> {
     return this.db

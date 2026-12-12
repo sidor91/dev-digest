@@ -5,6 +5,7 @@ import { constants } from 'node:fs';
 import type {
   GitClient,
   GitFileReadOptions,
+  GitTreeFile,
   RepoRef,
   CloneOptions,
   UnifiedDiff,
@@ -45,12 +46,20 @@ const PASSTHROUGH_ENV = [
   'GIT_SSL_CAINFO',
 ] as const;
 
+/**
+ * Longest a PR head fetch may run before its Git process is killed. A stalled
+ * remote otherwise keeps the process, and any lock it holds in the clone, alive.
+ */
+export const PULL_HEAD_FETCH_TIMEOUT_MS = 30_000;
+
 export interface SimpleGitClientOptions {
   /**
    * Resolves the GitHub token for network operations (clone/fetch). Read on
    * every call so a token saved in Settings applies without a restart.
    */
   getToken?: () => Promise<string | undefined>;
+  /** Deadline for `fetchPullHead`; defaults to `PULL_HEAD_FETCH_TIMEOUT_MS`. */
+  pullHeadFetchTimeoutMs?: number;
 }
 
 /** A repo ref whose owner/name is not a plain directory name. */
@@ -78,8 +87,11 @@ const ALLOWED_GIT_ENV = [
  *  major blocks, config keys outside its known-safe list). */
 const ALLOWED_GIT_CONFIG = ['core.symlinks'];
 
-/** Build an isolated, non-interactive Git instance with optional GitHub auth. */
-function gitAt(baseDir: string, token?: string): SimpleGit {
+/**
+ * Build an isolated, non-interactive Git instance with optional GitHub auth.
+ * When `abort` fires, simple-git kills the running Git process and rejects.
+ */
+function gitAt(baseDir: string, token?: string, abort?: AbortSignal): SimpleGit {
   const env: Record<string, string> = {
     GIT_TERMINAL_PROMPT: '0',
     GCM_INTERACTIVE: 'never',
@@ -98,8 +110,29 @@ function gitAt(baseDir: string, token?: string): SimpleGit {
     baseDir,
     allowEnvironment: ALLOWED_GIT_ENV,
     allowConfig: ALLOWED_GIT_CONFIG,
+    ...(abort && { abort }),
   }).env(env);
 }
+
+/**
+ * A full SHA-1 or SHA-256 object ID. Git accepts either hex case. Shared by
+ * `listFilesAt` and `readFilesAt` so a page that lists a tree can also read it.
+ */
+const FULL_SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i;
+
+/**
+ * One `ls-tree -l -z` entry for a regular file: mode 100644 or 100755 and
+ * object type blob. Groups: blob ID, size in bytes, path.
+ */
+const REGULAR_TREE_ENTRY = /^100(?:644|755) blob ([0-9a-f]{40}(?:[0-9a-f]{24})?) +([0-9]+)\t([\s\S]+)$/;
+
+/**
+ * One `ls-tree -l -z` entry that is neither a regular file nor a folder: a
+ * symlink (120000 blob) or a submodule (160000 commit). Group: path. Folders
+ * are left out because `ls-tree` lists a folder pathspec only when no other
+ * pathspec in the same call lies inside it.
+ */
+const NON_REGULAR_FILE_ENTRY = /^(?:120000 blob|160000 commit) [0-9a-f]{40}(?:[0-9a-f]{24})? +(?:-|[0-9]+)\t([\s\S]+)$/;
 
 function isPlainSegment(s: string): boolean {
   return (
@@ -142,8 +175,8 @@ export class SimpleGitClient implements GitClient {
     return gitAt(this.clonePathFor(repo));
   }
 
-  private async netGit(baseDir: string): Promise<SimpleGit> {
-    return gitAt(baseDir, await this.opts.getToken?.());
+  private async netGit(baseDir: string, abort?: AbortSignal): Promise<SimpleGit> {
+    return gitAt(baseDir, await this.opts.getToken?.(), abort);
   }
 
   /**
@@ -197,7 +230,10 @@ export class SimpleGitClient implements GitClient {
     // Fetch the PR head ref into a local ref (GitHub exposes pull/<n>/head).
     const dest = this.clonePathFor(repo);
     await this.scrubRemote(dest, repo);
-    await (await this.netGit(dest)).fetch(['origin', `pull/${n}/head:pr-${n}`]);
+    // Kill the fetch at its deadline so a stalled remote cannot keep the
+    // process and its ref or shallow locks alive across launch batches.
+    const deadline = AbortSignal.timeout(this.opts.pullHeadFetchTimeoutMs ?? PULL_HEAD_FETCH_TIMEOUT_MS);
+    await (await this.netGit(dest, deadline)).fetch(['origin', `pull/${n}/head:pr-${n}`]);
   }
 
   async sync(repo: RepoRef, branch: string): Promise<{ head: string }> {
@@ -274,13 +310,27 @@ export class SimpleGitClient implements GitClient {
     return readFile(target, 'utf8');
   }
 
+  async listFilesAt(repo: RepoRef, sha: string): Promise<GitTreeFile[]> {
+    if (!FULL_SHA.test(sha)) throw new Error('Expected a full commit SHA');
+    const tree = await this.git(repo).env('GIT_NO_REPLACE_OBJECTS', '1').raw([
+      '--literal-pathspecs', 'ls-tree', '-r', '-z', '-l', '--full-tree', sha,
+    ]);
+    const files: GitTreeFile[] = [];
+    for (const entry of tree.split('\0')) {
+      // Check tree mode as well as object type. Symlinks also have blob objects.
+      const match = REGULAR_TREE_ENTRY.exec(entry);
+      if (match) files.push({ path: match[3]!, blob: match[1]!, bytes: Number(match[2]) });
+    }
+    return files;
+  }
+
   async readFilesAt(
     repo: RepoRef,
     sha: string,
     paths: string[],
-    { limit, maxBytes, accept, onFileOverLimit }: GitFileReadOptions,
+    { limit, maxBytes, accept, onFileOverLimit, onFileUnreadable }: GitFileReadOptions,
   ): Promise<Map<string, string>> {
-    if (!/^[0-9a-f]{40}$/i.test(sha)) throw new Error('Expected a full commit SHA');
+    if (!FULL_SHA.test(sha)) throw new Error('Expected a full commit SHA');
     const git = this.git(repo).env('GIT_NO_REPLACE_OBJECTS', '1');
     const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
     const files = new Map<string, string>();
@@ -288,16 +338,22 @@ export class SimpleGitClient implements GitClient {
     const batchSize = 32;
     for (let i = 0; i < paths.length && files.size < limit; i += batchSize) {
       const batch = paths.slice(i, i + batchSize);
+      const requested = new Set(batch);
       const tree = await git.raw([
         '--literal-pathspecs', 'ls-tree', '-zl', '--full-tree', sha, '--', ...batch,
       ]);
       const blobs = new Map<string, string>();
       for (const entry of tree.split('\0')) {
         // Check tree mode as well as object type. Symlinks also have blob objects.
-        const match = /^100(?:644|755) blob ([0-9a-f]{40}) +([0-9]+)\t([\s\S]+)$/.exec(entry);
-        if (!match) continue;
-        if (Number(match[2]) > maxBytes) onFileOverLimit?.(match[3]!);
-        else blobs.set(match[3]!, match[1]!);
+        const match = REGULAR_TREE_ENTRY.exec(entry);
+        if (match) {
+          if (Number(match[2]) > maxBytes) onFileOverLimit?.(match[3]!);
+          else blobs.set(match[3]!, match[1]!);
+          continue;
+        }
+        // A symlink or submodule at a requested path exists but is not a readable file.
+        const other = NON_REGULAR_FILE_ENTRY.exec(entry);
+        if (other && requested.has(other[1]!)) onFileUnreadable?.(other[1]!);
       }
       for (const path of batch) {
         if (files.size === limit) break;
@@ -309,11 +365,11 @@ export class SimpleGitClient implements GitClient {
           content = decoder.decode(bytes);
         } catch {
           // Lossy decoding would allow evidence that does not occur in this blob.
+          onFileUnreadable?.(path);
           continue;
         }
-        if (content.trim() && !content.includes('\0') && (!accept || accept(path, content))) {
-          files.set(path, content);
-        }
+        if (!content.trim() || content.includes('\0')) onFileUnreadable?.(path);
+        else if (!accept || accept(path, content)) files.set(path, content);
       }
     }
     return files;

@@ -13,11 +13,13 @@ on:
       - 'reviewer-core/**'
       - 'server/src/vendor/shared/**'
       - '.github/workflows/reviewer-core.yml'
+      - '!reviewer-core/specs/**'
   pull_request:
     paths:
       - 'reviewer-core/**'
       - 'server/src/vendor/shared/**'
       - '.github/workflows/reviewer-core.yml'
+      - '!reviewer-core/specs/**'
 
 permissions:
   contents: read

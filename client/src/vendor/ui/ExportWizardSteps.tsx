@@ -19,7 +19,8 @@ export function ExportWizardSteps({ step, labels }: { step: number; labels: stri
                 fontSize: 12,
                 fontWeight: 700,
                 flexShrink: 0,
-                background: i < step ? "var(--ok)" : i === step ? "var(--accent)" : "var(--bg-elevated)",
+                background:
+                  i < step ? "var(--ok)" : i === step ? "var(--accent)" : "var(--bg-elevated)",
                 color: i <= step ? "#fff" : "var(--text-muted)",
                 border: i > step ? "1px solid var(--border-strong)" : "none",
               }}

@@ -9,7 +9,9 @@ import { SettingsApiKeys } from "./SettingsApiKeys";
 const mutateAsync = vi.fn();
 vi.mock("@/lib/hooks", () => ({
   useTestConnection: () => ({ mutateAsync, isPending: false }),
-  useSecretsStatus: () => ({ data: { openai: true, anthropic: false, openrouter: false, github: false } }),
+  useSecretsStatus: () => ({
+    data: { openai: true, anthropic: false, openrouter: false, github: false },
+  }),
 }));
 
 function renderView() {
@@ -34,7 +36,11 @@ async function typeAndTest(value: string) {
 
 describe("SettingsApiKeys", () => {
   it("clears the input after the key is verified and saved", async () => {
-    mutateAsync.mockResolvedValue({ provider: "openai", ok: true, message: "OK — 3 models available" });
+    mutateAsync.mockResolvedValue({
+      provider: "openai",
+      ok: true,
+      message: "OK — 3 models available",
+    });
     renderView();
     const input = await typeAndTest("sk-new");
     await screen.findByText("OK — 3 models available");
@@ -43,7 +49,11 @@ describe("SettingsApiKeys", () => {
   });
 
   it("keeps the input when the check fails, so the typo can be fixed", async () => {
-    mutateAsync.mockResolvedValue({ provider: "openai", ok: false, message: "401 — key not saved" });
+    mutateAsync.mockResolvedValue({
+      provider: "openai",
+      ok: false,
+      message: "401 — key not saved",
+    });
     renderView();
     const input = await typeAndTest("sk-typo");
     await screen.findByText("401 — key not saved");

@@ -33,6 +33,7 @@ on:
       - 'reviewer-core/tsconfig.json'
       - 'docker-compose.yml'
       - '.github/workflows/mcp.yml'
+      - '!mcp/specs/**'
   pull_request:
     paths:
       - 'mcp/**'
@@ -46,6 +47,7 @@ on:
       - 'reviewer-core/tsconfig.json'
       - 'docker-compose.yml'
       - '.github/workflows/mcp.yml'
+      - '!mcp/specs/**'
 
 permissions:
   contents: read

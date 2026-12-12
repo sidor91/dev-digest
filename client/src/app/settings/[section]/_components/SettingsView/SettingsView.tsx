@@ -21,7 +21,9 @@ export function SettingsView() {
   const current = SETTINGS_SECTIONS.find((sec) => sec.key === section) ?? SETTINGS_SECTIONS[0];
 
   return (
-    <AppShell crumb={[{ label: t("breadcrumb"), href: "/settings/api-keys" }, { label: current.label }]}>
+    <AppShell
+      crumb={[{ label: t("breadcrumb"), href: "/settings/api-keys" }, { label: current.label }]}
+    >
       <div style={s.layout}>
         <div style={s.nav}>
           <h1 style={s.navTitle}>{t("title")}</h1>

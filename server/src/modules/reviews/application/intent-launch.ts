@@ -2,6 +2,7 @@ import { DATABASE_MIGRATION_RISK, unavailableIntent, type IntentSnapshot, type I
 import { findIntentSources, type PullSourceContext } from './intent-references.js';
 import { prepareIntent, type IntentCache, type IntentPreparation } from './prepare-intent.js';
 import type { RunSkill, RunSkillSnapshot } from './run-skill.js';
+import type { RunContextAttachment } from '../domain/project-context.js';
 import type { ObserveModelCall } from './prompt-logging.js';
 
 export interface IntentRevision {
@@ -134,6 +135,8 @@ export interface QueuedReviewRun {
   runId: string;
   skills: RunSkillSnapshot[];
   skillsUsed: RunSkill[];
+  /** Launch snapshot of the agent's project context documents in the PR's repository, in combined order. */
+  contextAttachments: RunContextAttachment[];
 }
 
 export type EnqueueReview = (workspaceId: string, prId: string, targets: ReviewRunTarget[]) =>

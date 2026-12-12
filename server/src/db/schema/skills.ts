@@ -1,5 +1,6 @@
-import { pgTable, uuid, text, integer, boolean, jsonb, primaryKey } from 'drizzle-orm/pg-core';
-import { now } from './_shared';
+import { sql } from 'drizzle-orm';
+import { pgTable, uuid, text, integer, boolean, jsonb, primaryKey, check } from 'drizzle-orm/pg-core';
+import { now, type ContextAttachmentRow } from './_shared';
 import { workspaces } from './core';
 
 export const skills = pgTable('skills', {
@@ -17,8 +18,16 @@ export const skills = pgTable('skills', {
   enabled: boolean('enabled').notNull().default(true),
   version: integer('version').notNull().default(1),
   evidenceFiles: jsonb('evidence_files').$type<string[]>(),
+  // Project context documents attached by hand, in order: `[{ repo_id, path }]`.
+  // Written only by the attachment endpoints, so a change bumps no version.
+  contextAttachments: jsonb('context_attachments')
+    .$type<ContextAttachmentRow[]>()
+    .notNull()
+    .default(sql`'[]'::jsonb`),
   createdAt: now(),
-});
+}, (t) => [
+  check('skills_context_attachments_array_check', sql`jsonb_typeof(${t.contextAttachments}) = 'array'`),
+]);
 
 export const skillVersions = pgTable(
   'skill_versions',

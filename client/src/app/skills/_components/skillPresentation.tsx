@@ -11,13 +11,18 @@ export const skillTypeColors = {
 
 export function SkillTypeBadge({ type }: { type: SkillType }) {
   const t = useTranslations("skills.type");
-  return <Badge dot color={skillTypeColors[type]} style={{ color: "var(--text-secondary)" }}>{t(type)}</Badge>;
+  return (
+    <Badge dot color={skillTypeColors[type]} style={{ color: "var(--text-secondary)" }}>
+      {t(type)}
+    </Badge>
+  );
 }
 
 export function useSkillRates() {
   const format = useFormatter();
   const t = useTranslations("skills");
-  return (count: number, total: number) => total > 0
-    ? format.number(count / total, { style: "percent", maximumFractionDigits: 1 })
-    : t("stats.noRate");
+  return (count: number, total: number) =>
+    total > 0
+      ? format.number(count / total, { style: "percent", maximumFractionDigits: 1 })
+      : t("stats.noRate");
 }

@@ -11,7 +11,11 @@ const USD = {
 } as const;
 const MIN_VISIBLE_USD = 0.0001;
 
-export function CostValue({ usd, estimated, partial }: {
+export function CostValue({
+  usd,
+  estimated,
+  partial,
+}: {
   usd?: number | null;
   estimated?: boolean;
   partial?: boolean;
@@ -34,7 +38,9 @@ export function CostValue({ usd, estimated, partial }: {
   return (
     <span className={styles.cost}>
       <span className={styles.amount} aria-hidden={estimated || belowMinimum ? true : undefined}>
-        {estimated ? "~" : ""}{belowMinimum ? "<" : ""}{amount}
+        {estimated ? "~" : ""}
+        {belowMinimum ? "<" : ""}
+        {amount}
       </span>
       {(estimated || belowMinimum) && (
         <span className={styles.visuallyHidden}>

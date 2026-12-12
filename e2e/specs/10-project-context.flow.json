@@ -1,0 +1,18 @@
+{
+  "name": "Project Context lists the seeded repo's documents from its local copy",
+  "description": "Opens the page from the sidebar and checks the default pattern and the scan footer. Needs the fixture checkout from e2e/fixtures/create-context-checkout.sh; never presses Refresh.",
+  "steps": [
+    { "cmd": ["open", "{BASE}/"], "label": "load the studio" },
+    { "cmd": ["wait", "--url", "**/pulls"], "label": "root redirects to the seeded repo's PRs" },
+    { "cmd": ["wait", "--text", "#482"], "label": "the active repo has loaded" },
+    { "cmd": ["wait", "--text", "Project Context"], "label": "the Workspace sidebar item is visible" },
+    { "cmd": ["find", "role", "link", "click", "--name", "Project Context"], "label": "open Project Context from the sidebar" },
+    { "cmd": ["wait", "--url", "**/repos/*/context"], "label": "the active repo's context route is reached" },
+    { "cmd": ["wait", "--text", "Pattern"], "label": "the header labels the active pattern" },
+    { "cmd": ["wait", "--text", "**/{specs,docs,insights}/**/*.md **/INSIGHTS.md"], "label": "the header shows the default pattern" },
+    { "cmd": ["wait", "--text", "architecture.md"], "label": "a fixture document is listed" },
+    { "cmd": ["wait", "--text", "public-api.md"], "label": "the specs document is listed" },
+    { "cmd": ["wait", "--text", "Indexed: 3 files"], "label": "the footer counts the three fixture documents" },
+    { "cmd": ["find", "role", "button", "hover", "--name", "Refresh"], "label": "the Refresh action is present" }
+  ]
+}

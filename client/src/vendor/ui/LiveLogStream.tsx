@@ -30,7 +30,10 @@ export function LiveLogStream({
 }) {
   const [filter, setFilter] = React.useState("");
   const shown = filter.trim()
-    ? log.filter((l) => l.m.toLowerCase().includes(filter.toLowerCase()) || l.k.includes(filter.toLowerCase()))
+    ? log.filter(
+        (l) =>
+          l.m.toLowerCase().includes(filter.toLowerCase()) || l.k.includes(filter.toLowerCase()),
+      )
     : log;
 
   // Copy the (filtered) log to the clipboard, with brief visual confirmation.
@@ -42,7 +45,14 @@ export function LiveLogStream({
     setTimeout(() => setCopied(false), 1500);
   };
   return (
-    <div style={{ border: "1px solid var(--border)", borderRadius: 8, overflow: "hidden", background: "var(--code-bg)" }}>
+    <div
+      style={{
+        border: "1px solid var(--border)",
+        borderRadius: 8,
+        overflow: "hidden",
+        background: "var(--code-bg)",
+      }}
+    >
       <div
         style={{
           display: "flex",
@@ -91,7 +101,15 @@ export function LiveLogStream({
               fontWeight: 600,
             }}
           >
-            <span style={{ width: 7, height: 7, borderRadius: 99, background: "var(--warn)", animation: "ddpulse 1s infinite" }} />
+            <span
+              style={{
+                width: 7,
+                height: 7,
+                borderRadius: 99,
+                background: "var(--warn)",
+                animation: "ddpulse 1s infinite",
+              }}
+            />
             {elapsedLabel ?? "Running"}
           </span>
         ) : (
@@ -106,12 +124,27 @@ export function LiveLogStream({
           />
         </div>
       </div>
-      <div style={{ height, overflow: "auto", padding: "12px 14px", display: "flex", flexDirection: "column", gap: 4 }}>
+      <div
+        style={{
+          height,
+          overflow: "auto",
+          padding: "12px 14px",
+          display: "flex",
+          flexDirection: "column",
+          gap: 4,
+        }}
+      >
         {shown.map((l, i) => (
           <div
             key={i}
             className="mono"
-            style={{ fontSize: 12, lineHeight: 1.5, display: "flex", gap: 10, animation: "ddfadein .2s ease" }}
+            style={{
+              fontSize: 12,
+              lineHeight: 1.5,
+              display: "flex",
+              gap: 10,
+              animation: "ddfadein .2s ease",
+            }}
           >
             <span style={{ color: "var(--text-muted)", flexShrink: 0 }}>[{l.t}]</span>
             <span style={{ color: LOG_COLOR[l.k], flexShrink: 0, fontWeight: 600 }}>[{l.k}]</span>

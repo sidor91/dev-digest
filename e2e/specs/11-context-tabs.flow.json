@@ -1,0 +1,33 @@
+{
+  "name": "Agent and skill Context tabs list the active repo's documents",
+  "description": "Opens the Context tab of a seeded agent and a seeded skill and checks the list without attaching anything. Needs the fixture checkout from e2e/fixtures/create-context-checkout.sh; never presses Save.",
+  "steps": [
+    { "cmd": ["open", "{BASE}/"], "label": "load the studio" },
+    { "cmd": ["wait", "--url", "**/pulls"], "label": "root redirects to the seeded repo's PRs" },
+    { "cmd": ["wait", "--text", "#482"], "label": "the active repo has loaded" },
+    { "cmd": ["find", "role", "link", "click", "--name", "Agents"], "label": "open the Agents catalog" },
+    { "cmd": ["wait", "--url", "**/agents"], "label": "agents route reached" },
+    { "cmd": ["wait", "--text", "General Reviewer"], "label": "the seeded agent card is visible" },
+    { "cmd": ["find", "role", "button", "click", "--name", "General Reviewer"], "label": "open the seeded agent" },
+    { "cmd": ["wait", "--text", "Configuration"], "label": "the agent editor opens" },
+    { "cmd": ["find", "role", "button", "click", "--name", "Context", "--exact"], "label": "open the agent's Context tab" },
+    { "cmd": ["wait", "--url", "tab=context"], "label": "the Context tab has a direct URL" },
+    { "cmd": ["wait", "--text", "0 of 3 attached"], "label": "no fixture document is attached yet" },
+    { "cmd": ["wait", "--text", "public-api.md"], "label": "the fixture documents are listed" },
+    { "cmd": ["is", "checked", "input[aria-label=\"Attach docs/architecture.md\"]"], "label": "the row has an unchecked Attach checkbox", "assert": { "stdoutIncludes": "false" } },
+    { "cmd": ["find", "role", "button", "hover", "--name", "Preview docs/architecture.md"], "label": "the row has a Preview action" },
+    { "cmd": ["find", "role", "searchbox", "hover", "--name", "Filter by path…"], "label": "the list has a path filter" },
+    { "cmd": ["wait", "--text", "≈ 0 tokens"], "label": "the token total counts no document" },
+    { "cmd": ["wait", "--text", "Injected as an untrusted block (## Project context) into every run."], "label": "the footer explains how the documents are sent" },
+    { "cmd": ["open", "{BASE}/skills"], "label": "open the Skills catalog" },
+    { "cmd": ["wait", "--text", "Error branch coverage"], "label": "the seeded skill is visible" },
+    { "cmd": ["find", "role", "button", "click", "--name", "Error branch coverage"], "label": "select the seeded skill" },
+    { "cmd": ["wait", "--url", "skill="], "label": "the selected skill has a direct URL" },
+    { "cmd": ["wait", "--text", "Configuration"], "label": "the skill editor opens" },
+    { "cmd": ["find", "role", "button", "click", "--name", "Context", "--exact"], "label": "open the skill's Context tab" },
+    { "cmd": ["wait", "--text", "Project context to use"], "label": "the tab title is shown" },
+    { "cmd": ["wait", "--text", "Any agent using this skill inherits these documents."], "label": "the inheritance hint is shown" },
+    { "cmd": ["wait", "--text", "0 of 3 attached"], "label": "the skill lists the same documents, none attached" },
+    { "cmd": ["wait", "--text", "INSIGHTS.md"], "label": "the root insights document is listed" }
+  ]
+}

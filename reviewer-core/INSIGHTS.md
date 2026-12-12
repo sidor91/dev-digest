@@ -27,6 +27,7 @@ Record verified lessons from review engine work. Describe the symptom, cause, an
 ## Tool & Library Notes
 
 - 2026-12-04 — A review request sets no `max_tokens`, so OpenRouter requires credit for the model's largest output before it accepts the call. With `deepseek/deepseek-v4-flash` it refused with HTTP 402: up to 131072 tokens requested, 20979 affordable, although earlier reviews with this model cost well under a cent. A small balance or key limit can therefore fail every review at once. Weigh a request limit before changing it, because it also cuts long answers. Observed with one probe through `OpenRouterProvider`. Evidence: `reviewer-core/src/review/run.ts` (`completeStructured` call without `maxTokens`) and `reviewer-core/src/llm/openrouter.ts` (`completeStructured`).
+- 2026-12-06 — `npm run typecheck` in `reviewer-core/` and `pnpm typecheck` in `server/` cover only `src/**`, so a change to the `PromptParts` or `ReviewInput` shape (here `specs` from `string[]` to `{path, text}[]`) is not reported for `server/test/**`. Grep `server/test` for the changed field; `server/test/prompt-structured.test.ts` and `server/test/prompt-callers.test.ts` needed updates that only a run revealed.
 
 ## Recurring Errors & Fixes
 

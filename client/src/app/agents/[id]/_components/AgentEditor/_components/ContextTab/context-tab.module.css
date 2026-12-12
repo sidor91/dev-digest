@@ -1,0 +1,23 @@
+.tab {
+  display: grid;
+  gap: 12px;
+  max-width: 780px;
+  min-width: 0;
+}
+
+.heading {
+  display: grid;
+  gap: 4px;
+}
+
+.heading h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}

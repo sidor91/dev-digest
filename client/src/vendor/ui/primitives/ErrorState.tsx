@@ -44,7 +44,9 @@ export function ErrorState({
       </div>
       <div style={{ fontSize: 16, fontWeight: 700, color: "var(--text-primary)" }}>{title}</div>
       {body && (
-        <div style={{ fontSize: 14, color: "var(--text-secondary)", maxWidth: 380, lineHeight: 1.5 }}>
+        <div
+          style={{ fontSize: 14, color: "var(--text-secondary)", maxWidth: 380, lineHeight: 1.5 }}
+        >
           {body}
         </div>
       )}

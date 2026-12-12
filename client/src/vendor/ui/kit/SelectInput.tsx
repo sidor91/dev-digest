@@ -51,7 +51,10 @@ export function SelectInput({
           );
         })}
       </select>
-      <Icon.ChevronsUpDown size={14} style={{ color: "var(--text-muted)", pointerEvents: "none" }} />
+      <Icon.ChevronsUpDown
+        size={14}
+        style={{ color: "var(--text-muted)", pointerEvents: "none" }}
+      />
     </div>
   );
 }

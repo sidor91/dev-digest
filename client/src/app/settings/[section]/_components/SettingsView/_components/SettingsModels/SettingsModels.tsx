@@ -23,7 +23,9 @@ export function SettingsModels() {
   const update = useUpdateSettings();
   const { data: models } = useProviderModels("openrouter");
 
-  const chosen = (settings?.feature_models ?? {}) as Partial<Record<FeatureModelId, FeatureModelChoice>>;
+  const chosen = (settings?.feature_models ?? {}) as Partial<
+    Record<FeatureModelId, FeatureModelChoice>
+  >;
   const baseOptions = toModelOptions(models);
   const noModels = models !== undefined && models.length === 0;
 

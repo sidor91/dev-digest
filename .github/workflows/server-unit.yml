@@ -20,11 +20,15 @@ on:
       - 'server/**'
       - 'reviewer-core/**'
       - '.github/workflows/server-unit.yml'
+      - '!server/specs/**'
+      - '!reviewer-core/specs/**'
   pull_request:
     paths:
       - 'server/**'
       - 'reviewer-core/**'
       - '.github/workflows/server-unit.yml'
+      - '!server/specs/**'
+      - '!reviewer-core/specs/**'
 
 permissions:
   contents: read

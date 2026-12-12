@@ -61,9 +61,15 @@ export function PRRow({ pr, repoId }: { pr: PrMeta; repoId: string }) {
         </Badge>
       </div>
       <div role="cell" style={s.costCell}>
-        <CostValue usd={pr.cost_usd} estimated={pr.cost_is_estimated} partial={pr.cost_is_partial} />
+        <CostValue
+          usd={pr.cost_usd}
+          estimated={pr.cost_is_estimated}
+          partial={pr.cost_is_partial}
+        />
       </div>
-      <div role="cell" style={s.updatedCell}>{relativeTime(pr.updated_at)}</div>
+      <div role="cell" style={s.updatedCell}>
+        {relativeTime(pr.updated_at)}
+      </div>
     </div>
   );
 }

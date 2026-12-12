@@ -121,6 +121,22 @@ export interface FileRankRow {
   percentile: number;
 }
 
+export interface RankedFileRow {
+  path: string;
+  rank: number;
+}
+
+export interface ImportEdgeRow {
+  from: string;
+  to: string;
+}
+
+export interface EndpointFileRow {
+  path: string;
+  /** "METHOD /path" strings, as stored in `file_facts`. */
+  endpoints: string[];
+}
+
 export interface RepoMapResult {
   text: string;
   tokens: number;
@@ -169,4 +185,12 @@ export interface RepoIntel {
     opts?: { exclude?: string[] },
   ): Promise<string[]>;
   getCriticalPaths(repoId: string): Promise<string[][]>;
+
+  // --- Onboarding tour reads (arrays; `[]` when degraded or flag off) ------
+  /** Every ranked file: rank DESC, then path ASC. */
+  getRankedFiles(repoId: string): Promise<RankedFileRow[]>;
+  /** Every import edge (importer `from` → imported `to`). */
+  getImportEdges(repoId: string): Promise<ImportEdgeRow[]>;
+  /** Files with at least one endpoint fact, with those endpoints. */
+  getEndpointFiles(repoId: string): Promise<EndpointFileRow[]>;
 }

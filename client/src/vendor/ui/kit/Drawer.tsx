@@ -17,10 +17,23 @@ export function Drawer({
   footer?: React.ReactNode;
 }) {
   return (
-    <div style={{ position: "fixed", inset: 0, display: "flex", justifyContent: "flex-end", zIndex: 50 }}>
+    <div
+      style={{
+        position: "fixed",
+        inset: 0,
+        display: "flex",
+        justifyContent: "flex-end",
+        zIndex: 50,
+      }}
+    >
       <div
         onClick={onClose}
-        style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.45)", animation: "ddfadein .15s ease" }}
+        style={{
+          position: "absolute",
+          inset: 0,
+          background: "rgba(0,0,0,0.45)",
+          animation: "ddfadein .15s ease",
+        }}
       />
       <div
         role="dialog"
@@ -49,14 +62,22 @@ export function Drawer({
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 16, fontWeight: 700, letterSpacing: "-0.01em" }}>{title}</div>
             {subtitle && (
-              <div style={{ fontSize: 13, color: "var(--text-secondary)", marginTop: 2 }}>{subtitle}</div>
+              <div style={{ fontSize: 13, color: "var(--text-secondary)", marginTop: 2 }}>
+                {subtitle}
+              </div>
             )}
           </div>
           {onClose && <IconBtn icon="X" label="Close" onClick={onClose} />}
         </div>
         <div style={{ flex: 1, overflow: "auto", padding: 24 }}>{children}</div>
         {footer && (
-          <div style={{ borderTop: "1px solid var(--border)", padding: "16px 24px", background: "var(--bg-primary)" }}>
+          <div
+            style={{
+              borderTop: "1px solid var(--border)",
+              padding: "16px 24px",
+              background: "var(--bg-primary)",
+            }}
+          >
             {footer}
           </div>
         )}

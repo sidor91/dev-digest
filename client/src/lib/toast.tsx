@@ -113,7 +113,13 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               <span style={{ flex: 1 }}>{t.message}</span>
               <button
                 onClick={() => setItems((prev) => prev.filter((x) => x.id !== t.id))}
-                style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer", fontSize: 16 }}
+                style={{
+                  background: "none",
+                  border: "none",
+                  color: "var(--text-muted)",
+                  cursor: "pointer",
+                  fontSize: 16,
+                }}
                 aria-label="Dismiss"
               >
                 ×

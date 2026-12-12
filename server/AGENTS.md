@@ -15,7 +15,7 @@ Fastify 5 API backed by Postgres and pgvector through Drizzle.
 - Before changing indexing, repository maps, or caller lookup, read the [repo-intel README](src/modules/repo-intel/README.md).
 - Before changing test infrastructure or CI selection, read the [testing conventions](../TESTING.md#conventions).
 - Before changing an internal mechanism, look for its description in [docs/](docs/).
-- Before changing behavior, look for its specification in [specs/](specs/).
+- Before changing behavior, look for its specification in [specs/](specs/README.md), or in [docs/specs/](../docs/specs/README.md) when it spans several packages.
 - When diagnosing a regression or revisiting an area, read [INSIGHTS.md](INSIGHTS.md).
 
 ## Local conventions

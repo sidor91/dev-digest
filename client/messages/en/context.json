@@ -1,24 +1,74 @@
 {
-  "title": "Project Context",
-  "chunks": "{count} chunks",
-  "reindex": "Re-index",
-  "indexing": "Indexing…",
-  "resync": "Resync",
-  "resyncing": "Resyncing…",
-  "indexStatus": "Index status: {status}",
-  "loadError": "Couldn’t load specs",
-  "kb": "{kb}kb",
-  "empty": {
-    "title": "No spec files yet",
-    "body": "Drop your PRDs, tech specs, and acceptance criteria under .devdigest/specs/. Every agent and the PR brief read them as grounding context."
+  "page": {
+    "title": "Project Context",
+    "crumbWorkspace": "Workspace",
+    "crumbContext": "Project Context",
+    "patternLabel": "Pattern",
+    "viewOnly": "View only. Documents come from the repository’s local copy.",
+    "refresh": "Refresh",
+    "refreshing": "Refreshing…",
+    "refreshError": "Couldn’t refresh the document list.",
+    "loadError": "Couldn’t load the project context.",
+    "retry": "Try again",
+    "loading": "Loading documents…",
+    "notCloned": {
+      "title": "Repository not cloned yet",
+      "body": "Project documents are listed from the repository’s local copy. Sync the repository to clone it, then refresh this page."
+    },
+    "empty": {
+      "title": "No matching documents",
+      "body": "No Markdown file in the local copy matches {pattern}."
+    },
+    "listLabel": "Documents",
+    "footer": "Indexed: {files, plural, one {# file} other {# files}} · {tokens, number} tokens total · last {time}"
   },
-  "mode": {
-    "preview": "preview",
-    "edit": "edit"
+  "document": {
+    "tokens": "{count, plural, one {# token} other {# tokens}}",
+    "tokensUnknown": "— tokens",
+    "repositoryRoot": "repository root",
+    "type": {
+      "specs": "specs",
+      "docs": "docs",
+      "insights": "insights"
+    }
   },
-  "editor": {
-    "loadError": "Couldn’t load spec",
-    "save": "Save",
-    "saving": "Saving…"
+  "preview": {
+    "label": "Document preview",
+    "placeholder": "Select a document to preview it.",
+    "usedBy": "Used by {count, plural, one {# agent} other {# agents}}",
+    "loadError": "Couldn’t load the document.",
+    "unavailable": "This document can’t be previewed. It is empty, not valid text, or over the size limit.",
+    "retry": "Try again"
+  },
+  "attachments": {
+    "listLabel": "Project documents",
+    "filterPlaceholder": "Filter by path…",
+    "attachedCount": "{attached} of {total} attached",
+    "orderHint": "Attached documents are sent in this order. Drag a row or use its actions to reorder.",
+    "attach": "Attach {path}",
+    "rowActions": "Actions for {path}",
+    "moveUp": "Move {path} up",
+    "moveDown": "Move {path} down",
+    "preview": "Preview",
+    "previewLabel": "Preview {path}",
+    "closePreview": "Close preview",
+    "direct": "direct",
+    "fromSkill": "from skill {name}",
+    "missing": "missing",
+    "missingHint": "Not found in the repository’s local copy. Uncheck it to remove the attachment.",
+    "noRepo": "Add a repository to attach its documents.",
+    "loading": "Loading documents…",
+    "loadError": "Couldn’t load the repository’s documents.",
+    "retry": "Try again",
+    "notCloned": "This repository isn’t cloned yet, so its documents can’t be listed. Sync it, then come back.",
+    "empty": "No Markdown file in the local copy matches {pattern}.",
+    "noMatch": "No documents match the filter.",
+    "otherRepos": "{count, plural, one {# document is} other {# documents are}} attached in other repositories. Saving keeps {count, plural, one {it} other {them}}.",
+    "total": "≈ {count, number} tokens",
+    "overLimit": "The attached documents total {total, number} tokens, over the per-run limit of {limit, number} tokens. Documents beyond the limit will be skipped.",
+    "unsaved": "Unsaved changes",
+    "discard": "Discard",
+    "save": "Save context",
+    "saved": "Context saved"
   }
 }

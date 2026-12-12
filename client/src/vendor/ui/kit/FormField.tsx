@@ -24,7 +24,9 @@ export function FormField({
       </div>
       {children}
       {hint && (
-        <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 8, lineHeight: 1.45 }}>{hint}</div>
+        <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 8, lineHeight: 1.45 }}>
+          {hint}
+        </div>
       )}
     </div>
   );

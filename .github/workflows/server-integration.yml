@@ -16,10 +16,12 @@ on:
     paths:
       - 'server/**'
       - '.github/workflows/server-integration.yml'
+      - '!server/specs/**'
   pull_request:
     paths:
       - 'server/**'
       - '.github/workflows/server-integration.yml'
+      - '!server/specs/**'
 
 permissions:
   contents: read

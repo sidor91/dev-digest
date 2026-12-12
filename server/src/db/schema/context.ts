@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import {
   pgTable,
   uuid,
@@ -9,6 +10,8 @@ import {
   vector,
   index,
   uniqueIndex,
+  doublePrecision,
+  check,
 } from 'drizzle-orm/pg-core';
 import { workspaces } from './core';
 import { repos } from './repos';
@@ -117,10 +120,25 @@ export const references = pgTable(
   }),
 );
 
+/**
+ * One generated onboarding tour per repository (`repo_id` is the primary key, so
+ * a new generation replaces the stored tour). The scalar columns hold the tour
+ * header; `json` holds the five sections `{ architecture, critical_paths,
+ * run_steps, reading_path, first_tasks }`, parsed with the shared `OnboardingTour`
+ * schema on read. `cost_usd` is null when the provider reported no price.
+ */
 export const onboarding = pgTable('onboarding', {
   repoId: uuid('repo_id')
     .primaryKey()
     .references(() => repos.id, { onDelete: 'cascade' }),
-  json: jsonb('json').notNull(),
+  commitSha: text('commit_sha').notNull(),
+  filesIndexed: integer('files_indexed').notNull(),
   generatedAt: timestamp('generated_at', { withTimezone: true }).defaultNow().notNull(),
-});
+  model: text('model').notNull(),
+  tokensIn: integer('tokens_in').notNull(),
+  tokensOut: integer('tokens_out').notNull(),
+  costUsd: doublePrecision('cost_usd'),
+  json: jsonb('json').notNull(),
+}, (t) => [
+  check('onboarding_json_object_check', sql`jsonb_typeof(${t.json}) = 'object'`),
+]);

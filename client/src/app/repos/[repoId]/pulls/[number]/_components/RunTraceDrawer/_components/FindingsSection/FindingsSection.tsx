@@ -43,7 +43,10 @@ export function FindingsSection({ findings }: { findings: FindingRecord[] }) {
                 </Badge>
                 <span style={{ fontSize: 13, fontWeight: 600 }}>{f.title}</span>
               </div>
-              <div className="mono" style={{ fontSize: 11.5, color: "var(--text-muted)", marginBottom: 6 }}>
+              <div
+                className="mono"
+                style={{ fontSize: 11.5, color: "var(--text-muted)", marginBottom: 6 }}
+              >
                 {f.file}:{f.start_line}
                 {f.end_line !== f.start_line ? `-${f.end_line}` : ""}
               </div>
@@ -51,7 +54,14 @@ export function FindingsSection({ findings }: { findings: FindingRecord[] }) {
                 {f.rationale}
               </div>
               {f.suggestion && (
-                <div style={{ fontSize: 12.5, color: "var(--text-secondary)", lineHeight: 1.5, marginTop: 6 }}>
+                <div
+                  style={{
+                    fontSize: 12.5,
+                    color: "var(--text-secondary)",
+                    lineHeight: 1.5,
+                    marginTop: 6,
+                  }}
+                >
                   <strong>{t("trace.suggestedFix")} </strong>
                   {f.suggestion}
                 </div>

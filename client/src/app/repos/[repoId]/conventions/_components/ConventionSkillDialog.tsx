@@ -19,7 +19,11 @@ function markdownRule({ rule }: SelectedRule) {
   return `- ${rule.replace(/\r?\n/g, "\n  ")}`;
 }
 
-function reconcileDraft(draft: EditedDraft, selected: SelectedRule[], generatedBody: string): EditedDraft {
+function reconcileDraft(
+  draft: EditedDraft,
+  selected: SelectedRule[],
+  generatedBody: string,
+): EditedDraft {
   const selectedIds = new Set(selected.map(({ id }) => id));
   const removed = draft.rules.filter(({ id }) => !selectedIds.has(id));
   if (removed.length === 0) return draft;
@@ -30,7 +34,8 @@ function reconcileDraft(draft: EditedDraft, selected: SelectedRule[], generatedB
     const start = body.indexOf(block);
     const end = start + block.length;
     const following = body.slice(end);
-    const continuesRule = /^(?:[ \t]*\n)*[ \t]+\S/.test(following) ||
+    const continuesRule =
+      /^(?:[ \t]*\n)*[ \t]+\S/.test(following) ||
       (/^\S/.test(following) && !following.startsWith("- "));
     // Keep an ambiguous draft available for reference while rebuilding from current rules.
     if (start === -1 || body.indexOf(block, start + 1) !== -1 || continuesRule) {
@@ -41,7 +46,11 @@ function reconcileDraft(draft: EditedDraft, selected: SelectedRule[], generatedB
   return { ...draft, body: body.slice(1, -1), rules: selected };
 }
 
-export function ConventionSkillDialog({ repoId, onClose, onCreated }: {
+export function ConventionSkillDialog({
+  repoId,
+  onClose,
+  onCreated,
+}: {
   repoId: string;
   onClose: () => void;
   onCreated: (skill: Skill) => void;
@@ -65,7 +74,12 @@ export function ConventionSkillDialog({ repoId, onClose, onCreated }: {
   const stale = create.error instanceof ApiError && create.error.code === "conventions_changed";
   const needsReview = stale || selected.length !== selectedIds.size;
   const canConfirm = needsReview && (!stale || refreshState === "ready");
-  const canSave = !needsReview && selected.length > 0 && !!name.trim() && !!description.trim() && !!markdown.trim();
+  const canSave =
+    !needsReview &&
+    selected.length > 0 &&
+    !!name.trim() &&
+    !!description.trim() &&
+    !!markdown.trim();
 
   useEffect(() => {
     const element = dialog.current;
@@ -110,9 +124,13 @@ export function ConventionSkillDialog({ repoId, onClose, onCreated }: {
     create.mutate(
       { name, description, body: markdown, candidate_ids: selected.map(({ id }) => id) },
       {
-        onSuccess: (skill) => { dialog.current?.close(); onCreated(skill); },
+        onSuccess: (skill) => {
+          dialog.current?.close();
+          onCreated(skill);
+        },
         onError: (error) => {
-          if (error instanceof ApiError && error.code === "conventions_changed") void refreshAccepted();
+          if (error instanceof ApiError && error.code === "conventions_changed")
+            void refreshAccepted();
         },
       },
     );
@@ -135,13 +153,34 @@ export function ConventionSkillDialog({ repoId, onClose, onCreated }: {
           {accepted.length === 0 && <p>{t("noAccepted")}</p>}
           {accepted.map(({ id, rule }) => (
             <label className={styles.choice} key={id}>
-              <input type="checkbox" checked={selectedIds.has(id)} onChange={(event) => toggle(id, event.target.checked)} />
+              <input
+                type="checkbox"
+                checked={selectedIds.has(id)}
+                onChange={(event) => toggle(id, event.target.checked)}
+              />
               <span>{rule}</span>
             </label>
           ))}
         </fieldset>
-        <label>{t("name")}<input autoFocus value={name} required maxLength={200} onChange={(event) => setName(event.target.value)} /></label>
-        <label>{t("description")}<input value={description} required maxLength={2000} onChange={(event) => setDescription(event.target.value)} /></label>
+        <label>
+          {t("name")}
+          <input
+            autoFocus
+            value={name}
+            required
+            maxLength={200}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </label>
+        <label>
+          {t("description")}
+          <input
+            value={description}
+            required
+            maxLength={2000}
+            onChange={(event) => setDescription(event.target.value)}
+          />
+        </label>
         <label>
           {t("markdown")}
           <textarea
@@ -150,34 +189,77 @@ export function ConventionSkillDialog({ repoId, onClose, onCreated }: {
             maxLength={65536}
             rows={8}
             aria-describedby={hint}
-            onChange={(event) => setEditedDraft({
-              body: event.target.value, rules: selected, previousBody: draft?.previousBody,
-            })}
+            onChange={(event) =>
+              setEditedDraft({
+                body: event.target.value,
+                rules: selected,
+                previousBody: draft?.previousBody,
+              })
+            }
           />
         </label>
-        <p className={styles.hint} id={hint}>{t("markdownHint")}</p>
+        <p className={styles.hint} id={hint}>
+          {t("markdownHint")}
+        </p>
         {draft?.previousBody !== undefined && (
           <>
-            <p className={styles.hint} role="status">{t("draftRebuilt")}</p>
+            <p className={styles.hint} role="status">
+              {t("draftRebuilt")}
+            </p>
             <details>
               <summary>{t("previousDraft")}</summary>
-              <textarea aria-label={t("previousDraft")} value={draft.previousBody} readOnly rows={5} />
+              <textarea
+                aria-label={t("previousDraft")}
+                value={draft.previousBody}
+                readOnly
+                rows={5}
+              />
             </details>
           </>
         )}
-        {stale && refreshState === "pending" && <p className={styles.hint} role="status">{t("refreshing")}</p>}
-        {stale && refreshState === "failed" && <p className={styles.error} role="alert">{t("refreshError")}</p>}
-        {canConfirm && <p className={styles.error} role="alert">{t("stale")}</p>}
-        {create.isError && !stale && <p className={styles.error} role="alert">{t("createError")}</p>}
+        {stale && refreshState === "pending" && (
+          <p className={styles.hint} role="status">
+            {t("refreshing")}
+          </p>
+        )}
+        {stale && refreshState === "failed" && (
+          <p className={styles.error} role="alert">
+            {t("refreshError")}
+          </p>
+        )}
+        {canConfirm && (
+          <p className={styles.error} role="alert">
+            {t("stale")}
+          </p>
+        )}
+        {create.isError && !stale && (
+          <p className={styles.error} role="alert">
+            {t("createError")}
+          </p>
+        )}
         <div className={styles.actions}>
-          <Button type="button" disabled={create.isPending} onClick={dismiss}>{t("cancel")}</Button>
+          <Button type="button" disabled={create.isPending} onClick={dismiss}>
+            {t("cancel")}
+          </Button>
           {stale && refreshState === "failed" && (
-            <Button type="button" onClick={() => void refreshAccepted()}>{t("retryRefresh")}</Button>
+            <Button type="button" onClick={() => void refreshAccepted()}>
+              {t("retryRefresh")}
+            </Button>
           )}
           {canConfirm && (
-            <Button type="button" disabled={create.isPending} onClick={confirmSelection}>{t("confirmSelection")}</Button>
+            <Button type="button" disabled={create.isPending} onClick={confirmSelection}>
+              {t("confirmSelection")}
+            </Button>
           )}
-          <Button type="submit" kind="primary" className={styles.primary} disabled={!canSave} loading={create.isPending}>{t("submit")}</Button>
+          <Button
+            type="submit"
+            kind="primary"
+            className={styles.primary}
+            disabled={!canSave}
+            loading={create.isPending}
+          >
+            {t("submit")}
+          </Button>
         </div>
       </form>
     </dialog>

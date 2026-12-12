@@ -4,7 +4,7 @@ import { AppError, NotFoundError } from '../../platform/errors.js';
 import type { AgentRow } from '../../db/rows.js';
 import type { ReviewRepository } from './repository.js';
 import { type ReviewDto, type ReviewDtoFinding } from './helpers.js';
-import { ReviewRunExecutor, type Logger, type ReviewJob } from './run-executor.js';
+import { ReviewRunExecutor, type Logger, type ReviewJob, type RunProjectContext } from './run-executor.js';
 import { actOnFinding as actOnFindingImpl } from './findings.js';
 import { reviewToDto } from './helpers.js';
 import type { EnqueueReview, IntentLaunch, RefreshPullDetail } from './application/intent-launch.js';
@@ -32,10 +32,18 @@ export class ReviewService {
   private agents: Container['agentsRepo'];
   private executor: ReviewRunExecutor;
 
-  constructor(private container: Container, repo: ReviewRepository, private enqueue: EnqueueReview, intent: Pick<IntentLaunch, 'load'>, refreshPullDetail: RefreshPullDetail, writeVerbosePromptLog?: WriteVerbosePromptLog) {
+  constructor(
+    private container: Container,
+    repo: ReviewRepository,
+    private enqueue: EnqueueReview,
+    intent: Pick<IntentLaunch, 'load'>,
+    refreshPullDetail: RefreshPullDetail,
+    projectContext: RunProjectContext,
+    writeVerbosePromptLog?: WriteVerbosePromptLog,
+  ) {
     this.repo = repo;
     this.agents = container.agentsRepo;
-    this.executor = new ReviewRunExecutor(container, this.repo, this.agents, intent, refreshPullDetail, writeVerbosePromptLog);
+    this.executor = new ReviewRunExecutor(container, this.repo, this.agents, intent, refreshPullDetail, projectContext, writeVerbosePromptLog);
   }
 
   // ===========================================================================

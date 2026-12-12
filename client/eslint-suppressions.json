@@ -1,0 +1,283 @@
+{
+  "src/app/agents/[id]/_components/AgentEditor/_components/SkillsTab/SkillsTab.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/app/agents/_components/AgentsListView/_components/CreateAgentModal/CreateAgentModal.tsx": {
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/app/page.tsx": {
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/app/repos/[repoId]/context/_components/ProjectContextPage/ProjectContextPage.test.tsx": {
+    "no-nested-ternary": {
+      "count": 2
+    }
+  },
+  "src/app/repos/[repoId]/conventions/_components/ConventionCard.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 2
+    }
+  },
+  "src/app/repos/[repoId]/conventions/_components/ConventionSkillDialog.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/app/repos/[repoId]/conventions/_components/ConventionsPanel.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/app/repos/[repoId]/onboarding-tour/_components/OnboardingTourPage/OnboardingTourPage.tsx": {
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/app/repos/[repoId]/onboarding-tour/_components/OnboardingTourPage/TourBody.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/app/repos/[repoId]/pulls/[number]/_components/BlastRadiusCard/BlastRadiusCard.tsx": {
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/app/repos/[repoId]/pulls/[number]/_components/DiffTab/DiffTab.test.tsx": {
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/app/repos/[repoId]/pulls/[number]/_components/DiffTab/DiffTab.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 3
+    }
+  },
+  "src/app/repos/[repoId]/pulls/[number]/_components/FindingsTab/FindingsTab.tsx": {
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/app/repos/[repoId]/pulls/[number]/_components/OverviewTab/OverviewTab.test.tsx": {
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/app/repos/[repoId]/pulls/[number]/_components/OverviewTab/OverviewTab.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 4
+    }
+  },
+  "src/app/repos/[repoId]/pulls/[number]/_components/PrBriefBlock/PrBriefBlock.tsx": {
+    "no-nested-ternary": {
+      "count": 3
+    }
+  },
+  "src/app/repos/[repoId]/pulls/[number]/_components/PrDetailHeader/PrDetailHeader.tsx": {
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/app/repos/[repoId]/pulls/[number]/_components/ReviewFocusList/ReviewFocusList.tsx": {
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/app/repos/[repoId]/pulls/[number]/_components/ReviewRunAccordion/ReviewRunAccordion.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/app/repos/[repoId]/pulls/[number]/_components/RiskAreasList/RiskAreasList.tsx": {
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/app/repos/[repoId]/pulls/[number]/_components/RunHistory/RunHistory.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/app/repos/[repoId]/pulls/[number]/_components/RunTraceDrawer/RunTraceDrawer.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 2
+    }
+  },
+  "src/app/repos/[repoId]/pulls/[number]/_components/RunTraceDrawer/_components/TraceBody/TraceBody.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/app/repos/[repoId]/pulls/[number]/page.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/app/repos/[repoId]/pulls/helpers.ts": {
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/app/repos/[repoId]/pulls/page.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/app/settings/[section]/_components/SettingsView/SettingsView.tsx": {
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/app/skills/_components/SkillEditor.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/app/skills/_components/SkillStatsPanel.tsx": {
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/app/skills/_components/SkillsCatalog.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/app/skills/_components/VersionDiff.tsx": {
+    "no-nested-ternary": {
+      "count": 2
+    }
+  },
+  "src/components/diff-viewer/CodeLine/CodeLine.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 3
+    }
+  },
+  "src/components/diff-viewer/FileCard/FileCard.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/components/diff-viewer/styles.ts": {
+    "no-nested-ternary": {
+      "count": 2
+    }
+  },
+  "src/components/showcase/Showcase.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/lib/model-label.ts": {
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/vendor/ui/ExportWizardSteps.tsx": {
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/vendor/ui/charts/MetricCard.tsx": {
+    "no-nested-ternary": {
+      "count": 2
+    }
+  },
+  "src/vendor/ui/command-palette/CommandPalette.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/vendor/ui/kit/SearchableSelect.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/vendor/ui/primitives/Button.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 4
+    }
+  },
+  "src/vendor/ui/primitives/Chip.tsx": {
+    "no-nested-ternary": {
+      "count": 2
+    }
+  },
+  "src/vendor/ui/primitives/CircularScore.tsx": {
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/vendor/ui/primitives/ConfidenceNum.tsx": {
+    "no-nested-ternary": {
+      "count": 1
+    }
+  },
+  "src/vendor/ui/primitives/IconBtn.tsx": {
+    "no-nested-ternary": {
+      "count": 2
+    }
+  },
+  "src/vendor/ui/shell/NavItem.tsx": {
+    "no-nested-ternary": {
+      "count": 2
+    }
+  }
+}

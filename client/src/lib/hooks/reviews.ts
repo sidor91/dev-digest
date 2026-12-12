@@ -26,7 +26,11 @@ export interface ActiveRun {
 }
 
 /** Read the locally prepared intent, and keep it current while a review is running. */
-export function usePullIntent(prId: string | null | undefined, running: boolean, refreshedAt: number) {
+export function usePullIntent(
+  prId: string | null | undefined,
+  running: boolean,
+  refreshedAt: number,
+) {
   const queryClient = useQueryClient();
   React.useEffect(() => {
     if (prId) void queryClient.invalidateQueries({ queryKey: ["pull-intent", prId] });
@@ -52,10 +56,20 @@ export function useGeneratePullIntent(prId: string | null | undefined) {
       setEvents([]);
       const stream = new EventSource(`${API_BASE}/pulls/${prId}/intent/events/${operationId}`);
       source.current = stream;
-      stream.addEventListener('tool', (event) => {
-        try { setEvents((current) => [...current, JSON.parse((event as MessageEvent).data) as RunEvent]); } catch { /* ignore malformed events */ }
+      stream.addEventListener("tool", (event) => {
+        try {
+          setEvents((current) => [
+            ...current,
+            JSON.parse((event as MessageEvent).data) as RunEvent,
+          ]);
+        } catch {
+          /* ignore malformed events */
+        }
       });
-      stream.onerror = () => { stream.close(); if (source.current === stream) source.current = null; };
+      stream.onerror = () => {
+        stream.close();
+        if (source.current === stream) source.current = null;
+      };
       return api.post<PullIntent>(`/pulls/${prId}/intent`, { operation_id: operationId });
     },
     onSuccess: (intent) => {
@@ -92,7 +106,11 @@ export function usePrRuns(prId: string | null | undefined, waiting = false) {
 }
 
 export function usePullSmartDiff(prId: string | null | undefined) {
-  return useQuery({ queryKey: ["smart-diff", prId], queryFn: () => api.get<SmartDiffResponse>(`/pulls/${prId}/smart-diff`), enabled: !!prId });
+  return useQuery({
+    queryKey: ["smart-diff", prId],
+    queryFn: () => api.get<SmartDiffResponse>(`/pulls/${prId}/smart-diff`),
+    enabled: !!prId,
+  });
 }
 
 // ---- Persisted reviews + findings for a PR ----
@@ -131,7 +149,10 @@ export function useDeleteReview(prId: string | null | undefined) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (reviewId: string) => api.del<{ ok: boolean }>(`/reviews/${reviewId}`),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["reviews", prId] }); qc.invalidateQueries({ queryKey: ["smart-diff", prId] }); },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["reviews", prId] });
+      qc.invalidateQueries({ queryKey: ["smart-diff", prId] });
+    },
   });
 }
 

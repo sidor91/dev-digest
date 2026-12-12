@@ -127,10 +127,102 @@ export const SmartDiff = z.object({
 export type SmartDiff = z.infer<typeof SmartDiff>;
 
 // ---- Composed PR Brief (pr_brief.json) ----
+
+/** One place to start reading: a changed file and a line in it. */
+export const ReviewFocusItem = z.object({
+  file: z.string(),
+  line: z.number().int().min(1),
+  reason: z.string(),
+});
+export type ReviewFocusItem = z.infer<typeof ReviewFocusItem>;
+
+/** Fixed inputs of a brief. `documents` names the set of attached documents. */
+export const BriefFactInput = z.enum([
+  'intent',
+  'diff_stats',
+  'blast_radius',
+  'description',
+  'linked_issue',
+  'findings',
+  'documents',
+]);
+export type BriefFactInput = z.infer<typeof BriefFactInput>;
+
+const DOCUMENT_INPUT_PREFIX = 'document:';
+/** One attached project document, named by its path: `document:<path>`. */
+export const BriefDocumentInput = z
+  .string()
+  .refine(
+    (v): v is `document:${string}` =>
+      v.startsWith(DOCUMENT_INPUT_PREFIX) && v.length > DOCUMENT_INPUT_PREFIX.length,
+    { message: 'Expected document:<path>' },
+  );
+export type BriefDocumentInput = z.infer<typeof BriefDocumentInput>;
+
+export const BriefInputName = z.union([BriefFactInput, BriefDocumentInput]);
+export type BriefInputName = z.infer<typeof BriefInputName>;
+
+export const BriefMissingBasicReason = z.enum(['not_generated', 'unavailable', 'none', 'over_budget']);
+export type BriefMissingBasicReason = z.infer<typeof BriefMissingBasicReason>;
+
+const DEGRADED_REASON_PREFIX = 'degraded:';
+/** A blast radius given to the model in degraded form: `degraded:<BlastDegradedReason>`. */
+export const BriefDegradedReason = z
+  .string()
+  .refine(
+    (v): v is `degraded:${BlastDegradedReason}` =>
+      v.startsWith(DEGRADED_REASON_PREFIX) &&
+      BlastDegradedReason.safeParse(v.slice(DEGRADED_REASON_PREFIX.length)).success,
+    { message: 'Expected degraded:<blast degraded reason>' },
+  );
+export type BriefDegradedReason = z.infer<typeof BriefDegradedReason>;
+
+export const BriefMissingReason = z.union([BriefMissingBasicReason, BriefDegradedReason]);
+export type BriefMissingReason = z.infer<typeof BriefMissingReason>;
+
+/** Which inputs the brief was written from (`cut` when shortened to fit) and which it lacked. */
+export const BriefInputs = z.object({
+  used: z.array(z.object({ input: BriefInputName, cut: z.boolean() })),
+  missing: z.array(z.object({ input: BriefInputName, reason: BriefMissingReason })),
+});
+export type BriefInputs = z.infer<typeof BriefInputs>;
+
+/**
+ * The stored and served PR Brief. `intent` and `blast` are the snapshots given
+ * to the model, or null when that input was missing.
+ */
 export const PrBrief = z.object({
-  intent: Intent,
-  blast: BlastRadius,
+  summary: z.string(),
   risks: Risks,
+  review_focus: z.array(ReviewFocusItem),
+  intent: Intent.nullable(),
+  blast: BlastRadius.nullable(),
   history: PrHistory,
+  inputs: BriefInputs,
+  head_sha: z.string(),
+  generated_at: z.string().datetime(),
+  model: z.string(),
+  tokens_in: z.number().int().min(0),
+  tokens_out: z.number().int().min(0),
+  cost_usd: z.number().min(0).nullable(),
 });
 export type PrBrief = z.infer<typeof PrBrief>;
+
+/** GET and POST /pulls/:id/brief response. */
+export const PrBriefState = z.object({
+  brief: PrBrief.nullable(),
+  out_of_date: z.boolean(),
+  generating: z.boolean(),
+});
+export type PrBriefState = z.infer<typeof PrBriefState>;
+
+/** Error codes of a failed or refused brief generation (API error envelope `code`). */
+export const BriefErrorCode = z.enum([
+  'missing_api_key',
+  'provider_error',
+  'timeout',
+  'invalid_output',
+  'internal',
+  'already_generating',
+]);
+export type BriefErrorCode = z.infer<typeof BriefErrorCode>;

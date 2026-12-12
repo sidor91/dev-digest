@@ -17,7 +17,12 @@ function renderCard(repoFullName: string | null = "acme/api") {
   render(
     <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ blast: messages }}>
       <QueryClientProvider client={query}>
-        <BlastRadiusCard prId="pr-1" repoId="repo-1" headSha="head-sha" repoFullName={repoFullName} />
+        <BlastRadiusCard
+          prId="pr-1"
+          repoId="repo-1"
+          headSha="head-sha"
+          repoFullName={repoFullName}
+        />
       </QueryClientProvider>
     </NextIntlClientProvider>,
   );
@@ -34,7 +39,9 @@ it("shows a loading state while the blast request is pending", () => {
 });
 
 it("shows the error text when the blast request fails", async () => {
-  const fetch = vi.fn(async (_url: string) => Response.json({ error: { code: "unavailable" } }, { status: 500 }));
+  const fetch = vi.fn(async (_url: string) =>
+    Response.json({ error: { code: "unavailable" } }, { status: 500 }),
+  );
   vi.stubGlobal("fetch", fetch);
   renderCard();
 
@@ -77,7 +84,10 @@ const blastFixture = {
 };
 
 it("shows the symbol, caller, endpoint and cron counts computed from the response", async () => {
-  vi.stubGlobal("fetch", vi.fn(async (_url: string) => Response.json(blastFixture)));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string) => Response.json(blastFixture)),
+  );
   renderCard();
 
   // DOM contract: a list named "Blast radius counts" with one item per stat,
@@ -111,7 +121,10 @@ it("uses the singular label in the header when each count is exactly one", async
     degraded: false,
     link_sha: "indexed-sha",
   };
-  vi.stubGlobal("fetch", vi.fn(async (_url: string) => Response.json(single)));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string) => Response.json(single)),
+  );
   renderCard();
 
   const stats = await screen.findByRole("list", { name: "Blast radius counts" });
@@ -119,7 +132,10 @@ it("uses the singular label in the header when each count is exactly one", async
 });
 
 it("renders one toggle row per downstream entry in response order and expands them independently", async () => {
-  vi.stubGlobal("fetch", vi.fn(async (_url: string) => Response.json(blastFixture)));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string) => Response.json(blastFixture)),
+  );
   renderCard();
 
   // DOM contract: each downstream entry is a <button aria-expanded> whose accessible
@@ -146,12 +162,23 @@ it("renders one toggle row per downstream entry in response order and expands th
 // DOM contract: inside an expanded row each caller is one <li> holding a link whose accessible
 // name is exactly "<file>:<line>" and the enclosing symbol name as text in the same <li>.
 function expectCallerLinks(sha: string) {
-  const [first] = screen.getAllByRole("button", { expanded: false }) as [HTMLElement, ...HTMLElement[]];
+  const [first] = screen.getAllByRole("button", { expanded: false }) as [
+    HTMLElement,
+    ...HTMLElement[],
+  ];
   fireEvent.click(first);
 
   const expected = [
-    { name: "src/routes/login.ts:12", symbol: "handleLogin", href: `https://github.com/acme/api/blob/${sha}/src/routes/login.ts#L12` },
-    { name: "src/routes/public.ts:8", symbol: "handlePublic", href: `https://github.com/acme/api/blob/${sha}/src/routes/public.ts#L8` },
+    {
+      name: "src/routes/login.ts:12",
+      symbol: "handleLogin",
+      href: `https://github.com/acme/api/blob/${sha}/src/routes/login.ts#L12`,
+    },
+    {
+      name: "src/routes/public.ts:8",
+      symbol: "handlePublic",
+      href: `https://github.com/acme/api/blob/${sha}/src/routes/public.ts#L8`,
+    },
   ];
   const links = expected.map(({ name, symbol, href }) => {
     const link = screen.getByRole("link", { name });
@@ -163,7 +190,9 @@ function expectCallerLinks(sha: string) {
     return link;
   });
   // Callers keep response order.
-  expect(links[0]!.compareDocumentPosition(links[1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(
+    links[0]!.compareDocumentPosition(links[1]!) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
 
   // The collapsed parseToken row shows none of its callers.
   expect(screen.queryByRole("link", { name: "src/middleware/auth.ts:30" })).not.toBeInTheDocument();
@@ -171,7 +200,10 @@ function expectCallerLinks(sha: string) {
 }
 
 it("links each caller of an expanded row to its line at link_sha", async () => {
-  vi.stubGlobal("fetch", vi.fn(async (_url: string) => Response.json(blastFixture)));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string) => Response.json(blastFixture)),
+  );
   renderCard();
   await screen.findByRole("list", { name: "Blast radius counts" });
 
@@ -180,7 +212,10 @@ it("links each caller of an expanded row to its line at link_sha", async () => {
 
 it("links callers at the PR head sha when link_sha is absent", async () => {
   const { link_sha: _omitted, ...withoutLinkSha } = blastFixture;
-  vi.stubGlobal("fetch", vi.fn(async (_url: string) => Response.json(withoutLinkSha)));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string) => Response.json(withoutLinkSha)),
+  );
   renderCard();
   await screen.findByRole("list", { name: "Blast radius counts" });
 
@@ -188,11 +223,17 @@ it("links callers at the PR head sha when link_sha is absent", async () => {
 });
 
 it("renders callers as plain text without links while the repository name is unknown", async () => {
-  vi.stubGlobal("fetch", vi.fn(async (_url: string) => Response.json(blastFixture)));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string) => Response.json(blastFixture)),
+  );
   renderCard(null);
   await screen.findByRole("list", { name: "Blast radius counts" });
 
-  const [first] = screen.getAllByRole("button", { expanded: false }) as [HTMLElement, ...HTMLElement[]];
+  const [first] = screen.getAllByRole("button", { expanded: false }) as [
+    HTMLElement,
+    ...HTMLElement[],
+  ];
   fireEvent.click(first);
 
   const card = screen.getByRole("region", { name: "Blast radius" });
@@ -210,7 +251,10 @@ it("renders callers as plain text without links while the repository name is unk
 });
 
 it("renders endpoints and crons of an expanded row as two distinguishable chip lists after the callers", async () => {
-  vi.stubGlobal("fetch", vi.fn(async (_url: string) => Response.json(blastFixture)));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string) => Response.json(blastFixture)),
+  );
   renderCard();
   await screen.findByRole("list", { name: "Blast radius counts" });
 
@@ -218,7 +262,10 @@ it("renders endpoints and crons of an expanded row as two distinguishable chip l
   expect(screen.queryByRole("list", { name: "Affected endpoints" })).not.toBeInTheDocument();
   expect(screen.queryByRole("list", { name: "Affected crons" })).not.toBeInTheDocument();
 
-  const [first] = screen.getAllByRole("button", { expanded: false }) as [HTMLElement, ...HTMLElement[]];
+  const [first] = screen.getAllByRole("button", { expanded: false }) as [
+    HTMLElement,
+    ...HTMLElement[],
+  ];
   fireEvent.click(first);
 
   // DOM contract: lists named "Affected endpoints" / "Affected crons" with items in response order;
@@ -227,13 +274,18 @@ it("renders endpoints and crons of an expanded row as two distinguishable chip l
   const crons = screen.getByRole("list", { name: "Affected crons" });
   const endpointItems = within(endpoints).getAllByRole("listitem");
   const cronItems = within(crons).getAllByRole("listitem");
-  expect(endpointItems.map((item) => item.textContent?.trim())).toEqual(["GET /public", "POST /login"]);
+  expect(endpointItems.map((item) => item.textContent?.trim())).toEqual([
+    "GET /public",
+    "POST /login",
+  ]);
   expect(cronItems.map((item) => item.textContent?.trim())).toEqual(["0 * * * *"]);
   for (const item of endpointItems) expect(item).toHaveAttribute("data-kind", "endpoint");
   for (const item of cronItems) expect(item).toHaveAttribute("data-kind", "cron");
 
   const callerLink = screen.getByRole("link", { name: "src/routes/public.ts:8" });
-  expect(callerLink.compareDocumentPosition(endpoints) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(
+    callerLink.compareDocumentPosition(endpoints) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
   expect(callerLink.compareDocumentPosition(crons) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
   // Only the expanded row's own chips: parseToken's crons stay hidden.
@@ -252,11 +304,16 @@ it("shows the no-callers sentence instead of a tree when nothing is downstream a
     degraded: false,
     link_sha: "indexed-sha",
   };
-  vi.stubGlobal("fetch", vi.fn(async (_url: string) => Response.json(noCallers)));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string) => Response.json(noCallers)),
+  );
   renderCard();
 
   const card = await screen.findByRole("region", { name: "Blast radius" });
-  expect(await within(card).findByText("2 changed symbol(s), no downstream callers found.")).toBeInTheDocument();
+  expect(
+    await within(card).findByText("2 changed symbol(s), no downstream callers found."),
+  ).toBeInTheDocument();
 
   // No tree: no row toggles (collapsed or expanded) and no caller links.
   expect(within(card).queryAllByRole("button", { expanded: false })).toHaveLength(0);
@@ -264,7 +321,13 @@ it("shows the no-callers sentence instead of a tree when nothing is downstream a
   expect(within(card).queryAllByRole("link")).toHaveLength(0);
 });
 
-const degradedReasons = ["flag_off", "index_failed", "index_partial", "repo_too_large", "no_data"] as const;
+const degradedReasons = [
+  "flag_off",
+  "index_failed",
+  "index_partial",
+  "repo_too_large",
+  "no_data",
+] as const;
 
 it.each(degradedReasons)(
   "shows a degraded marker with the %s reason instead of the no-callers sentence",
@@ -276,7 +339,10 @@ it.each(degradedReasons)(
       degraded: true,
       reason,
     };
-    vi.stubGlobal("fetch", vi.fn(async (_url: string) => Response.json(degraded)));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string) => Response.json(degraded)),
+    );
     renderCard();
 
     // DOM contract: an element with role="note" named "Incomplete blast radius" holding the reason text.
@@ -288,7 +354,10 @@ it.each(degradedReasons)(
 
 it("keeps the available callers, endpoints and crons under the degraded marker", async () => {
   const partial = { ...blastFixture, degraded: true, reason: "index_partial" };
-  vi.stubGlobal("fetch", vi.fn(async (_url: string) => Response.json(partial)));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string) => Response.json(partial)),
+  );
   renderCard();
 
   const marker = await screen.findByRole("note", { name: messages.degraded.label });
@@ -306,19 +375,32 @@ it("keeps the available callers, endpoints and crons under the degraded marker",
   expect(screen.getByRole("link", { name: "src/routes/login.ts:12" })).toBeInTheDocument();
   const endpoints = screen.getByRole("list", { name: "Affected endpoints" });
   const crons = screen.getByRole("list", { name: "Affected crons" });
-  expect(within(endpoints).getAllByRole("listitem").map((i) => i.textContent?.trim())).toEqual(["GET /public", "POST /login"]);
-  expect(within(crons).getAllByRole("listitem").map((i) => i.textContent?.trim())).toEqual(["0 * * * *"]);
+  expect(
+    within(endpoints)
+      .getAllByRole("listitem")
+      .map((i) => i.textContent?.trim()),
+  ).toEqual(["GET /public", "POST /login"]);
+  expect(
+    within(crons)
+      .getAllByRole("listitem")
+      .map((i) => i.textContent?.trim()),
+  ).toEqual(["0 * * * *"]);
   expect(marker.compareDocumentPosition(endpoints) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(marker.compareDocumentPosition(crons) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 it("shows the direct-callers-only note", async () => {
-  vi.stubGlobal("fetch", vi.fn(async (_url: string) => Response.json(blastFixture)));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string) => Response.json(blastFixture)),
+  );
   renderCard();
 
   const card = await screen.findByRole("region", { name: "Blast radius" });
   await within(card).findByRole("list", { name: "Blast radius counts" });
-  expect(within(card).getByText("Direct callers only. Transitive impact is not checked.")).toBeInTheDocument();
+  expect(
+    within(card).getByText("Direct callers only. Transitive impact is not checked."),
+  ).toBeInTheDocument();
 });
 
 it("posts a resync from the degraded marker and keeps polling the index state with the button disabled", async () => {
@@ -347,7 +429,8 @@ it("posts a resync from the degraded marker and keeps polling the index state wi
     if (url.includes("/repos/repo-1/index-state")) return Response.json(indexState);
     return Response.json(degraded);
   });
-  const indexStateCalls = () => fetch.mock.calls.filter(([url]) => String(url).includes("/repos/repo-1/index-state")).length;
+  const indexStateCalls = () =>
+    fetch.mock.calls.filter(([url]) => String(url).includes("/repos/repo-1/index-state")).length;
   vi.stubGlobal("fetch", fetch);
   renderCard();
 
@@ -411,7 +494,8 @@ it("refreshes the map and stops polling once the index state advances after a re
     }
     return Response.json(pollsAfterResync > 2 ? blastFixture : degraded);
   });
-  const callsTo = (path: string) => fetch.mock.calls.filter(([url]) => String(url).includes(path)).length;
+  const callsTo = (path: string) =>
+    fetch.mock.calls.filter(([url]) => String(url).includes(path)).length;
   vi.stubGlobal("fetch", fetch);
   renderCard();
 
@@ -459,7 +543,8 @@ it("gives up polling after the resync time limit and says the reindex has not fi
     if (url.includes("/repos/repo-1/index-state")) return Response.json(indexState);
     return Response.json(degraded);
   });
-  const indexStateCalls = () => fetch.mock.calls.filter(([url]) => String(url).includes("/repos/repo-1/index-state")).length;
+  const indexStateCalls = () =>
+    fetch.mock.calls.filter(([url]) => String(url).includes("/repos/repo-1/index-state")).length;
   vi.stubGlobal("fetch", fetch);
   renderCard();
 
@@ -493,7 +578,10 @@ it("gives up polling after the resync time limit and says the reindex has not fi
 });
 
 it("does not show the resync button when the map is not degraded", async () => {
-  vi.stubGlobal("fetch", vi.fn(async (_url: string) => Response.json(blastFixture)));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string) => Response.json(blastFixture)),
+  );
   renderCard();
 
   const card = await screen.findByRole("region", { name: "Blast radius" });
@@ -528,11 +616,17 @@ it("pluralizes the caller count on each row: one caller, two callers", async () 
     degraded: false,
     link_sha: "indexed-sha",
   };
-  vi.stubGlobal("fetch", vi.fn(async (_url: string) => Response.json(plural)));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string) => Response.json(plural)),
+  );
   renderCard();
 
   await screen.findByRole("list", { name: "Blast radius counts" });
-  const [solo, pair] = screen.getAllByRole("button", { expanded: false }) as [HTMLElement, HTMLElement];
+  const [solo, pair] = screen.getAllByRole("button", { expanded: false }) as [
+    HTMLElement,
+    HTMLElement,
+  ];
   // Exact string matches, so "1 callers" cannot satisfy the first assertion.
   expect(within(solo).getByText("1 caller")).toBeInTheDocument();
   expect(within(pair).getByText("2 callers")).toBeInTheDocument();

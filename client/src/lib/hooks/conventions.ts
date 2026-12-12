@@ -39,9 +39,10 @@ export function useCreateConventionSkill(repoId: string) {
   const query = useQueryClient();
   return useMutation({
     mutationFn: (draft: SkillDraft) => api.post<Skill>(`${path(repoId)}/skills`, draft),
-    onSuccess: () => Promise.all([
-      query.invalidateQueries({ queryKey: ["skills"] }),
-      query.invalidateQueries({ queryKey: skillStatsKey }),
-    ]),
+    onSuccess: () =>
+      Promise.all([
+        query.invalidateQueries({ queryKey: ["skills"] }),
+        query.invalidateQueries({ queryKey: skillStatsKey }),
+      ]),
   });
 }

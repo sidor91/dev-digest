@@ -8,6 +8,8 @@ Record verified lessons from repository indexing work. Describe the symptom, cau
 
 - 2026-11-27 — The per-file parse watchdog wraps synchronous parsing in a Promise that runs on the same event loop. The timeout cannot interrupt a parse running there. Treat the current timer as a wait bound where work yields and measure synchronous parse time before choosing an isolation strategy. Evidence in `server/src/modules/repo-intel/pipeline/full.ts` (`runFullIndex`), `server/src/modules/repo-intel/pipeline/incremental.ts` (`runIncremental`), and `server/src/platform/resilience.ts` (`withTimeout`).
 
+- 2026-12-08 — File rank suits "key shared modules", not reading order. On the fork index (522 files, `c8e7fb3`) rank put the DB schema, styles and constants files, and client `api.ts` on top and ranked entry points low, and `getCriticalPaths` returned only drizzle schema chains. The onboarding tour therefore picks its entry point by name and walks the import graph itself. Evidence: `server/src/modules/repo-intel/service.ts` (`getCriticalPaths`), `server/src/modules/onboarding/domain/reading-path.ts`.
+
 ## Codebase Patterns
 
 - 2026-12-05 — `getBlastRadius` does not report every degraded state the `DegradedReason` type lists.
@@ -21,6 +23,8 @@ Record verified lessons from repository indexing work. Describe the symptom, cau
   - Evidence: `server/src/modules/repo-intel/service.ts` (`tryPersistentBlast`) and `server/src/modules/repo-intel/constants.ts`.
 - 2026-12-05 — Blast caller line numbers and per-file endpoint and cron facts come from the stored index. They refer to the indexed commit (`lastIndexedSha`), not the PR head. Link a caller's `file:line` to the indexed commit when it exists. Evidence: `server/src/modules/repo-intel/service.ts` (`tryPersistentBlast`, `getResolvedCallers`, `getFileFacts`).
 - 2026-12-05 — `POST /repos/:id/resync` reindexes even with `REPO_INTEL_ENABLED=false`: the route enqueues the job and `resyncRepo` fetches `origin/<defaultBranch>` and runs the incremental pipeline without checking `repoIntelEnabled`, while blast and the other readers stay off. With the flag off, the blast card's Resync on fork `sidor91/dev-digest` moved the index from `4c65313` (320 files) to `c8e7fb3` (522 files) within seconds, and the map stayed `flag_off`. Treat Resync as a real reindex to the branch tip in any mode; it changes line numbers and counts that demos or notes rely on. Evidence: `server/src/modules/repo-intel/routes.ts` (resync), `server/src/modules/repo-intel/service.ts` (`resyncRepo`), and `GET /repos/:id/index-state` before and after on the local stack.
+
+- 2026-12-08 — `isJunkPath` misses root-level `test/`, `tests/`, `migrations/`, and `e2e/` folders and plain `fixtures/` folders, and `getRankedPaths` orders by rank only, with no path tie-break (`getAllRankedPaths`, behind `getRankedFiles`, adds one). Onboarding adds its own test, migration, and fixture rules. Evidence: `server/src/modules/repo-intel/service.ts` (`isJunkPath`, `getTopFilesByRank`), `server/src/modules/onboarding/domain/paths.ts`.
 
 ## Tool & Library Notes
 

@@ -9,8 +9,17 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 afterEach(cleanup);
 
 const pr: PrMeta = {
-  number: 482, title: "Add rate limiting", author: "marisa.koch", branch: "feat/rate-limit", base: "main",
-  head_sha: "head", additions: 1, deletions: 0, files_count: 1, status: "reviewed", score: 65,
+  number: 482,
+  title: "Add rate limiting",
+  author: "marisa.koch",
+  branch: "feat/rate-limit",
+  base: "main",
+  head_sha: "head",
+  additions: 1,
+  deletions: 0,
+  files_count: 1,
+  status: "reviewed",
+  score: 65,
 };
 
 function renderRow(cost: Partial<PrMeta>) {

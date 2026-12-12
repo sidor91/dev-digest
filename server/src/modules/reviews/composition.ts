@@ -11,6 +11,7 @@ import { classifyIntent } from './infrastructure/intent-classifier.js';
 import { digest } from './infrastructure/intent-fingerprint.js';
 import { createIntentSourceReader } from './infrastructure/intent-sources.js';
 import { IntentStore } from './infrastructure/intent-store.js';
+import { createProjectContextReader } from './infrastructure/project-context-reader.js';
 import { createReviewQueue } from './repository/run.repo.js';
 import reviewsRoutes from './routes.js';
 import { createSmartDiff } from './application/smart-diff.js';
@@ -75,7 +76,10 @@ export const reviews: FastifyPluginAsync = async (app) => {
     prepare: launch.prepare,
   });
   await app.register(reviewsRoutes, {
-    service: new ReviewService(container, repository, createReviewQueue(container.db), launch, refreshPullDetail, writeVerbosePromptLog),
+    service: new ReviewService(container, repository, createReviewQueue(container.db), launch, refreshPullDetail, {
+      createReader: () => createProjectContextReader(container.git, container.tokenizer),
+      limitTokens: container.config.projectContextMaxTokens,
+    }, writeVerbosePromptLog),
     readIntent: async (workspaceId: string, prId: string) => readPullIntent(await store.find(workspaceId, prId)),
     generateIntent,
     readSmartDiff: createSmartDiff(smartDiffStore(container.db)),

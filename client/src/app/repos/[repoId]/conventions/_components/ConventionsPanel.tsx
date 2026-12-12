@@ -31,23 +31,36 @@ export function ConventionsPanel({ repoId, repo }: { repoId: string; repo: Repos
   const accepted = candidates.filter(({ status }) => status === "accepted");
   const scanError = scan.error instanceof ApiError ? scan.error.code : undefined;
   const hasLoaded = conventions.data !== undefined;
-  const demoWithoutCheckout = repo?.owner === "acme" && repo.name === "payments-api" && repo.clone_path === null;
+  const demoWithoutCheckout =
+    repo?.owner === "acme" && repo.name === "payments-api" && repo.clone_path === null;
   const runScan = () => scan.mutate();
 
   return (
     <section className={styles.page} aria-label={t("crumbConventions")}>
       <header className={styles.header}>
         <div>
-          <h1>{t.rich("heading", {
-            name: repo?.name ?? t("repoFallback"),
-            repo: (name) => <span className="mono">{name}</span>,
-          })}</h1>
+          <h1>
+            {t.rich("heading", {
+              name: repo?.name ?? t("repoFallback"),
+              repo: (name) => <span className="mono">{name}</span>,
+            })}
+          </h1>
           {!demoWithoutCheckout && (
-            <p>{candidates.length > 0 ? t("candidateCount", { count: candidates.length }) : t("subtitle")}</p>
+            <p>
+              {candidates.length > 0
+                ? t("candidateCount", { count: candidates.length })
+                : t("subtitle")}
+            </p>
           )}
         </div>
         {!demoWithoutCheckout && candidates.length > 0 && (
-          <Button type="button" size="sm" icon="RefreshCw" onClick={runScan} loading={scan.isPending}>
+          <Button
+            type="button"
+            size="sm"
+            icon="RefreshCw"
+            onClick={runScan}
+            loading={scan.isPending}
+          >
             {scan.isPending ? t("scanning") : t("rescan")}
           </Button>
         )}
@@ -63,14 +76,23 @@ export function ConventionsPanel({ repoId, repo }: { repoId: string; repo: Repos
           {!hasLoaded && conventions.isPending && <Skeleton height={120} />}
           {!hasLoaded && conventions.isError && (
             <div className={styles.error} role="alert">
-              {t("loadError")} <Button type="button" size="sm" onClick={() => conventions.refetch()}>{t("retry")}</Button>
+              {t("loadError")}{" "}
+              <Button type="button" size="sm" onClick={() => conventions.refetch()}>
+                {t("retry")}
+              </Button>
             </div>
           )}
           {scan.isError && (
             <div className={styles.error} role="alert">
               <strong>{t("extractionFailed")}</strong>
-              <span>{scanError === "checkout_unavailable" ? t("checkoutUnavailable") : t("extractionFailedBody")}</span>
-              <Button type="button" size="sm" onClick={runScan}>{t("retry")}</Button>
+              <span>
+                {scanError === "checkout_unavailable"
+                  ? t("checkoutUnavailable")
+                  : t("extractionFailedBody")}
+              </span>
+              <Button type="button" size="sm" onClick={runScan}>
+                {t("retry")}
+              </Button>
             </div>
           )}
           {hasLoaded && candidates.length === 0 && !scan.isError && (
@@ -89,7 +111,15 @@ export function ConventionsPanel({ repoId, repo }: { repoId: string; repo: Repos
         <>
           <div className={styles.toolbar}>
             <span role="status">{t("acceptedCount", { count: accepted.length })}</span>
-            <Button type="button" kind="primary" className={styles.primary} size="sm" icon="Sparkles" disabled={!accepted.length} onClick={() => setDialogOpen(true)}>
+            <Button
+              type="button"
+              kind="primary"
+              className={styles.primary}
+              size="sm"
+              icon="Sparkles"
+              disabled={!accepted.length}
+              onClick={() => setDialogOpen(true)}
+            >
               {t("createSkill")}
             </Button>
           </div>
@@ -101,7 +131,12 @@ export function ConventionsPanel({ repoId, repo }: { repoId: string; repo: Repos
           )}
           <div className={styles.list}>
             {candidates.map((candidate) => (
-              <ConventionCard key={candidate.id} candidate={candidate} repo={repo} repoId={repoId} />
+              <ConventionCard
+                key={candidate.id}
+                candidate={candidate}
+                repo={repo}
+                repoId={repoId}
+              />
             ))}
           </div>
         </>

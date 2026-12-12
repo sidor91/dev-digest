@@ -29,14 +29,25 @@ recomputed deterministically from the **surviving** findings, not trusted from t
 model. `review/run.ts` orchestrates the run (single-pass by default).
 
 The engine also accepts optional prompt slots the **later milestones** start
-feeding it — `skills` (M2), `memory` (M7), `specs` (M5), `callers` — plus a
+feeding it — `skills` (M2), `memory` (M7), `specs`, `callers` — plus a
 `reduce()`/map-reduce path and a `toReview()` CI payload helper used from M6.
-In the starter the server passes only the diff, system prompt, and repo map; the
-extra slots are omitted, so `assemblePrompt` simply leaves those sections out.
+Slots that are not supplied are omitted, so `assemblePrompt` simply leaves those
+sections out.
+
+`specs` is `{ path, text }[]` (`ProjectContextInput`): the project context
+documents the user attached to the agent and its skills. The engine does not read
+files; the server reads them, applies the per-run token limit, and passes the
+included documents
+([server/README.md](../server/README.md#project-context-documents)).
+`assemblePrompt` renders them under `## Project context` with a trusted preamble
+and one untrusted block per document, labelled with its path
+([how a prompt is assembled](../docs/agent-prompts/README.md#how-a-prompt-is-assembled)).
 
 ## Public API
 
-Exported from `src/index.ts`: `assemblePrompt` / `wrapUntrusted` (prompt),
+Exported from `src/index.ts`: `assemblePrompt` / `wrapUntrusted` /
+`projectContextSegments` / `PROJECT_CONTEXT_HEADING` /
+`PROJECT_CONTEXT_PREAMBLE` and the `ProjectContextInput` type (prompt),
 `groundFindings` / `groundingSummary` (grounding), `toJsonSchema` / `extractJson`
 / `parseWithRepair` (structured output), plus the `run` entrypoint and
 `reduce`. Contracts (`Review`, `Finding`, `Verdict`, …) come from

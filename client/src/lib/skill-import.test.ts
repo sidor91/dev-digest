@@ -31,7 +31,8 @@ describe("readSkillFile", () => {
   it("uses metadata for the preview and preserves the Markdown body", async () => {
     const body = "# Coverage\r\nCheck equality.\r\n";
     const file = markdownFile(
-      "---\r\nname: Exact limits\r\ndescription: >-\r\n  Review exact limits.\r\ntype: rubric\r\n---\r\n" + body,
+      "---\r\nname: Exact limits\r\ndescription: >-\r\n  Review exact limits.\r\ntype: rubric\r\n---\r\n" +
+        body,
     );
     await expect(readSkillFile(file)).resolves.toEqual({
       name: "Exact limits",

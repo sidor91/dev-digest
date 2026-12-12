@@ -216,6 +216,20 @@ export interface GitFileReadOptions {
   /** Runs before a file counts toward the limit. */
   accept?: (path: string, content: string) => boolean;
   onFileOverLimit?: (path: string) => void;
+  /**
+   * Runs for a requested path that exists in the commit but cannot be read as
+   * text: a symlink or submodule entry, invalid UTF-8, or content that is
+   * empty, whitespace-only or contains NUL. A folder counts as absent.
+   */
+  onFileUnreadable?: (path: string) => void;
+}
+
+/** A regular file in a commit tree. */
+export interface GitTreeFile {
+  path: string;
+  /** Blob object ID; equal IDs mean equal content. */
+  blob: string;
+  bytes: number;
 }
 
 export interface GitClient {
@@ -241,6 +255,8 @@ export interface GitClient {
   blame(repo: RepoRef, path: string): Promise<BlameLine[]>;
   log(repo: RepoRef, path?: string): Promise<GitCommit[]>;
   readFile(repo: RepoRef, path: string): Promise<string>;
+  /** List every regular file (mode 100644 or 100755) in a commit's tree, recursively. */
+  listFilesAt(repo: RepoRef, sha: string): Promise<GitTreeFile[]>;
   /** Read bounded, nonempty UTF-8 text from regular files in a commit, in the requested path order. */
   readFilesAt(
     repo: RepoRef,

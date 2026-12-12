@@ -73,7 +73,12 @@ export function Sidebar({ ctx }: { ctx: ShellContext }) {
         ))}
       </div>
       <div style={{ borderTop: "1px solid var(--border)", paddingTop: 10, marginTop: 2 }}>
-        <NavItem item={SETTINGS_ITEM} active={ctx.activeKey === "settings"} repoId={ctx.repoId} Link={Link} />
+        <NavItem
+          item={SETTINGS_ITEM}
+          active={ctx.activeKey === "settings"}
+          repoId={ctx.repoId}
+          Link={Link}
+        />
       </div>
     </aside>
   );

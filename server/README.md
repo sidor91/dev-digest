@@ -11,7 +11,7 @@ swapped for mocks in tests.
 > memory, plugins, …) — each is a self-contained `modules/<name>/` plugin plus,
 > usually, a slot it starts feeding the reviewer prompt. The DB schema already
 > contains **every** table; the unused ones simply sit empty until a milestone fills
-> them. (`blast` has landed: `modules/blast/`, `GET /pulls/:id/blast`.)
+> them. (`blast` has landed: `modules/blast/`, `GET /pulls/:id/blast`; so has `brief`: `modules/brief/`, `GET`/`POST /pulls/:id/brief`.)
 
 - **Stack:** Fastify 5 (`@fastify/helmet`, `@fastify/rate-limit`, `@fastify/cors`,
   `fastify-sse-v2` for streaming run traces), Drizzle ORM, `postgres`, pgvector.
@@ -75,9 +75,14 @@ flowchart TB
   subgraph Agents["Agents"]
     agents["agents<br/>/agents · /agents/:id"]
   end
+  subgraph Context["Project context"]
+    projectContext["project-context<br/>/repos/:id/context(/refresh|/document)<br/>/agents/:id/context · /skills/:id/context"]
+  end
   subgraph Intel["Repo intelligence"]
     repoIntel["repo-intel<br/>/repos/:id/index-state · /resync"]
     blast["blast<br/>/pulls/:id/blast"]
+    brief["brief<br/>/pulls/:id/brief"]
+    onboarding["onboarding<br/>/repos/:id/onboarding-tour · /generate"]
   end
   subgraph Platform["Platform"]
     settings["settings<br/>/settings · /providers"]
@@ -98,6 +103,8 @@ flowchart TB
 | `GITHUB_TOKEN` | — | optional; PAT with repo scope (`GITHUB_PAT` accepted as a fallback) |
 | `EMBEDDINGS_ENABLED` | `false` | memory/RAG embeddings (OpenAI); off → **zero** OpenAI calls |
 | `REPO_INTEL_ENABLED` | `true` | repo skeleton + callers in the prompt; `false` → ripgrep-only |
+| `PROJECT_CONTEXT_PATTERN` | `**/{specs,docs,insights}/**/*.md **/INSIGHTS.md` | globs (separated by spaces; a glob may contain commas) that select the documents users can attach; empty uses the default; an invalid glob stops startup |
+| `PROJECT_CONTEXT_MAX_TOKENS` | `16000` | per-run token limit for attached documents; positive integer, empty uses the default; both project-context settings need a restart |
 | `DEVDIGEST_CLONE_DIR` | `./clones` | imported-repo checkouts (git-ignored) |
 | `LOG_LEVEL` | `info` (`silent` in test) | pino level |
 | `PROMPT_ASSEMBLY_VERBOSE` | off | Set to `1` for local terminal diagnostics during interactive development |
@@ -145,6 +152,119 @@ What the reviewer actually sends to the model is assembled in
 - **Grounding is mandatory.** Every finding must cite a line that exists in the
   diff or it is dropped (`groundFindings`), and the score is recomputed from the
   surviving findings — the model's self-reported score is ignored.
+
+## Project context documents
+
+Users attach repository Markdown documents (by hand) to an agent or a skill;
+runs send them to the model. Only `(repo_id, path)` is stored, in
+`agents.context_attachments` and `skills.context_attachments` (migration
+`0021_context_attachments.sql`); the text is read at run time. Spec:
+[docs/specs/2026-12-06-project-context-folder/spec.md](../docs/specs/2026-12-06-project-context-folder/spec.md).
+
+### Endpoints (`modules/project-context/http/`)
+
+| Endpoint | Behavior |
+|----------|----------|
+| `GET /repos/:id/context` | Documents of the repository's local copy that match `PROJECT_CONTEXT_PATTERN`, with `bytes`, `tokens`, type and `used_by`. Reads the HEAD tree of the local copy; returns the last scan or scans once. `status: "not_cloned"` when the repository has no local copy. |
+| `POST /repos/:id/context/refresh` | Scans again. Rate limit 20 per minute. |
+| `GET /repos/:id/context/document?path=` | Text and token count of one listed document at the scanned commit; `content: null` when it cannot be shown. A path outside the current list is `404`, so the endpoint reaches no other file. |
+| `GET\|PUT /agents/:id/context` | Ordered attachments across repositories, plus `inherited` documents from the agent's enabled skills. `PUT` replaces the whole list. |
+| `GET\|PUT /skills/:id/context` | Ordered attachments of a skill. `PUT` replaces the whole list. |
+
+Status codes: `422` for a malformed body, id or `path` (at most 500
+attachments, path 1 to 1024 characters), and for an attachment that is
+duplicated, names a repository outside the workspace, or is not a document of
+its repository's current list; the error carries
+`details.problems[]` (`index`, `repo_id`, `path`, `reason`: `duplicate`,
+`unknown_repo` or `unknown_path`). `404` for an unknown repository, agent,
+skill or document. `409` (`conflict`) when the stored list changed during a
+save; send the same draft again. `PUT` saves are limited to 30 per minute.
+Listing, refresh and preview only read the local copy and never write to it.
+
+### How a run uses the attached documents
+
+1. **Launch snapshot.** When a review is queued, `createReviewQueue`
+   (`reviews/repository/run.repo.ts`, `snapshotRunInputs`) combines the agent's
+   own attachments with those of its enabled skills (in skill link order). It
+   drops attachments of any repository other than the PR's, and a repeated path
+   keeps its first position (`combineAttachments`). A skill with an empty body
+   sends no Skills text but still contributes its documents. Later edits do not
+   change a run already queued.
+2. **Which version.** `createProjectContextReader`
+   (`reviews/infrastructure/project-context-reader.ts`) reads each document
+   from the PR head commit when the PR's head SHA is a full SHA. If the commit
+   is not in the local copy it runs `fetchPullHead` once per PR per launch batch
+   (the Git adapter kills it after 30 s, the reader stops waiting after 35 s),
+   then checks again. If the head is still missing, unknown or short, it reads
+   the local copy's current HEAD tree as `working_copy`. Reads go through
+   `readFilesAt` (regular files only, strict UTF-8, 2 MiB per-file limit). A
+   local copy without its own `.git` makes every document `missing`.
+3. **Statuses.** `read`, `missing` (not in the tree), `unreadable` (symlink or
+   submodule entry, invalid UTF-8, NUL byte, empty or whitespace-only text, or
+   over the per-file limit) and `over_limit`.
+4. **Per-run limit.** `selectWithinLimit` (`reviews/domain/project-context.ts`)
+   walks the documents in the combined order and includes each one whose token
+   count still fits `PROJECT_CONTEXT_MAX_TOKENS`. A document that would exceed
+   the limit is `over_limit` with `tokens: null`; later, smaller documents can
+   still fit. Each document is counted only up to the remaining budget
+   (`countUpTo`), so a large document costs about the limit's worth of
+   encoding, not its own length. A document whose cheap lower bound
+   (`minTokens`: slice count and bytes / 128) already exceeds the remaining
+   budget is not counted at all.
+5. **Token counting.** `TiktokenTokenizer.count`
+   (`adapters/tokenizer/index.ts`) encodes bounded slices (`tokenSlices`) and
+   sums them, so a long run of one character class from an untrusted PR head
+   cannot stall the process. Counts are exact for ordinary text and can differ
+   by a token or so across a hard cut. `countUpTo` stops once the total passes
+   a budget. The Project Context page still counts listed documents in full,
+   because it shows exact counts; a per-blob cache keeps that to one count per
+   blob.
+6. **Prompt and trace.** Included documents go to reviewer-core as
+   `specs: {path, text}[]`
+   ([reviewer-core README](../reviewer-core/README.md#public-api)). The run
+   trace records `specs_read` (included paths) and `project_context`
+   (`limit_tokens`, `total_tokens`, and per document `path`, `origin`,
+   `status`, `version`, `tokens`, `text`); both are absent or empty on traces
+   saved before the feature and on runs without attachments. No model call is
+   added.
+
+## PR Brief
+
+`modules/brief/` stores and generates the PR Brief of one pull request: a summary,
+Risk areas, and Review focus (see the [glossary](../GLOSSARY.md)). Facts come
+from stored data only (the pull request, its stored Intent, the blast radius, the
+latest review, linked issues, and project documents); the model call writes the
+text. Spec: [PR Brief](../docs/specs/2026-12-08-pr-brief/spec.md). Layers:
+`domain/` (budget, output checks, changed ranges, freshness), `application/`
+(`pr-brief.ts`, ports), `infrastructure/` (`brief-store.ts`, `brief-writer.ts`,
+`prompt.ts`, fact readers), `http/routes.ts`, wired in `composition.ts`.
+
+| Endpoint | Behavior |
+|----------|----------|
+| `GET /pulls/:id/brief` | Stored brief plus state, including `out_of_date` when the head commit differs from the stored one. No model call, no repository files, no external service. `404` for an unknown or foreign pull request. |
+| `POST /pulls/:id/brief` | No body. Generates a brief, waits for it, and answers `200` with the new state. Limited to 10 per client per minute (`429`; the global limit is off under `NODE_ENV=test`). |
+
+Generation failures use the API error envelope with a fixed message
+(`BRIEF_ERROR_MESSAGES`); raw provider text only goes to the log. Status codes:
+`404` unknown pull request; `409 already_generating` while one runs for the pull
+request (no model call); `400 missing_api_key`; `502 provider_error` or
+`invalid_output`; `504 timeout`; `500 internal`. A rate-limit `429` carries the
+generic `internal_error` code, so check the HTTP status.
+
+- **One model call**, no resend on invalid output, with the provider and model of
+  the `risk_brief` feature in Settings (its default when none is chosen) at
+  temperature 0 and a fixed timeout.
+- **Input budget:** at most 8,000 tokens counted with cl100k_base, fixed
+  instructions included (`domain/limits.ts`, `BRIEF_INPUT_TOKEN_BUDGET`). No line
+  of diff code is sent.
+- **Storage:** one row per pull request in `pr_brief`, replaced on each
+  generation; its head SHA decides `out_of_date`.
+- **Log:** one line per finished call with the pull request, model, counted and
+  reported tokens, and cost. Known limit: a real OpenAI, Anthropic, or OpenRouter
+  adapter that rejects the structured output throws without usage, so that line
+  has no tokens or cost.
+- **Seed:** `pnpm db:seed` writes one `pr_brief` row for PR #482
+  (`src/db/seed-brief.ts`) and never overwrites a generated brief.
 
 ## Testing
 

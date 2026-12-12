@@ -5,12 +5,7 @@
 import React from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import {
-  Skeleton,
-  EmptyState,
-  ErrorState,
-  AutoTriggerStatus,
-} from "@devdigest/ui";
+import { Skeleton, EmptyState, ErrorState, AutoTriggerStatus } from "@devdigest/ui";
 import { AppShell } from "@/components/app-shell";
 import { RepoNotFound } from "@/components/repo-not-found";
 import { usePulls, useRefreshRepo } from "@/lib/hooks";
@@ -101,14 +96,18 @@ export default function PullsPage() {
             <div role="table" aria-label={t("list.title")} aria-busy={isLoading}>
               <div role="row" style={s.headRow}>
                 {COLUMN_KEYS.map((key, i) => (
-                  <div role="columnheader" key={key} style={s.headCell(i === COLUMN_KEYS.length - 1)}>
+                  <div
+                    role="columnheader"
+                    key={key}
+                    style={s.headCell(i === COLUMN_KEYS.length - 1)}
+                  >
                     {t(`list.columns.${key}`)}
                   </div>
                 ))}
               </div>
-              {!isLoading && !isError && filtered.map((pr) => (
-                <PRRow key={pr.number} pr={pr} repoId={repoId} />
-              ))}
+              {!isLoading &&
+                !isError &&
+                filtered.map((pr) => <PRRow key={pr.number} pr={pr} repoId={repoId} />)}
             </div>
             {isLoading && (
               <div style={s.loadingStack}>
@@ -120,23 +119,22 @@ export default function PullsPage() {
           </div>
         </div>
 
-        {!isLoading && (isError ? (
-          <ErrorState
-            title={t("list.errorTitle")}
-            body={error instanceof ApiError ? error.message : t("list.errorBody")}
-            onRetry={() => refetch()}
-          />
-        ) : filtered.length === 0 ? (
-          <EmptyState
-            icon="GitPullRequest"
-            title={t("list.emptyTitle")}
-            body={
-              status === "all"
-                ? t("list.emptyAllBody")
-                : t("list.emptyStatusBody", { status })
-            }
-          />
-        ) : null)}
+        {!isLoading &&
+          (isError ? (
+            <ErrorState
+              title={t("list.errorTitle")}
+              body={error instanceof ApiError ? error.message : t("list.errorBody")}
+              onRetry={() => refetch()}
+            />
+          ) : filtered.length === 0 ? (
+            <EmptyState
+              icon="GitPullRequest"
+              title={t("list.emptyTitle")}
+              body={
+                status === "all" ? t("list.emptyAllBody") : t("list.emptyStatusBody", { status })
+              }
+            />
+          ) : null)}
       </div>
     </AppShell>
   );

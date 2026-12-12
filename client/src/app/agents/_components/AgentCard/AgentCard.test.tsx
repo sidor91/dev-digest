@@ -48,10 +48,15 @@ describe("AgentCard (smoke)", () => {
   });
 
   it("shows zero skills and runs without inventing decision or cost data", () => {
-    renderWithIntl(<AgentCard ag={{
-      ...AGENT, enabled_skill_count: 0,
-      stats_7d: { runs: 0, accept_rate: null, avg_cost_usd: null },
-    }} />);
+    renderWithIntl(
+      <AgentCard
+        ag={{
+          ...AGENT,
+          enabled_skill_count: 0,
+          stats_7d: { runs: 0, accept_rate: null, avg_cost_usd: null },
+        }}
+      />,
+    );
     expect(screen.getByText("0 skills")).toBeInTheDocument();
     expect(screen.getByText("0 runs")).toBeInTheDocument();
     expect(screen.queryByText(/accept|avg/)).not.toBeInTheDocument();

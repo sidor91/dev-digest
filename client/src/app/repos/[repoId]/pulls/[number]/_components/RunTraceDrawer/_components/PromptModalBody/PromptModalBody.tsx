@@ -22,7 +22,10 @@ function highlightLine(line: string, q: string): React.ReactNode {
     }
     if (idx > i) parts.push(line.slice(i, idx));
     parts.push(
-      <mark key={idx} style={{ background: "var(--accent)", color: "var(--bg-primary)", borderRadius: 2 }}>
+      <mark
+        key={idx}
+        style={{ background: "var(--accent)", color: "var(--bg-primary)", borderRadius: 2 }}
+      >
         {line.slice(idx, idx + q.length)}
       </mark>,
     );
@@ -55,13 +58,26 @@ export function PromptModalBody({ text }: { text: string }) {
       </div>
       <div style={{ flex: 1, minHeight: 0, overflow: "auto" }}>
         {ql && shown.length === 0 ? (
-          <div style={{ padding: "32px 24px", textAlign: "center", color: "var(--text-muted)", fontSize: 13 }}>
+          <div
+            style={{
+              padding: "32px 24px",
+              textAlign: "center",
+              color: "var(--text-muted)",
+              fontSize: 13,
+            }}
+          >
             {t("trace.prompt.noMatches", { q: q.trim() })}
           </div>
         ) : (
           <pre
             className="mono"
-            style={{ margin: 0, padding: "16px 24px", whiteSpace: "pre-wrap", fontSize: 12.5, lineHeight: 1.6 }}
+            style={{
+              margin: 0,
+              padding: "16px 24px",
+              whiteSpace: "pre-wrap",
+              fontSize: 12.5,
+              lineHeight: 1.6,
+            }}
           >
             {ql ? shown.map((l, i) => <div key={i}>{highlightLine(l, q)}</div>) : text || "—"}
           </pre>

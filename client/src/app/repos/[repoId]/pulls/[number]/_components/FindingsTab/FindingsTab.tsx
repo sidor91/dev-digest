@@ -7,7 +7,7 @@ import { RunHistory } from "../RunHistory/RunHistory";
 import { ReviewRunAccordion } from "../ReviewRunAccordion";
 import { s } from "./styles";
 import type { FindingRecord, ReviewRecord, RunSummary, PrCommit } from "@devdigest/shared";
-import type { UseMutationResult } from "@tanstack/react-query";
+import type { useCancelRun } from "@/lib/hooks/reviews";
 
 interface FindingsTabProps {
   prId: string | null;
@@ -17,7 +17,7 @@ interface FindingsTabProps {
   runs: ReviewRecord[];
   prRuns: RunSummary[] | undefined;
   prCommits: PrCommit[];
-  cancelMutation: UseMutationResult<any, any, string, any>;
+  cancelMutation: ReturnType<typeof useCancelRun>;
   /** owner/repo + head sha — used to deep-link a finding's file:line to GitHub. */
   repoFullName?: string | null;
   headSha?: string | null;
@@ -103,7 +103,10 @@ export function FindingsTab({
 
       {reviewRunning && (
         <div style={s.reviewInProgress}>
-          <Icon.RefreshCw size={16} style={{ color: "var(--accent)", animation: "ddspin 1s linear infinite" }} />
+          <Icon.RefreshCw
+            size={16}
+            style={{ color: "var(--accent)", animation: "ddspin 1s linear infinite" }}
+          />
           <span style={s.reviewInProgressText}>Review in progress…</span>
           <span style={s.reviewInProgressSub}>
             the agent is analyzing the diff — this can take a while on large PRs.
@@ -125,7 +128,11 @@ export function FindingsTab({
         <div style={s.timelineSection}>
           <SectionLabel
             icon="Activity"
-            right={<span style={{ fontSize: 12, color: "var(--text-muted)" }}>runs &amp; commits · newest first</span>}
+            right={
+              <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                runs &amp; commits · newest first
+              </span>
+            }
           >
             Timeline
           </SectionLabel>
@@ -141,7 +148,11 @@ export function FindingsTab({
 
       <SectionLabel
         icon="AlertOctagon"
-        right={<span style={{ fontSize: 12, color: "var(--text-muted)" }}>grouped by run · newest first</span>}
+        right={
+          <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
+            grouped by run · newest first
+          </span>
+        }
       >
         Review runs
       </SectionLabel>

@@ -63,7 +63,13 @@ export default function AgentEditorPage() {
                     Add
                   </Button>
                 }
-                items={[{ label: "Create from scratch", icon: "Edit", onClick: () => router.push("/agents") }]}
+                items={[
+                  {
+                    label: "Create from scratch",
+                    icon: "Edit",
+                    onClick: () => router.push("/agents"),
+                  },
+                ]}
               />
             </div>
           </div>
@@ -87,14 +93,18 @@ export default function AgentEditorPage() {
             <Skeleton height={200} />
           </div>
         ) : (
-          <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0 }}>
+          <div
+            style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0 }}
+          >
             <div className={styles.editorHeader}>
               <Icon.Cpu size={18} style={{ color: "var(--accent)" }} />
               <h1 style={{ fontSize: 18, fontWeight: 700 }}>{agent.name}</h1>
               <Badge
                 color="var(--text-secondary)"
                 mono
-                style={tab === "skills" ? { whiteSpace: "normal", overflowWrap: "anywhere" } : undefined}
+                style={
+                  tab === "skills" ? { whiteSpace: "normal", overflowWrap: "anywhere" } : undefined
+                }
               >
                 {agent.provider}/{agent.model}
               </Badge>

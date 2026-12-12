@@ -2,13 +2,7 @@
    pulsing dot and an optional polling-interval detail. Ported from components2.jsx. */
 import React from "react";
 
-export function AutoTriggerStatus({
-  on = true,
-  detail,
-}: {
-  on?: boolean;
-  detail?: string;
-}) {
+export function AutoTriggerStatus({ on = true, detail }: { on?: boolean; detail?: string }) {
   return (
     <button
       title="Settings → Automatic Reviews"
@@ -36,7 +30,9 @@ export function AutoTriggerStatus({
       />
       <span>
         Auto-review:{" "}
-        <b style={{ color: on ? "var(--ok)" : "var(--text-muted)", fontWeight: 600 }}>{on ? "ON" : "OFF"}</b>
+        <b style={{ color: on ? "var(--ok)" : "var(--text-muted)", fontWeight: 600 }}>
+          {on ? "ON" : "OFF"}
+        </b>
       </span>
       {on && <span style={{ color: "var(--text-muted)" }}>· {detail ?? "polling 5m"}</span>}
     </button>

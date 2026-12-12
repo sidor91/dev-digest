@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /**
- * Conformance, Onboarding, Eval, Memory, Conventions, Skills,
+ * Conformance, Onboarding tour, Eval, Memory, Conventions, Skills,
  * Agents and their DTOs.
  */
 
@@ -25,26 +25,96 @@ export const Conformance = z.object({
 });
 export type Conformance = z.infer<typeof Conformance>;
 
-// ---- Onboarding ----
-export const OnboardingLink = z.object({
-  label: z.string(),
-  path: z.string(),
-});
-export type OnboardingLink = z.infer<typeof OnboardingLink>;
+// ---- Onboarding tour ----
+// One generated tour per repository. snake_case on the wire. `folder` is "" for the
+// repository root. Nullable (not optional) fields are always present.
+export const OnboardingAvailabilityReason = z.enum([
+  'not_cloned',
+  'not_indexed',
+  'index_failed',
+  'index_incomplete',
+  'repo_intel_off',
+]);
+export type OnboardingAvailabilityReason = z.infer<typeof OnboardingAvailabilityReason>;
 
-export const OnboardingSection = z.object({
-  kind: z.string(),
-  title: z.string(),
-  body: z.string(), // markdown
-  diagram: z.string().nullish(), // mermaid
-  links: z.array(OnboardingLink),
-});
-export type OnboardingSection = z.infer<typeof OnboardingSection>;
+export const OnboardingErrorCode = z.enum([
+  'missing_api_key',
+  'provider_error',
+  'timeout',
+  'invalid_output',
+  'checkout_unavailable',
+  'internal',
+]);
+export type OnboardingErrorCode = z.infer<typeof OnboardingErrorCode>;
 
-export const Onboarding = z.object({
-  sections: z.array(OnboardingSection),
+export const OnboardingGeneration = z.object({
+  status: z.enum(['idle', 'running', 'failed']),
+  error: z.object({ code: OnboardingErrorCode, message: z.string() }).nullable(),
 });
-export type Onboarding = z.infer<typeof Onboarding>;
+export type OnboardingGeneration = z.infer<typeof OnboardingGeneration>;
+
+export const OnboardingTour = z.object({
+  commit_sha: z.string(),
+  files_indexed: z.number().int().min(0),
+  generated_at: z.string().datetime(),
+  model: z.string(),
+  tokens_in: z.number().int().min(0),
+  tokens_out: z.number().int().min(0),
+  cost_usd: z.number().min(0).nullable(),
+  architecture: z.object({
+    summary_md: z.string(),
+    diagram: z.string().nullable(),
+  }),
+  critical_paths: z
+    .array(
+      z.object({
+        path: z.string(),
+        importers: z.number().int().min(0),
+        reason: z.string().nullable(),
+      }),
+    )
+    .max(5),
+  run_steps: z.array(
+    z.object({
+      folder: z.string(),
+      command: z.string(),
+      note: z.string().nullable(),
+      source_path: z.string(),
+    }),
+  ),
+  reading_path: z
+    .array(z.object({ path: z.string(), reason: z.string().nullable() }))
+    .max(8),
+  first_tasks: z
+    .array(
+      z.object({
+        path: z.string(),
+        line: z.number().int().min(1),
+        marker: z.enum(['TODO', 'FIXME']),
+        text: z.string(),
+      }),
+    )
+    .max(10),
+});
+export type OnboardingTour = z.infer<typeof OnboardingTour>;
+
+// GET 200
+export const OnboardingTourState = z.object({
+  availability: z.object({
+    can_generate: z.boolean(),
+    reason: OnboardingAvailabilityReason.nullable(),
+  }),
+  generation: OnboardingGeneration,
+  out_of_date: z.boolean(),
+  tour: OnboardingTour.nullable(),
+});
+export type OnboardingTourState = z.infer<typeof OnboardingTourState>;
+
+// POST 202. A 409 uses the standard error body with the availability reason as code.
+export const OnboardingGenerateAccepted = z.object({
+  generation: OnboardingGeneration,
+});
+export type OnboardingGenerateAccepted = z.infer<typeof OnboardingGenerateAccepted>;
 
 // ---- Eval ----
 export const EvalPerTrace = z.object({

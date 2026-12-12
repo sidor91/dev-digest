@@ -157,7 +157,7 @@ see [Connect a client](mcp/README.md#connect-a-client). Codex is not verified ye
 
 `server/`: `dev` · `build` · `db:migrate` · `db:seed` · `db:generate` · `test` · `typecheck`
 (unit/integration split: `pnpm exec vitest run --exclude '**/*.it.test.ts'` / `pnpm exec vitest run .it.test`)
-`client/`: `dev` · `build` · `start` · `test` · `typecheck`
+`client/`: `dev` · `build` · `start` · `test` · `typecheck` · `lint` · `format` · `format:check`
 `mcp/` (npm): `typecheck` · `build` · `test` (`test:api` is for CI only)
 
 ## Testing & CI
