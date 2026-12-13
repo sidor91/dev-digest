@@ -42,6 +42,24 @@ export interface UpdateAgent {
   enabled?: boolean;
 }
 
+/**
+ * The `agent_versions.config_json` snapshot of an agent row and its linked
+ * skill ids in link order. Every writer of agent versions uses it, so all
+ * snapshots have the same keys.
+ */
+export function agentVersionConfig(row: AgentRow, skillIds: readonly string[]) {
+  return {
+    provider: row.provider,
+    model: row.model,
+    system_prompt: row.systemPrompt,
+    output_schema: row.outputSchema,
+    strategy: row.strategy,
+    ci_fail_on: row.ciFailOn,
+    repo_intel: row.repoIntel,
+    skills: [...skillIds],
+  };
+}
+
 export class AgentsRepository {
   constructor(private db: Db) {}
 
@@ -198,20 +216,7 @@ export class AgentsRepository {
     const skills = await this.skillIdsForAgent(row.id);
     await this.db
       .insert(t.agentVersions)
-      .values({
-        agentId: row.id,
-        version,
-        configJson: {
-          provider: row.provider,
-          model: row.model,
-          system_prompt: row.systemPrompt,
-          output_schema: row.outputSchema,
-          strategy: row.strategy,
-          ci_fail_on: row.ciFailOn,
-          repo_intel: row.repoIntel,
-          skills,
-        },
-      })
+      .values({ agentId: row.id, version, configJson: agentVersionConfig(row, skills) })
       .onConflictDoNothing();
   }
 

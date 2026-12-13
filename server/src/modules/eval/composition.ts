@@ -2,10 +2,12 @@ import { createHash } from 'node:crypto';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { parseUnifiedDiff } from '../../adapters/git/diff-parser.js';
 import { getContext } from '../_shared/context.js';
+import { createAgentConfigPromoter } from '../agents/infrastructure/promote-store.js';
 import { AgentsRepository } from '../agents/repository.js';
 import { EvalCaseService } from './application/cases.js';
 import { EvalCaseDraftService } from './application/draft.js';
 import type { EvalAgentReader } from './application/ports.js';
+import { EvalPromoteService } from './application/promote.js';
 import { EvalRunPlanService } from './application/run-plan.js';
 import { EvalReportService } from './application/reports.js';
 import { EvalRunService } from './application/runs.js';
@@ -52,8 +54,9 @@ export const evals: FastifyPluginAsync = async (app) => {
   const cases = new EvalCaseService({ store, results: reports, agents: agentReader, findings, parseDiff: parseUnifiedDiff });
   const drafts = new EvalCaseDraftService({ findings, agents: agentReader, store, parseDiff: parseUnifiedDiff });
 
+  const runStore = new DrizzleEvalRunStore(db);
   const runs = new EvalRunService({
-    store: new DrizzleEvalRunStore(db),
+    store: runStore,
     // The provider is resolved per run from its copied configuration (AC-31).
     engine: createReviewEngine((provider) => container.llm(provider)),
     clock,
@@ -69,6 +72,9 @@ export const evals: FastifyPluginAsync = async (app) => {
     runner: runs,
     parseDiff: parseUnifiedDiff,
   });
+
+  // Promote goes through the agents module's atomic operation (AC-53, spec Module interactions).
+  const promotions = new EvalPromoteService({ runs: runStore, agents: createAgentConfigPromoter(db) });
 
   // AC-34: a fresh process has no runs of its own yet, so every queued or
   // running run was left by a stopped API. Non-fatal like the review run
@@ -100,5 +106,5 @@ export const evals: FastifyPluginAsync = async (app) => {
   const workspaceId = async (request: FastifyRequest) => (await getContext(container, request)).workspaceId;
   await app.register(caseRoutes, { cases, drafts, trials, workspaceId });
   await app.register(runRoutes, { runs, plan, reports, workspaceId });
-  await app.register(reportRoutes, { reports, workspaceId });
+  await app.register(reportRoutes, { reports, promotions, workspaceId });
 };

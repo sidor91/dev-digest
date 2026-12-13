@@ -2,6 +2,7 @@ import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import {
+  Agent,
   EvalAgentDashboard,
   EvalComparison,
   EvalDashboardOverview,
@@ -10,11 +11,13 @@ import {
 } from '@devdigest/shared';
 import { AppError, NotFoundError } from '../../../platform/errors.js';
 import { IdParams } from '../../_shared/schemas.js';
+import type { EvalPromoteService } from '../application/promote.js';
 import type { EvalReportService, FlaggedRun } from '../application/reports.js';
 import { toEvalRun } from './run-routes.js';
 
 interface Options {
   reports: EvalReportService;
+  promotions: EvalPromoteService;
   workspaceId(request: FastifyRequest): Promise<string>;
 }
 
@@ -27,6 +30,9 @@ const PeriodQuery = z.object({
 const CompareQuery = z.object({ base: z.string().uuid(), head: z.string().uuid() });
 
 const AGENT_NOT_FOUND = 'Agent not found';
+
+/** Promote changes an agent's configuration (EP Non-functional, Rate limits). */
+const PROMOTE_RATE_LIMIT = { max: 10, timeWindow: '1 minute' };
 
 /** AC-64, AC-65: one chart point per finished run. */
 function toTrendPoint(run: FlaggedRun): EvalTrendPoint {
@@ -47,13 +53,14 @@ function toTrendPoint(run: FlaggedRun): EvalTrendPoint {
 }
 
 /**
- * Eval read routes (EP API): run history, comparison and dashboards. Read
- * only, so no rate limit. An agent or run of another workspace answers 404,
- * also when only one of the two compared runs is foreign.
+ * Eval report routes (EP API): run history, comparison and dashboards, which
+ * only read and have no rate limit, and Promote from a compared run, which
+ * has one. An agent or run of another workspace answers 404, also when only
+ * one of the two compared runs is foreign.
  */
 export const reportRoutes: FastifyPluginAsync<Options> = async (base, options) => {
   const app = base.withTypeProvider<ZodTypeProvider>();
-  const { reports, workspaceId } = options;
+  const { reports, promotions, workspaceId } = options;
 
   // AC-46, AC-47: the agent's runs of the period, newest first.
   app.get(
@@ -122,6 +129,33 @@ export const reportRoutes: FastifyPluginAsync<Options> = async (base, options) =
         trend: dashboard.trend.map(toTrendPoint),
         runs: dashboard.runs.map(toEvalRun),
       };
+    },
+  );
+
+  // AC-53, AC-54, AC-56: make a compared run's configuration the agent's current one.
+  app.post(
+    '/eval-runs/:id/promote',
+    {
+      schema: { params: IdParams, response: { 200: Agent } },
+      config: { rateLimit: PROMOTE_RATE_LIMIT },
+    },
+    async (req) => {
+      const result = await promotions.promote(await workspaceId(req), req.params.id);
+      switch (result.kind) {
+        case 'not_found':
+          throw new NotFoundError('Eval run not found');
+        case 'already_current':
+          throw new AppError('already_current', "This run's configuration is already the agent's current one", 409);
+        case 'skill_missing':
+          throw new AppError(
+            'skill_missing',
+            `These skills no longer exist: ${result.skill_names.join(', ')}`,
+            409,
+            { missing_skills: result.skill_names },
+          );
+        case 'promoted':
+          return result.agent;
+      }
     },
   );
 };
