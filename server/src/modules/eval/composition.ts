@@ -1,19 +1,32 @@
-import type { FastifyPluginAsync } from 'fastify';
+import { createHash } from 'node:crypto';
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { parseUnifiedDiff } from '../../adapters/git/diff-parser.js';
 import { getContext } from '../_shared/context.js';
 import { AgentsRepository } from '../agents/repository.js';
 import { EvalCaseService } from './application/cases.js';
 import { EvalCaseDraftService } from './application/draft.js';
 import type { EvalAgentReader } from './application/ports.js';
+import { EvalRunService } from './application/runs.js';
 import { caseRoutes } from './http/case-routes.js';
+import { runRoutes } from './http/run-routes.js';
 import { DrizzleEvalCaseStore } from './infrastructure/case-store.js';
 import { DrizzleFindingSource } from './infrastructure/finding-source.js';
+import { createReviewEngine } from './infrastructure/review-engine.js';
+import { DrizzleEvalRunStore } from './infrastructure/run-store.js';
+
+/** How long shutdown waits for a case-trial in flight; under Fastify's 10 s plugin timeout. */
+const CLOSE_WAIT_MS = 5_000;
 
 /**
  * Wires the eval pipeline module (SPEC-2026-12-13-eval-pipeline). Agents are
  * read through the agents module's repository, and findings, pull requests
  * and their diffs through the reviews module's data (spec, Module
  * interactions). Pasted diffs are parsed by the same parser the review runs use.
+ *
+ * Runs execute in the background of this app instance, started with `void`
+ * from their route, not through `container.jobs` (server INSIGHTS
+ * 2026-12-08). Runs left queued or running by a stopped API are marked
+ * interrupted before the routes accept requests (AC-34).
  */
 export const evals: FastifyPluginAsync = async (app) => {
   const { container } = app;
@@ -30,9 +43,43 @@ export const evals: FastifyPluginAsync = async (app) => {
   const cases = new EvalCaseService({ store, agents: agentReader, findings, parseDiff: parseUnifiedDiff });
   const drafts = new EvalCaseDraftService({ findings, agents: agentReader, store, parseDiff: parseUnifiedDiff });
 
-  await app.register(caseRoutes, {
-    cases,
-    drafts,
-    workspaceId: async (request) => (await getContext(container, request)).workspaceId,
+  const runs = new EvalRunService({
+    store: new DrizzleEvalRunStore(db),
+    // The provider is resolved per run from its copied configuration (AC-31).
+    engine: createReviewEngine((provider) => container.llm(provider)),
+    clock: { now: () => new Date() },
+    hash: (text) => createHash('sha256').update(text).digest('hex'),
+    log: app.log,
   });
+
+  // AC-34: a fresh process has no runs of its own yet, so every queued or
+  // running run was left by a stopped API. Non-fatal like the review run
+  // reaper in `buildApp`: the API still starts when the database is down.
+  try {
+    const interrupted = await runs.sweepInterrupted();
+    if (interrupted > 0) app.log.info({ interrupted }, 'marked interrupted eval runs on boot');
+  } catch (error) {
+    app.log.warn({ error: (error as Error).name }, 'marking interrupted eval runs failed (non-fatal)');
+  }
+
+  // Stop runs before their next case-trial and wait briefly for the one in
+  // flight before the database pool closes. `preClose`, not `onClose`: the
+  // pool-close hook of `buildApp` runs first among onClose hooks (server
+  // INSIGHTS 2026-12-08).
+  app.addHook('preClose', async () => {
+    runs.close();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const bound = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, CLOSE_WAIT_MS);
+    });
+    try {
+      await Promise.race([runs.idle(), bound]);
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+
+  const workspaceId = async (request: FastifyRequest) => (await getContext(container, request)).workspaceId;
+  await app.register(caseRoutes, { cases, drafts, workspaceId });
+  await app.register(runRoutes, { runs, workspaceId });
 };
