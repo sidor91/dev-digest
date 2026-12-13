@@ -293,6 +293,10 @@ export function useEvalRunAllEstimate(trials: number) {
 
 // ---- Case mutations ----
 
+/** The case editor shows these refusals of a save or trial on its fields and rows (EP AC-12..AC-15),
+    so the global mutation toast (`createAppQueryClient`) skips them. */
+const CASE_FORM_ERRORS = { inlineErrorCodes: ["name_taken", "validation_error"] };
+
 /** Marks stale every view that shows a case of the agent: its case list, the drafts' existing
     cases (EP AC-9), the estimates (case count, EP AC-22), the overview (agents with a case,
     EP AC-59), run details (`case_deleted`) and comparisons (current case names). */
@@ -318,6 +322,7 @@ export function useCreateEvalCase(agentId: string) {
   return useMutation({
     mutationFn: async (input: EvalCaseInput) =>
       EvalCase.parse(await api.post<unknown>(`/agents/${enc(agentId)}/eval-cases`, input)),
+    meta: CASE_FORM_ERRORS,
     onSuccess: (saved) => {
       qc.setQueryData(evalKeys.case(saved.id), saved);
       refreshCaseViews(qc, agentId);
@@ -331,6 +336,7 @@ export function useUpdateEvalCase() {
   return useMutation({
     mutationFn: async ({ id, input }: { id: string; input: EvalCaseInput }) =>
       EvalCase.parse(await api.put<unknown>(`/eval-cases/${enc(id)}`, input)),
+    meta: CASE_FORM_ERRORS,
     onSuccess: (saved) => {
       qc.setQueryData(evalKeys.case(saved.id), saved);
       refreshCaseViews(qc, saved.agent_id);
@@ -361,6 +367,7 @@ export function useTrialEvalCaseContent(agentId: string) {
       EvalCaseResult.parse(
         await api.post<unknown>(`/agents/${enc(agentId)}/eval-cases/trial`, input),
       ),
+    meta: CASE_FORM_ERRORS,
   });
 }
 
