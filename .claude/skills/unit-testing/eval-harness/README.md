@@ -58,7 +58,7 @@ Commands run from the repository root. `run.sh` needs `vitest` and `zod` in `ser
    .claude/skills/unit-testing/eval-harness/run-all.sh .scratch/unit-testing-eval/iteration-1
    ```
 
-4. Grade each run in three steps with `grade.mjs`. The `script` step decides every `type: regex` grader, matching it against the test file as `claude plugin eval` does, and the `type: llm` graders listed in its `LOCAL_CHECKS` (tests pass, a comment before each assertion), which code can stand in for locally. The other `type: llm` graders go to a judge agent that does not know which run is which.
+4. Grade each run in three steps with `grade.mjs`. The `script` step decides every `type: regex` grader, matching it against the test file as `claude plugin eval` does, and the `type: llm` graders listed in its `LOCAL_CHECKS` (a comment before each assertion), which code can stand in for locally. The tests-pass grader goes to the judge in every case: a test that the run keeps failing on purpose and reports as a bug counts as passing, as SKILL.md asks, and an exit code cannot show that. The other `type: llm` graders go to a judge agent that does not know which run is which.
 
    ```bash
    node .claude/skills/unit-testing/eval-harness/grade.mjs script .scratch/unit-testing-eval/iteration-1

@@ -6,8 +6,9 @@
 //     - `type: regex` graders, matched against the run's files the same way
 //       `claude plugin eval` matches them (pattern, flags, match, file target);
 //     - the `type: llm` graders listed in LOCAL_CHECKS, which code can stand in for
-//       here (tests pass, a comment before each assertion). Under the CLI a judge
-//       model grades them. Run run-all.sh first: tests-pass reads vitest.exit.
+//       here (a comment before each assertion). Under the CLI a judge model grades
+//       them. Tests-pass stays with the judge: a test the run keeps failing on
+//       purpose and reports as a bug counts as passing, which vitest.exit cannot show.
 //
 //   node grade.mjs blind <iteration dir> <key file>
 //     Copies each run's test, report, and fixture to <iteration>/blind/<case>/<letter>/
@@ -135,14 +136,6 @@ function testSource(runDir) {
 }
 
 const LOCAL = {
-  'tests-pass': (runDir) => {
-    const exitFile = path.join(runDir, 'vitest.exit');
-    if (!existsSync(exitFile)) return { passed: false, evidence: 'No vitest.exit: run run-all.sh first.' };
-    const code = readFileSync(exitFile, 'utf8').trim();
-    const log = existsSync(path.join(runDir, 'vitest.log')) ? readFileSync(path.join(runDir, 'vitest.log'), 'utf8') : '';
-    const summary = (log.match(/^\s*Tests\s+.*$/m) ?? ['no Tests line'])[0].trim();
-    return { passed: code === '0', evidence: `Vitest exit code ${code}; ${summary}.` };
-  },
   'comment-before-expect': (runDir) => {
     const { total, missing } = commentedExpects(testSource(runDir));
     return {
@@ -157,12 +150,9 @@ const LOCAL = {
 
 // `type: llm` graders decided by code here, as <case>/<grader file without .md>.
 export const LOCAL_CHECKS = {
-  'relative-age-label/01-tests-pass': 'tests-pass',
   'relative-age-label/04-comment-before-assert': 'comment-before-expect',
-  'pull-summary-fetch/01-tests-pass': 'tests-pass',
   'pull-summary-fetch/07-comment-before-assert': 'comment-before-expect',
   'findings-triage-llm/06-comment-before-assert': 'comment-before-expect',
-  'review-stale-check/01-tests-pass': 'tests-pass',
   'review-stale-check/06-comment-before-assert': 'comment-before-expect',
 };
 
