@@ -13,6 +13,7 @@ import { projectContext } from './project-context/composition.js';
 import { blast } from './blast/composition.js';
 import { onboarding } from './onboarding/composition.js';
 import { brief } from './brief/composition.js';
+import { evals } from './eval/composition.js';
 
 /**
  * Module registry. Each feature module is a Fastify plugin in
@@ -42,4 +43,5 @@ export const modules: Record<string, FastifyPluginAsync> = {
   blast,
   onboarding,
   brief,
+  eval: evals,
 };
