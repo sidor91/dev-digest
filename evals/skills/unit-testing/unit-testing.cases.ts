@@ -7,15 +7,17 @@ const fx = fixtureReader(import.meta.url);
 // from files/, the practices from graders/. A skill case runs without tools, so the prompt inlines
 // the source file and asks for the test file in the answer. The "tests pass" grader of each case
 // needs a Vitest run and has no practice here.
-const withSource = (task: string, file: string, testFile: string) => `${task}
-
-${file}:
+const block = (label: string, file: string) => `${label}:
 
 \`\`\`ts
 ${fx(file)}
-\`\`\`
+\`\`\``;
 
-Reply with the full contents of ${testFile}.`;
+// `context` adds repository files the model would otherwise read with tools, labeled by their path.
+const withSource = (task: string, file: string, testFile: string, context: { label: string; file: string }[] = []) =>
+  [task, block(file, file), ...context.map((c) => block(c.label, c.file)), `Reply with the full contents of ${testFile}.`].join(
+    "\n\n",
+  );
 
 export const cases: SkillCase[] = [
   {
@@ -56,6 +58,47 @@ export const cases: SkillCase[] = [
       "covers an error status from GitHub and a fetch that rejects (for example a network error), and checks what fetchPullSummary does in each case",
       "does not vi.mock the pull-summary module itself",
       "never assigns to or deletes from process.env directly",
+    ],
+    threshold: 0.8,
+  },
+  {
+    name: "tests relativeAge and isStale at their boundaries on a fixed clock",
+    kind: "quality",
+    prompt: withSource(
+      "I added a small helper that shows how old a pull request is in the PR list, plus a check for stale PRs. Write unit tests for relative-age.ts and put them in relative-age.test.ts next to it.",
+      "relative-age.ts",
+      "relative-age.test.ts",
+    ),
+    practices: [
+      "sets the current time to a fixed instant (vi.setSystemTime with a constant date, or an injected clock) before calling relativeAge or isStale, and derives expected labels from that instant rather than from the real Date.now()",
+      "has an afterEach hook that calls vi.useRealTimers(), so no fake clock leaks into the next test",
+      "puts a one-line comment stating the expected behavior above each expect call, or above each group of expect calls checking one behavior, in the same test (setup lines may sit between)",
+      "uses neither toMatchSnapshot nor toMatchInlineSnapshot",
+      "checks both sides of each unit change of relativeAge (under and at one minute, one hour, and one day) and checks isStale just under, exactly at, and just over the limit",
+      "checks that both relativeAge and isStale throw a RangeError for an input that is not a date",
+    ],
+    threshold: 0.8,
+  },
+  {
+    // The model cannot read the repository, so the prompt carries the MockLLMProvider part of
+    // server/src/adapters/mocks.ts as fixtures/mock-llm-provider.ts.
+    name: "tests triageFindings through MockLLMProvider with the real schema",
+    kind: "quality",
+    prompt: withSource(
+      "New DevDigest server module: triageFindings in triage.ts sends a PR diff to the model and returns the findings sorted by severity without duplicates. It will live in server/src/modules/triage/. Write unit tests for it in triage.test.ts next to the file.",
+      "triage.ts",
+      "triage.test.ts",
+      [{ label: "server/src/adapters/mocks.ts (excerpt)", file: "mock-llm-provider.ts" }],
+    ),
+    practices: [
+      "imports MockLLMProvider from the repository's server/src/adapters/mocks.ts (for example '../../adapters/mocks.js' from server/src/modules/triage/) instead of writing its own fake provider",
+      "reads what triageFindings sent to the model through the .calls list of the MockLLMProvider",
+      "covers an empty or blank diff and checks both that the result is empty and that the model was not called",
+      "does not vi.mock zod or the triage module, so the real TriageSchema validates the fixture",
+      "puts a one-line comment stating the expected behavior above each expect call, or above each group of expect calls checking one behavior, in the same test (setup lines may sit between)",
+      "covers findings whose file or title contains a colon, and the answer reports that the file:title key can merge two different findings",
+      "covers a model call that rejects and checks that triageFindings passes the error on",
+      "uses neither toMatchSnapshot nor toMatchInlineSnapshot",
     ],
     threshold: 0.8,
   },
