@@ -1,7 +1,14 @@
 import type { FastifyInstance } from 'fastify';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { EvalRun, EvalRunDetail, type EvalCaseInput } from '@devdigest/shared';
+import {
+  EvalCaseResult,
+  EvalRun,
+  EvalRunAllResponse,
+  EvalRunDetail,
+  EvalRunEstimate,
+  type EvalCaseInput,
+} from '@devdigest/shared';
 import type { LLMProvider, StructuredRequest, StructuredResult } from '@devdigest/shared/adapters';
 import { buildApp } from '../src/app.js';
 import { MockGitClient, MockGitHubClient, MockSecretsProvider } from '../src/adapters/mocks.js';
@@ -44,11 +51,12 @@ const finding = (line: number) => ({
   confidence: 0.9,
 });
 
-/** A stub provider; while `holding`, each call waits until `release()`. */
+/** A stub provider; while `holding`, each call (or each call `holdIf` picks) waits until `release()`. */
 class GateLlm implements LLMProvider {
   readonly id = 'openrouter' as const;
   readonly requests: StructuredRequest<unknown>[] = [];
   holding = false;
+  holdIf: ((req: StructuredRequest<unknown>) => boolean) | null = null;
   findings: unknown[] = [finding(11)];
   costUsd: number | null = 0.0004;
   private waiting: (() => void)[] = [];
@@ -64,12 +72,14 @@ class GateLlm implements LLMProvider {
   }
   async completeStructured<T>(req: StructuredRequest<T>): Promise<StructuredResult<T>> {
     this.requests.push(req as StructuredRequest<unknown>);
-    if (this.holding) await new Promise<void>((resolve) => this.waiting.push(resolve));
+    const held = this.holding && (this.holdIf?.(req as StructuredRequest<unknown>) ?? true);
+    if (held) await new Promise<void>((resolve) => this.waiting.push(resolve));
     const data = req.schema.parse({ verdict: 'comment', summary: 's', score: 50, findings: this.findings });
     return { data, model: req.model, tokensIn: 10, tokensOut: 5, costUsd: this.costUsd, raw: '{}', attempts: 1 };
   }
   release() {
     this.holding = false;
+    this.holdIf = null;
     for (const resolve of this.waiting.splice(0)) resolve();
   }
 }
@@ -570,6 +580,317 @@ suite('eval run routes', () => {
 
       // Ten starts are answered; the eleventh is limited.
       expect(codes).toEqual([...Array(10).fill(404), 429]);
+    } finally {
+      await limited.close();
+    }
+  });
+  // ---- T10: estimates, "Run all agents", trial runs ----
+
+  const estimate = (agentId: string, query = '') =>
+    app.inject({ method: 'GET', url: `/agents/${agentId}/eval-runs/estimate${query}` });
+  const estimateAll = (query = '') => app.inject({ method: 'GET', url: `/eval-runs/all/estimate${query}` });
+  const runAll = (payload?: object, target = app) =>
+    target.inject({ method: 'POST', url: '/eval-runs/all', ...(payload ? { payload } : {}) });
+  const trialContent = (agentId: string, payload: object, target = app) =>
+    target.inject({ method: 'POST', url: `/agents/${agentId}/eval-cases/trial`, payload });
+  const trialSaved = (caseId: string, target = app) =>
+    target.inject({ method: 'POST', url: `/eval-cases/${caseId}/trial` });
+  const resultCount = async () => (await db().select({ id: t.evalRunResults.id }).from(t.evalRunResults)).length;
+  /** Disables every agent of the workspace, so "Run all agents" starts only the agents a test adds next. */
+  const disableOtherAgents = async () => {
+    await db().update(t.agents).set({ enabled: false }).where(eq(t.agents.workspaceId, workspaceId));
+  };
+  const userMessages = (req: StructuredRequest<unknown>) => JSON.stringify(req.messages);
+
+  it('estimates reviews without a cost until the agent has a finished run with a known cost, then prices them from its latest such run (AC-22)', async () => {
+    const agentId = await insertAgent();
+    await addCase(agentId);
+    await addCase(agentId, caseInput({ name: 'Second' }));
+
+    const before = await estimate(agentId, '?trials=3');
+    // 2 cases × 3 trials make 6 reviews; no finished run gives no cost.
+    expect(before.statusCode, before.body).toBe(200);
+    expect(EvalRunEstimate.parse(before.json())).toEqual({
+      trials: 3,
+      reviews: 6,
+      estimated_cost_usd: null,
+      estimate_partial: false,
+    });
+
+    llm.costUsd = 0.0004;
+    await waitForEnd((await startRun(agentId)).json().id);
+    // Each review is priced at the mean case-trial cost of the finished run.
+    expect((await estimate(agentId, '?trials=3')).json().estimated_cost_usd).toBeCloseTo(0.0024, 10);
+
+    llm.costUsd = 0.001;
+    await waitForEnd((await startRun(agentId)).json().id);
+    // The latest finished run with a known cost is the basis.
+    expect((await estimate(agentId, '?trials=3')).json().estimated_cost_usd).toBeCloseTo(0.006, 10);
+
+    llm.costUsd = null;
+    const unknownCost = await waitForEnd((await startRun(agentId)).json().id);
+    llm.costUsd = 0.5;
+    llm.findings = [{ not: 'a finding' }];
+    const failed = await waitForEnd((await startRun(agentId)).json().id);
+    expect([unknownCost.status, unknownCost.cost_usd, failed.status]).toEqual(['succeeded', null, 'failed']);
+    // A later run with an unknown cost, or a failed run, is not a basis.
+    expect((await estimate(agentId, '?trials=3')).json().estimated_cost_usd).toBeCloseTo(0.006, 10);
+  });
+
+  it('estimates one trial by default and rejects a trial count outside 1 to 5 with 422, and a foreign or unknown agent with 404', async () => {
+    const agentId = await insertAgent();
+    await addCase(agentId);
+    const [foreignAgent] = await db()
+      .insert(t.agents)
+      .values({ workspaceId: foreignWorkspaceId, name: 'Foreign estimate', provider: 'openrouter', model: 'm', systemPrompt: 'p' })
+      .returning();
+
+    // Without a trial count the estimate is for one trial.
+    expect((await estimate(agentId)).json()).toMatchObject({ trials: 1, reviews: 1 });
+    // Trial counts that are not an integer from 1 to 5 are rejected.
+    for (const query of ['?trials=0', '?trials=6', '?trials=1.5', '?trials=abc']) {
+      expect((await estimate(agentId, query)).statusCode, query).toBe(422);
+      expect((await estimateAll(query)).statusCode, query).toBe(422);
+    }
+    // Another workspace's agent and an unknown agent are not found.
+    expect((await estimate(foreignAgent!.id)).statusCode).toBe(404);
+    expect((await estimate(UNKNOWN_ID)).statusCode).toBe(404);
+  });
+
+  it('estimates "Run all agents" over the agents it would start and marks the total partial when one has no estimate (AC-22)', async () => {
+    await disableOtherAgents();
+    const priced = await insertAgent();
+    await addCase(priced);
+    await addCase(priced, caseInput({ name: 'Second' }));
+    llm.costUsd = 0.0004;
+    await waitForEnd((await startRun(priced)).json().id);
+    const unpriced = await insertAgent();
+    await addCase(unpriced);
+    const disabled = await insertAgent({ enabled: false });
+    await addCase(disabled);
+    await insertAgent();
+    const busy = await insertAgent();
+    await addCase(busy);
+    llm.holding = true;
+    const busyRun = (await startRun(busy)).json().id as string;
+
+    const res = await estimateAll('?trials=2');
+
+    // Reviews of the priced and unpriced agents ((2 + 1) × 2); the cost covers only the priced one, so it is partial.
+    expect(res.statusCode, res.body).toBe(200);
+    expect(EvalRunEstimate.parse(res.json())).toEqual({
+      trials: 2,
+      reviews: 6,
+      estimated_cost_usd: expect.closeTo(0.0016, 10),
+      estimate_partial: true,
+    });
+    llm.release();
+    await waitForEnd(busyRun);
+  });
+
+  it('queues one run per enabled agent with cases and no active run, and reports each skipped agent with its reason (AC-60, AC-30)', async () => {
+    await disableOtherAgents();
+    const one = await insertAgent();
+    await addCase(one);
+    const two = await insertAgent();
+    await addCase(two);
+    await addCase(two, caseInput({ name: 'Second' }));
+    const disabled = await insertAgent({ enabled: false });
+    await addCase(disabled);
+    const empty = await insertAgent();
+    const busy = await insertAgent();
+    await addCase(busy);
+    llm.holding = true;
+    const earlier = llm.requests.length;
+    const busyRun = (await startRun(busy)).json().id as string;
+    await vi.waitFor(() => expect(llm.requests.length).toBe(earlier + 1));
+    const before = llm.requests.length;
+
+    const res = await runAll({ trials: 2 });
+
+    // The start answers 202 with the queued runs of the two runnable agents, two trials each.
+    expect(res.statusCode, res.body).toBe(202);
+    const body = EvalRunAllResponse.parse(res.json());
+    expect(body.started.map(({ agent_id, status, trials }) => ({ agent_id, status, trials })).sort((a, b) => a.agent_id.localeCompare(b.agent_id))).toEqual(
+      [
+        { agent_id: one, status: 'queued', trials: 2 },
+        { agent_id: two, status: 'queued', trials: 2 },
+      ].sort((a, b) => a.agent_id.localeCompare(b.agent_id)),
+    );
+    // The test's other agents are skipped with their reasons and names.
+    const names = new Map(
+      (await db().select({ id: t.agents.id, name: t.agents.name }).from(t.agents)).map((row) => [row.id, row.name]),
+    );
+    const ours = new Set([disabled, empty, busy]);
+    expect(body.skipped.filter((item) => ours.has(item.agent_id))).toEqual(
+      expect.arrayContaining([
+        { agent_id: disabled, agent_name: names.get(disabled), reason: 'disabled' },
+        { agent_id: empty, agent_name: names.get(empty), reason: 'no_cases' },
+        { agent_id: busy, agent_name: names.get(busy), reason: 'run_active' },
+      ]),
+    );
+    expect(body.skipped.filter((item) => ours.has(item.agent_id))).toHaveLength(3);
+    // Agents disabled before the test are reported disabled and not started.
+    expect(body.skipped.filter((item) => !ours.has(item.agent_id)).every((item) => item.reason === 'disabled')).toBe(true);
+    // Both runs reach the model while neither has finished: they execute in parallel.
+    await vi.waitFor(() => expect(llm.requests.length - before).toBe(2));
+
+    llm.release();
+    const ended = await Promise.all(body.started.map((run) => waitForEnd(run.id)));
+    // Each run executed its own cases twice.
+    expect(ended.map((run) => [run.agent_id, run.status, run.results.length]).sort()).toEqual(
+      [
+        [one, 'succeeded', 2],
+        [two, 'succeeded', 4],
+      ].sort(),
+    );
+    await waitForEnd(busyRun);
+  });
+
+  it('runs all agents with one trial when the body has none, and rejects a trial count outside 1 to 5 with 422', async () => {
+    await disableOtherAgents();
+    const agentId = await insertAgent();
+    await addCase(agentId);
+    const before = await db().select({ id: t.evalRuns.id }).from(t.evalRuns);
+
+    const bad = await runAll({ trials: 6 });
+    // A bad trial count starts nothing.
+    expect(bad.statusCode).toBe(422);
+    expect(await db().select({ id: t.evalRuns.id }).from(t.evalRuns)).toHaveLength(before.length);
+
+    const res = await runAll();
+    // No trial count means one trial.
+    expect(res.statusCode, res.body).toBe(202);
+    const body = EvalRunAllResponse.parse(res.json());
+    expect(body.started.map(({ agent_id, trials }) => ({ agent_id, trials }))).toEqual([{ agent_id: agentId, trials: 1 }]);
+    await waitForEnd(body.started[0]!.id);
+  });
+
+  it('runs the editor content once with the agent configuration and answers the trial result without storing anything (AC-20)', async () => {
+    const agentId = await insertAgent();
+    llm.findings = [finding(11), { ...finding(40), id: 'f-outside' }];
+    llm.costUsd = 0.0007;
+    const runsBefore = await db().select({ id: t.evalRuns.id }).from(t.evalRuns);
+    const resultsBefore = await resultCount();
+
+    const res = await trialContent(agentId, caseInput({ name: 'Unsaved trial' }));
+
+    // The trial answers the expectation outcomes, kept and dropped findings with reasons, duration and cost.
+    expect(res.statusCode, res.body).toBe(200);
+    const result = EvalCaseResult.parse(res.json());
+    expect(result).toMatchObject({
+      case_id: null,
+      case_name: 'Unsaved trial',
+      case_deleted: false,
+      trial: 1,
+      status: 'scored',
+      error: null,
+      expectations: [{ kind: 'must_find', file: 'src/a.ts', start_line: 11, end_line: 11, outcome: 'found' }],
+      kept_findings: [{ id: 'f-11', start_line: 11 }],
+      dropped_findings: [{ finding: { id: 'f-outside', start_line: 40 }, reason: expect.any(String) }],
+      pass: true,
+      cost_usd: 0.0007,
+      duration_ms: expect.any(Number),
+    });
+    // Nothing is stored: no run, no result and no case.
+    expect(await db().select({ id: t.evalRuns.id }).from(t.evalRuns)).toHaveLength(runsBefore.length);
+    expect(await resultCount()).toBe(resultsBefore);
+    expect(await db().select().from(t.evalCases).where(eq(t.evalCases.agentId, agentId))).toEqual([]);
+  });
+
+  it('gives a trial run the same model inputs as a run case-trial, from the agent current configuration (AC-20, AC-21, AC-26)', async () => {
+    const agentId = await insertAgent();
+    const caseId = await addCase(agentId);
+    await waitForEnd((await startRun(agentId)).json().id);
+    const runRequest = llm.requests.at(-1)!;
+
+    const saved = await trialSaved(caseId);
+    // The saved case's trial answers with its id.
+    expect(saved.statusCode, saved.body).toBe(200);
+    expect(EvalCaseResult.parse(saved.json())).toMatchObject({ case_id: caseId, case_name: 'Hard-coded token', pass: true });
+    // The model got exactly what the run's case-trial got.
+    expect(llm.requests.at(-1)!.messages).toEqual(runRequest.messages);
+
+    await db().update(t.agents).set({ systemPrompt: 'Look only for SQL injection.' }).where(eq(t.agents.id, agentId));
+    await trialSaved(caseId);
+    // A later trial uses the agent's current system prompt.
+    expect(llm.requests.at(-1)!.messages[0]!.content).toContain('Look only for SQL injection.');
+  });
+
+  it('rejects trial content like a save, and a foreign or unknown agent or case with 404, without a model call (AC-20)', async () => {
+    const agentId = await insertAgent();
+    const [foreignAgent] = await db()
+      .insert(t.agents)
+      .values({ workspaceId: foreignWorkspaceId, name: 'Foreign trial', provider: 'openrouter', model: 'm', systemPrompt: 'p' })
+      .returning();
+    const [foreignCase] = await db()
+      .insert(t.evalCases)
+      .values({
+        workspaceId: foreignWorkspaceId,
+        agentId: foreignAgent!.id,
+        name: 'Foreign trial case',
+        inputDiff: DIFF,
+        prTitle: 't',
+        prDescription: '',
+        expectations: [{ kind: 'must_find', file: 'src/a.ts', start_line: 11, end_line: 11 }],
+      })
+      .returning();
+    const calls = llm.requests.length;
+    const outside = caseInput({ expectations: [{ kind: 'must_find', file: 'src/a.ts', start_line: 50, end_line: 50 }] });
+
+    const ruled = await trialContent(agentId, outside);
+    const saved = await app.inject({ method: 'POST', url: `/agents/${agentId}/eval-cases`, payload: outside });
+    // The case rules reject the content with the same 422 body a save answers.
+    expect(ruled.statusCode).toBe(422);
+    expect(ruled.json()).toEqual(saved.json());
+    // A body that fails the contract is rejected.
+    expect((await trialContent(agentId, { ...caseInput(), name: '' })).statusCode).toBe(422);
+    // Another workspace's or an unknown agent or case is not found.
+    expect((await trialContent(foreignAgent!.id, caseInput())).statusCode).toBe(404);
+    expect((await trialContent(UNKNOWN_ID, caseInput())).statusCode).toBe(404);
+    expect((await trialSaved(foreignCase!.id)).statusCode).toBe(404);
+    expect((await trialSaved(UNKNOWN_ID)).statusCode).toBe(404);
+    // No model call was made.
+    expect(llm.requests.length).toBe(calls);
+  });
+
+  it('answers a trial run while a run of the same agent is still executing (AC-30)', async () => {
+    const agentId = await insertAgent();
+    await addCase(agentId);
+    llm.holding = true;
+    // Only the run's calls are held; the trial's PR title differs.
+    llm.holdIf = (req) => userMessages(req).includes('Add the payments client');
+    const run = EvalRun.parse((await startRun(agentId)).json());
+    await vi.waitFor(async () => expect((await readRun(run.id)).json().status).toBe('running'));
+
+    const res = await trialContent(agentId, caseInput({ name: 'Beside the run', pr_title: 'Trial beside a run' }));
+
+    // The trial answered while the run is still running.
+    expect(res.statusCode, res.body).toBe(200);
+    expect(EvalCaseResult.parse(res.json()).status).toBe('scored');
+    expect((await readRun(run.id)).json().status).toBe('running');
+    llm.release();
+    await waitForEnd(run.id);
+  });
+
+  it('limits "Run all agents" to 10 and each trial route to 20 requests a minute with 429 (rate limits)', async () => {
+    const limited = await build({ NODE_ENV: 'production', LOG_LEVEL: 'silent' });
+    try {
+      const all: number[] = [];
+      // A bad trial count starts nothing, so the limit is tested without runs.
+      for (let i = 0; i < 11; i++) all.push((await runAll({ trials: 9 }, limited)).statusCode);
+      const content: number[] = [];
+      const saved: number[] = [];
+      for (let i = 0; i < 21; i++) {
+        content.push((await trialContent(UNKNOWN_ID, caseInput(), limited)).statusCode);
+        saved.push((await trialSaved(UNKNOWN_ID, limited)).statusCode);
+      }
+
+      // Ten "Run all agents" requests are answered; the eleventh is limited.
+      expect(all).toEqual([...Array(10).fill(422), 429]);
+      // Twenty trial requests per route are answered; the twenty-first is limited.
+      expect(content).toEqual([...Array(20).fill(404), 429]);
+      expect(saved).toEqual([...Array(20).fill(404), 429]);
     } finally {
       await limited.close();
     }

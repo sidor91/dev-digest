@@ -1,19 +1,36 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
-import { EvalRun, EvalRunDetail, EvalRunStartInput } from '@devdigest/shared';
+import { z } from 'zod';
+import {
+  EvalRun,
+  EvalRunAllInput,
+  EvalRunAllResponse,
+  EvalRunDetail,
+  EvalRunEstimate,
+  EvalRunStartInput,
+} from '@devdigest/shared';
 import { AppError, NotFoundError } from '../../../platform/errors.js';
 import { IdParams } from '../../_shared/schemas.js';
 import type { StoredRun, StoredRunDetail } from '../application/ports.js';
+import type { EvalRunPlanService } from '../application/run-plan.js';
 import type { EvalRunService, StartRunResult } from '../application/runs.js';
 
 interface Options {
   runs: EvalRunService;
+  plan: EvalRunPlanService;
   workspaceId(request: FastifyRequest): Promise<string>;
 }
 
-/** Starting a run spends money on model calls (EP Non-functional, Rate limits). */
+/**
+ * Starting a run, or one per agent with "Run all agents", spends money on
+ * model calls (EP Non-functional, Rate limits).
+ */
 const START_RATE_LIMIT = { max: 10, timeWindow: '1 minute' };
 const DEFAULT_TRIALS = 1;
+const AGENT_NOT_FOUND = 'Agent not found';
+
+/** `?trials=` of an estimate: an integer from 1 to 5, one when absent (AC-27 range). */
+const EstimateQuery = z.object({ trials: z.coerce.number().int().min(1).max(5).default(DEFAULT_TRIALS) });
 
 /** The run as the API shows it: the configuration without the skill texts. */
 export function toEvalRun(run: StoredRun): EvalRun {
@@ -54,7 +71,7 @@ function startedRun(result: StartRunResult): EvalRun {
     case 'started':
       return toEvalRun(result.run);
     case 'not_found':
-      throw new NotFoundError('Agent not found');
+      throw new NotFoundError(AGENT_NOT_FOUND);
     case 'no_cases':
       throw new AppError('no_cases', 'Add an eval case first', 422);
     case 'run_active':
@@ -64,13 +81,47 @@ function startedRun(result: StartRunResult): EvalRun {
 
 /**
  * Eval run routes (EP API). A start answers 202 with the queued run and
- * executes it in the background (AC-23). The trial count is parsed with the
- * shared contract, so anything but an integer from 1 to 5 answers 422
- * (AC-27). An agent or run of another workspace answers 404.
+ * executes it in the background (AC-23); "Run all agents" starts one such
+ * run per enabled agent (AC-60). The trial count is parsed with the shared
+ * contract, so anything but an integer from 1 to 5 answers 422 (AC-27). An
+ * agent or run of another workspace answers 404.
  */
 export const runRoutes: FastifyPluginAsync<Options> = async (base, options) => {
   const app = base.withTypeProvider<ZodTypeProvider>();
-  const { runs, workspaceId } = options;
+  const { runs, plan, workspaceId } = options;
+
+  // AC-22: what a run of the agent would make and cost, shown before it starts.
+  app.get(
+    '/agents/:id/eval-runs/estimate',
+    { schema: { params: IdParams, querystring: EstimateQuery, response: { 200: EvalRunEstimate } } },
+    async (req) => {
+      const estimate = await plan.estimate(await workspaceId(req), req.params.id, req.query.trials);
+      if (!estimate) throw new NotFoundError(AGENT_NOT_FOUND);
+      return estimate;
+    },
+  );
+
+  // AC-22: the same over the agents "Run all agents" would start.
+  app.get(
+    '/eval-runs/all/estimate',
+    { schema: { querystring: EstimateQuery, response: { 200: EvalRunEstimate } } },
+    async (req) => plan.estimateAll(await workspaceId(req), req.query.trials),
+  );
+
+  // AC-60: one run per enabled agent with cases and no active run; the others are reported.
+  app.post(
+    '/eval-runs/all',
+    {
+      // A POST without a body arrives as null.
+      schema: { body: EvalRunAllInput.nullish(), response: { 202: EvalRunAllResponse } },
+      config: { rateLimit: START_RATE_LIMIT },
+    },
+    async (req, reply) => {
+      const trials = req.body?.trials ?? DEFAULT_TRIALS;
+      const { started, skipped } = await plan.runAll(await workspaceId(req), trials);
+      return reply.status(202).send({ started: started.map(toEvalRun), skipped });
+    },
+  );
 
   app.post(
     '/agents/:id/eval-runs',

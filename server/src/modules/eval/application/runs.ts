@@ -28,6 +28,15 @@ export const INTERNAL_ERROR_REASON = 'The run stopped because of an internal err
 /** Error texts come from providers and the engine; a stored reason keeps at most this many characters. */
 const MAX_REASON_LENGTH = 500;
 
+/** A case one case-trial runs: a run's copy, or the editor content of a trial run, which has no id until saved. */
+export type CaseUnderTrial = Pick<
+  RunCase,
+  'name' | 'input_diff' | 'pr_title' | 'pr_description' | 'expectations' | 'expect_no_findings'
+> & { id: string | null };
+
+/** A case-trial result whose case may be unsaved (trial runs, AC-20). */
+export type TrialResult = Omit<CaseTrialResult, 'case_id'> & { case_id: string | null };
+
 export type StartRunResult =
   | { kind: 'started'; run: StoredRun }
   | { kind: 'not_found' }
@@ -86,6 +95,19 @@ export class EvalRunService {
     const result = await this.deps.store.start(workspaceId, agentId, (live) => this.freeze(live, trials));
     if (result.kind === 'started') this.launch(result.run);
     return result;
+  }
+
+  /**
+   * A trial run (AC-20, AC-21): one case-trial of `subject` with `config`,
+   * the inputs of AC-26 and the limit of AC-32, outside any run. Nothing is
+   * stored, and it does not wait for runs (AC-30). It is tracked like a run,
+   * so shutdown waits for it and stops it before its next model call. A
+   * provider that cannot be resolved gives an errored result with the reason.
+   */
+  runOnce(config: RunConfig, subject: CaseUnderTrial): Promise<TrialResult> {
+    const work = this.trialOnce(config, subject);
+    this.track(work);
+    return work;
   }
 
   get(workspaceId: string, runId: string): Promise<StoredRunDetail | undefined> {
@@ -167,7 +189,7 @@ export class EvalRunService {
         const { result, record } = await this.caseTrial(reviewer, run.config, copy, trial);
         records.push(record);
         costs.push(result.cost_usd);
-        if (!(await store.saveResult(runId, result))) return;
+        if (!(await store.saveResult(runId, { ...result, case_id: copy.id }))) return;
       }
     }
     await store.finish(runId, this.finished(run, records, costs));
@@ -208,13 +230,42 @@ export class EvalRunService {
     };
   }
 
+  /** A provider that cannot be resolved errors the trial with the reason, as it fails a run (AC-31). */
+  private async trialOnce(config: RunConfig, subject: CaseUnderTrial): Promise<TrialResult> {
+    let reviewer: CaseReviewer;
+    try {
+      reviewer = await this.deps.engine.prepare(config.provider);
+    } catch (error) {
+      const base = { case_id: subject.id, case_name: subject.name, trial: 1, duration_ms: 0 };
+      return this.erroredResult(base, reasonOf(error));
+    }
+    return (await this.caseTrial(reviewer, config, subject, 1)).result;
+  }
+
+  /** An errored case-trial has no outcomes, no findings, no pass and no known cost (AC-32). */
+  private erroredResult(
+    base: Pick<TrialResult, 'case_id' | 'case_name' | 'trial' | 'duration_ms'>,
+    reason: string,
+  ): TrialResult {
+    return {
+      ...base,
+      status: 'errored',
+      error: reason,
+      expectations: [],
+      kept_findings: [],
+      dropped_findings: [],
+      pass: null,
+      cost_usd: null,
+    };
+  }
+
   /** One case-trial: the engine within the limit, then the mechanical score (AC-32, AC-42). */
   private async caseTrial(
     reviewer: CaseReviewer,
     config: RunConfig,
-    copy: RunCase,
+    copy: CaseUnderTrial,
     trial: number,
-  ): Promise<{ result: CaseTrialResult; record: CaseTrialRecord }> {
+  ): Promise<{ result: TrialResult; record: CaseTrialRecord }> {
     const begin = this.deps.clock.now().getTime();
     const attempt = await this.withinLimit((checkCancelled) =>
       reviewer.review({
@@ -231,17 +282,7 @@ export class EvalRunService {
     const duration_ms = Math.max(0, this.deps.clock.now().getTime() - begin);
     const base = { case_id: copy.id, case_name: copy.name, trial, duration_ms };
     if (attempt.kind === 'errored') {
-      const result: CaseTrialResult = {
-        ...base,
-        status: 'errored',
-        error: attempt.reason,
-        expectations: [],
-        kept_findings: [],
-        dropped_findings: [],
-        pass: null,
-        cost_usd: null,
-      };
-      return { result, record: { status: 'errored' } };
+      return { result: this.erroredResult(base, attempt.reason), record: { status: 'errored' } };
     }
     const { kept, dropped, cost_usd } = attempt.outcome;
     const score = scoreCaseTrial({
@@ -250,7 +291,7 @@ export class EvalRunService {
       kept,
       dropped: dropped.map(({ finding }) => finding),
     });
-    const result: CaseTrialResult = {
+    const result: TrialResult = {
       ...base,
       status: 'scored',
       error: null,

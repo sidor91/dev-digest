@@ -6,12 +6,16 @@ import { AgentsRepository } from '../agents/repository.js';
 import { EvalCaseService } from './application/cases.js';
 import { EvalCaseDraftService } from './application/draft.js';
 import type { EvalAgentReader } from './application/ports.js';
+import { EvalRunPlanService } from './application/run-plan.js';
 import { EvalRunService } from './application/runs.js';
+import { EvalTrialService } from './application/trial.js';
 import { caseRoutes } from './http/case-routes.js';
 import { runRoutes } from './http/run-routes.js';
 import { DrizzleEvalCaseStore } from './infrastructure/case-store.js';
 import { DrizzleFindingSource } from './infrastructure/finding-source.js';
+import { readAgentRunConfig } from './infrastructure/agent-config-reader.js';
 import { createReviewEngine } from './infrastructure/review-engine.js';
+import { DrizzleRunPlanReader } from './infrastructure/run-plan-reader.js';
 import { DrizzleEvalRunStore } from './infrastructure/run-store.js';
 
 /** How long shutdown waits for a case-trial in flight; under Fastify's 10 s plugin timeout. */
@@ -51,6 +55,15 @@ export const evals: FastifyPluginAsync = async (app) => {
     hash: (text) => createHash('sha256').update(text).digest('hex'),
     log: app.log,
   });
+  // Estimates and "Run all agents" (AC-22, AC-60); each started run goes through the ordinary start.
+  const plan = new EvalRunPlanService({ reader: new DrizzleRunPlanReader(db), runs });
+  // Trial runs use the agent's current configuration, read as a run start reads it (AC-20, AC-21).
+  const trials = new EvalTrialService({
+    configs: { current: async (ws, agentId) => (await readAgentRunConfig(db, ws, agentId))?.config },
+    cases: store,
+    runner: runs,
+    parseDiff: parseUnifiedDiff,
+  });
 
   // AC-34: a fresh process has no runs of its own yet, so every queued or
   // running run was left by a stopped API. Non-fatal like the review run
@@ -62,8 +75,8 @@ export const evals: FastifyPluginAsync = async (app) => {
     app.log.warn({ error: (error as Error).name }, 'marking interrupted eval runs failed (non-fatal)');
   }
 
-  // Stop runs before their next case-trial and wait briefly for the one in
-  // flight before the database pool closes. `preClose`, not `onClose`: the
+  // Stop runs and trial runs before their next model call and wait briefly
+  // for the one in flight before the database pool closes. `preClose`, not `onClose`: the
   // pool-close hook of `buildApp` runs first among onClose hooks (server
   // INSIGHTS 2026-12-08).
   app.addHook('preClose', async () => {
@@ -80,6 +93,6 @@ export const evals: FastifyPluginAsync = async (app) => {
   });
 
   const workspaceId = async (request: FastifyRequest) => (await getContext(container, request)).workspaceId;
-  await app.register(caseRoutes, { cases, drafts, workspaceId });
-  await app.register(runRoutes, { runs, workspaceId });
+  await app.register(caseRoutes, { cases, drafts, trials, workspaceId });
+  await app.register(runRoutes, { runs, plan, workspaceId });
 };

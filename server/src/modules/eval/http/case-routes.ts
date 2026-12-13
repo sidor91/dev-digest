@@ -1,19 +1,29 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { EvalCase, EvalCaseDraft, EvalCaseInput, EvalCaseListItem } from '@devdigest/shared';
+import { EvalCase, EvalCaseDraft, EvalCaseInput, EvalCaseListItem, EvalCaseResult } from '@devdigest/shared';
 import { AppError, NotFoundError } from '../../../platform/errors.js';
 import { IdParams } from '../../_shared/schemas.js';
 import type { EvalCaseService, SaveCaseResult } from '../application/cases.js';
 import type { DraftResult, EvalCaseDraftService } from '../application/draft.js';
 import type { EvalCaseContent, StoredEvalCase } from '../application/ports.js';
+import type { TrialResult } from '../application/runs.js';
+import type { EvalTrialService, TrialOutcome } from '../application/trial.js';
 import type { CaseIssue } from '../domain/case-rules.js';
 
 interface Options {
   cases: EvalCaseService;
   drafts: EvalCaseDraftService;
+  trials: EvalTrialService;
   workspaceId(request: FastifyRequest): Promise<string>;
 }
+
+/**
+ * A trial run makes one model call, at most 5 minutes (AC-20, AC-21). The
+ * editor runs it by hand, so the limit is higher than a run start's, which
+ * makes a call per case and trial (EP Non-functional, Rate limits).
+ */
+const TRIAL_RATE_LIMIT = { max: 20, timeWindow: '1 minute' };
 
 const AGENT_NOT_FOUND = 'Agent not found';
 const CASE_NOT_FOUND = 'Eval case not found';
@@ -59,6 +69,11 @@ function toValidationDetail(issue: CaseIssue) {
   };
 }
 
+/** The 422 of a case that fails the case rules, for a save and a trial run alike. */
+function invalidCase(issues: CaseIssue[]): AppError {
+  return new AppError('validation_error', 'The eval case is invalid', 422, issues.map(toValidationDetail));
+}
+
 /** Maps a save result to the case, or throws the API error of EP API. */
 function savedCase(result: SaveCaseResult, notFound: string): EvalCase {
   switch (result.kind) {
@@ -69,7 +84,25 @@ function savedCase(result: SaveCaseResult, notFound: string): EvalCase {
     case 'name_taken':
       throw new AppError('name_taken', NAME_TAKEN, 409);
     case 'invalid':
-      throw new AppError('validation_error', 'The eval case is invalid', 422, result.issues.map(toValidationDetail));
+      throw invalidCase(result.issues);
+  }
+}
+
+/** A trial result as the API shows it; a trial run's case is never deleted. */
+function toEvalCaseResult(result: TrialResult): EvalCaseResult {
+  // The engine's findings pass the review contract before they reach a result.
+  return { ...result, case_deleted: false } as EvalCaseResult;
+}
+
+/** Maps a trial outcome to its result, or throws the API error of EP API. */
+function trialResult(outcome: TrialOutcome, notFound: string): EvalCaseResult {
+  switch (outcome.kind) {
+    case 'done':
+      return toEvalCaseResult(outcome.result);
+    case 'not_found':
+      throw new NotFoundError(notFound);
+    case 'invalid':
+      throw invalidCase(outcome.issues);
   }
 }
 
@@ -91,11 +124,12 @@ function draftOf(result: DraftResult): EvalCaseDraft {
  * Eval case routes (EP API). Bodies are parsed with the shared `EvalCaseInput`
  * contract (422 on failure) and then checked by the case rules (422 with
  * per-row reasons, AC-11..AC-14). A duplicate name answers 409 `name_taken`
- * (AC-15). An agent or case of another workspace answers 404.
+ * (AC-15). Trial runs check their body the same way (AC-20). An agent or
+ * case of another workspace answers 404.
  */
 export const caseRoutes: FastifyPluginAsync<Options> = async (base, options) => {
   const app = base.withTypeProvider<ZodTypeProvider>();
-  const { cases, drafts, workspaceId } = options;
+  const { cases, drafts, trials, workspaceId } = options;
 
   // AC-2, AC-3, AC-6..AC-9: editor content from a finding; nothing is saved.
   app.get(
@@ -143,6 +177,27 @@ export const caseRoutes: FastifyPluginAsync<Options> = async (base, options) => 
       if (!(await cases.remove(await workspaceId(req), req.params.id))) throw new NotFoundError(CASE_NOT_FOUND);
       return { ok: true as const };
     },
+  );
+
+  // AC-20: the editor content, run once with the agent's current configuration; nothing is stored.
+  app.post(
+    '/agents/:id/eval-cases/trial',
+    {
+      schema: { params: IdParams, body: EvalCaseInput, response: { 200: EvalCaseResult } },
+      config: { rateLimit: TRIAL_RATE_LIMIT },
+    },
+    async (req) =>
+      trialResult(await trials.tryContent(await workspaceId(req), req.params.id, contentOf(req.body)), AGENT_NOT_FOUND),
+  );
+
+  // AC-21: a saved case, run once with its agent's current configuration; nothing is stored.
+  app.post(
+    '/eval-cases/:id/trial',
+    {
+      schema: { params: IdParams, response: { 200: EvalCaseResult } },
+      config: { rateLimit: TRIAL_RATE_LIMIT },
+    },
+    async (req) => trialResult(await trials.trySaved(await workspaceId(req), req.params.id), CASE_NOT_FOUND),
   );
 
   app.get('/eval-cases/:id', { schema: { params: IdParams, response: { 200: EvalCase } } }, async (req) => {
