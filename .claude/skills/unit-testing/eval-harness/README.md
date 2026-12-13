@@ -65,7 +65,7 @@ Commands run from the repository root. `run.sh` needs `vitest` and `zod` in `ser
    node .claude/skills/unit-testing/eval-harness/grade.mjs blind .scratch/unit-testing-eval/iteration-1 <key file outside .scratch>
    ```
 
-   Then start one judge agent per case on `iteration-1/blind/<case>/`: it grades the statements in `graders.json` for runs A, B, C and writes `<letter>/judge-checks.json`. Keep the key file away from the judge. Then:
+   Then start one judge agent per case on `iteration-1/blind/<case>/`, on the Haiku model (Agent tool `model: haiku`, the same default judge as `claude plugin eval`): it grades the statements in `graders.json` for runs A, B, C and writes `<letter>/judge-checks.json`. Keep the key file away from the judge. Then:
 
    ```bash
    node .claude/skills/unit-testing/eval-harness/grade.mjs merge .scratch/unit-testing-eval/iteration-1 <key file>
