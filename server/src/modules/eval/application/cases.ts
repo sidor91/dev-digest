@@ -1,10 +1,12 @@
 import { checkCase, type CaseIssue } from '../domain/case-rules.js';
 import type {
+  CaseSource,
   CaseWriteResult,
   DiffParser,
   EvalAgentReader,
   EvalCaseContent,
   EvalCaseStore,
+  EvalFindingSource,
   StoredEvalCase,
 } from './ports.js';
 
@@ -13,6 +15,7 @@ export type SaveCaseResult = CaseWriteResult | { kind: 'invalid'; issues: CaseIs
 export interface EvalCaseDeps {
   store: EvalCaseStore;
   agents: EvalAgentReader;
+  findings: Pick<EvalFindingSource, 'find'>;
   parseDiff: DiffParser;
 }
 
@@ -33,11 +36,22 @@ export class EvalCaseService {
     return this.deps.store.find(workspaceId, caseId);
   }
 
-  async create(workspaceId: string, agentId: string, content: EvalCaseContent): Promise<SaveCaseResult> {
+  /**
+   * AC-5: a case saved from a draft keeps references to its source finding
+   * and the finding's pull request. A source the workspace cannot see, such
+   * as a finding deleted since the draft or one of another workspace, is not
+   * referenced, and the case is still saved.
+   */
+  async create(
+    workspaceId: string,
+    agentId: string,
+    content: EvalCaseContent,
+    sourceFindingId: string | null = null,
+  ): Promise<SaveCaseResult> {
     if (!(await this.deps.agents.exists(workspaceId, agentId))) return { kind: 'not_found' };
     const issues = this.check(content);
     if (issues.length > 0) return { kind: 'invalid', issues };
-    return this.deps.store.insert(workspaceId, agentId, content);
+    return this.deps.store.insert(workspaceId, agentId, content, await this.source(workspaceId, sourceFindingId));
   }
 
   async update(workspaceId: string, caseId: string, content: EvalCaseContent): Promise<SaveCaseResult> {
@@ -51,6 +65,12 @@ export class EvalCaseService {
   /** AC-19: removes the case; run results that used it keep their copy. False when it is not in the workspace. */
   remove(workspaceId: string, caseId: string): Promise<boolean> {
     return this.deps.store.remove(workspaceId, caseId);
+  }
+
+  private async source(workspaceId: string, findingId: string | null): Promise<CaseSource | null> {
+    if (findingId === null) return null;
+    const finding = await this.deps.findings.find(workspaceId, findingId);
+    return finding ? { finding_id: finding.id, pr_id: finding.pr_id } : null;
   }
 
   private check(content: EvalCaseContent): CaseIssue[] {

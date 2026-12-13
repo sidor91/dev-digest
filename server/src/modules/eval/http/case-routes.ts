@@ -1,23 +1,26 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { EvalCase, EvalCaseInput, EvalCaseListItem } from '@devdigest/shared';
+import { EvalCase, EvalCaseDraft, EvalCaseInput, EvalCaseListItem } from '@devdigest/shared';
 import { AppError, NotFoundError } from '../../../platform/errors.js';
 import { IdParams } from '../../_shared/schemas.js';
 import type { EvalCaseService, SaveCaseResult } from '../application/cases.js';
+import type { DraftResult, EvalCaseDraftService } from '../application/draft.js';
 import type { EvalCaseContent, StoredEvalCase } from '../application/ports.js';
 import type { CaseIssue } from '../domain/case-rules.js';
 
 interface Options {
   cases: EvalCaseService;
+  drafts: EvalCaseDraftService;
   workspaceId(request: FastifyRequest): Promise<string>;
 }
 
 const AGENT_NOT_FOUND = 'Agent not found';
 const CASE_NOT_FOUND = 'Eval case not found';
 const NAME_TAKEN = 'A case with this name already exists for this agent';
+const FINDING_NOT_FOUND = 'Finding not found';
 
-/** The editable content of a save; `source_finding_id` is not stored by these routes. */
+/** The editable content of a save; the source finding is passed apart, and only a create stores it (AC-5). */
 function contentOf(body: EvalCaseInput): EvalCaseContent {
   return {
     name: body.name,
@@ -70,6 +73,20 @@ function savedCase(result: SaveCaseResult, notFound: string): EvalCase {
   }
 }
 
+/** Maps a draft result to the draft, or throws the API error of EP API. */
+function draftOf(result: DraftResult): EvalCaseDraft {
+  switch (result.kind) {
+    case 'draft':
+      return result.draft;
+    case 'not_found':
+      throw new NotFoundError(FINDING_NOT_FOUND);
+    case 'agent_missing':
+      throw new AppError('agent_missing', 'The agent that produced this finding was deleted', 409);
+    case 'finding_undecided':
+      throw new AppError('finding_undecided', 'Accept or dismiss this finding first', 409);
+  }
+}
+
 /**
  * Eval case routes (EP API). Bodies are parsed with the shared `EvalCaseInput`
  * contract (422 on failure) and then checked by the case rules (422 with
@@ -78,7 +95,14 @@ function savedCase(result: SaveCaseResult, notFound: string): EvalCase {
  */
 export const caseRoutes: FastifyPluginAsync<Options> = async (base, options) => {
   const app = base.withTypeProvider<ZodTypeProvider>();
-  const { cases, workspaceId } = options;
+  const { cases, drafts, workspaceId } = options;
+
+  // AC-2, AC-3, AC-6..AC-9: editor content from a finding; nothing is saved.
+  app.get(
+    '/findings/:id/eval-case-draft',
+    { schema: { params: IdParams, response: { 200: EvalCaseDraft } } },
+    async (req) => draftOf(await drafts.draft(await workspaceId(req), req.params.id)),
+  );
 
   app.get(
     '/agents/:id/eval-cases',
@@ -95,7 +119,9 @@ export const caseRoutes: FastifyPluginAsync<Options> = async (base, options) => 
     '/agents/:id/eval-cases',
     { schema: { params: IdParams, body: EvalCaseInput, response: { 201: EvalCase } } },
     async (req, reply) => {
-      const result = await cases.create(await workspaceId(req), req.params.id, contentOf(req.body));
+      const { body } = req;
+      const source = body.source_finding_id ?? null;
+      const result = await cases.create(await workspaceId(req), req.params.id, contentOf(body), source);
       const saved = savedCase(result, AGENT_NOT_FOUND);
       return reply.status(201).send(saved);
     },
