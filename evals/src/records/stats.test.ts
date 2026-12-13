@@ -4,9 +4,24 @@
  */
 
 import { describe, expect, test } from "vitest";
-import { calcStats, computeFlags } from "./stats.js";
+import { calcStats, computeFlags, parseRecords } from "./stats.js";
 
 const series = (passed: number, total: number) => ({ passed, total, rate: total ? passed / total : 0 });
+
+describe("parseRecords", () => {
+  const line = (nodeid: string, batch_id?: string) => JSON.stringify({ nodeid, batch_id });
+  const text = [line("old", "mine"), line("a", "mine"), line("other-session", "theirs"), line("b", "mine"), line("plain")].join("\n") + "\n";
+
+  test("keeps the records appended after sinceLine", () => {
+    // Every line from sinceLine on is kept when no batch is given.
+    expect(parseRecords(text, { sinceLine: 1 }).map((r) => r.nodeid)).toEqual(["a", "other-session", "b", "plain"]);
+  });
+
+  test("drops records another process wrote into the same file", () => {
+    // Only this batch's records count, so a concurrent session cannot leak into the series.
+    expect(parseRecords(text, { sinceLine: 1, batchId: "mine" }).map((r) => r.nodeid)).toEqual(["a", "b"]);
+  });
+});
 
 describe("calcStats", () => {
   test("mean / min / max / sample stddev of a known array", () => {

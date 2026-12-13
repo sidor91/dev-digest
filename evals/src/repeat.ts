@@ -10,6 +10,7 @@
  * with `pnpm eval:delta baseline candidate`.
  */
 
+import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync, existsSync, statSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { GREEN, RED, DIM, RESET, rateColor } from "./ansi.js";
@@ -92,14 +93,16 @@ async function main(): Promise<void> {
   }
   vitestArgs.splice(0, vitestArgs.length, ...resolveEvalPatterns(vitestArgs));
 
+  // Tag this command's runs so the summary reads back only their records (see RecordFilter).
+  const batchId = randomUUID();
   const startLine = recordCount();
   let line = startLine;
   const nCases = countTests(vitestArgs);
   console.log(`\nRepeat: ${vitestArgs.join(" ")}`);
   console.log(`  ${nCases ?? "?"} test case(s) × ${times} runs  (full traces in results/outputs/)\n`);
   for (let i = 1; i <= times; i++) {
-    const captured = await runVitestOnce(`run ${i}/${times}`, vitestArgs);
-    const fresh = loadRecords(line);
+    const captured = await runVitestOnce(`run ${i}/${times}`, vitestArgs, { EVAL_BATCH: batchId });
+    const fresh = loadRecords({ sinceLine: line, batchId });
     line = recordCount();
     if (fresh.length === 0) {
       console.log(`  run ${i}/${times}  ${RED}no records — run crashed${RESET}`);
@@ -111,7 +114,7 @@ async function main(): Promise<void> {
     console.log(`  run ${i}/${times}  ${mark} ${passed}/${fresh.length} cases`);
   }
 
-  const records = loadRecords(startLine);
+  const records = loadRecords({ sinceLine: startLine, batchId });
   const tests = aggregate(records);
   const nodeids = Object.keys(tests).sort();
 

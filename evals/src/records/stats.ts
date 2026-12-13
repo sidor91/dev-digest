@@ -39,6 +39,8 @@ export interface PracticeVerdict {
 export interface EvalRecord {
   schema: number;
   run_id: string;
+  /** Set by eval:repeat and eval:benchmark (EVAL_BATCH) on the runs they start. */
+  batch_id?: string;
   git_sha: string;
   dirty: boolean;
   config: string;
@@ -61,14 +63,30 @@ export function recordCount(): number {
   return readFileSync(RECORDS, "utf8").split("\n").filter(Boolean).length;
 }
 
-/** Load records, optionally only those appended after `sinceLine`. */
-export function loadRecords(sinceLine = 0): EvalRecord[] {
-  if (!existsSync(RECORDS)) return [];
-  return readFileSync(RECORDS, "utf8")
+export interface RecordFilter {
+  /** Keep only the lines appended after this one. */
+  sinceLine?: number;
+  /**
+   * Keep only the records of this batch. records.jsonl is shared by every process, so a session
+   * running evals at the same time appends between the lines a multi-run command reads.
+   */
+  batchId?: string;
+}
+
+/** Parse records.jsonl text, keeping the records that pass the filter. */
+export function parseRecords(text: string, { sinceLine = 0, batchId }: RecordFilter = {}): EvalRecord[] {
+  return text
     .split("\n")
     .filter(Boolean)
     .slice(sinceLine)
-    .map((l) => JSON.parse(l) as EvalRecord);
+    .map((l) => JSON.parse(l) as EvalRecord)
+    .filter((r) => batchId === undefined || r.batch_id === batchId);
+}
+
+/** Load records, optionally only those appended after `sinceLine` and of one batch. */
+export function loadRecords(filter: RecordFilter = {}): EvalRecord[] {
+  if (!existsSync(RECORDS)) return [];
+  return parseRecords(readFileSync(RECORDS, "utf8"), filter);
 }
 
 export interface Series {

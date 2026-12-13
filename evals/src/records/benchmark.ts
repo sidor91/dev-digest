@@ -10,6 +10,7 @@
  * its own control-vs-treatment design; workflow patterns are refused.
  */
 
+import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { GREEN, RED, YELLOW, DIM, RESET } from "../ansi.js";
@@ -34,12 +35,12 @@ import {
 /** Run one config N times, with a live spinner per run. Each run prints one outcome line read
  *  from the records it wrote; full per-run trace is suppressed (EVAL_QUIET) and lives in
  *  results/outputs/. */
-async function runConfig(config: string, times: number, vitestArgs: string[]): Promise<void> {
+async function runConfig(config: string, times: number, vitestArgs: string[], batchId: string): Promise<void> {
   let line = recordCount();
   for (let i = 1; i <= times; i++) {
     const label = `${config.padEnd(9)} ${i}/${times}`;
-    const captured = await runVitestOnce(label, vitestArgs, { EVAL_CONFIG: config });
-    const fresh = loadRecords(line);
+    const captured = await runVitestOnce(label, vitestArgs, { EVAL_CONFIG: config, EVAL_BATCH: batchId });
+    const fresh = loadRecords({ sinceLine: line, batchId });
     line = recordCount();
     if (fresh.length === 0) {
       console.log(`  ${label}  ${RED}no records — run crashed${RESET}`);
@@ -93,6 +94,8 @@ async function main(): Promise<void> {
   }
 
   // Sequential — never parallelize benchmark runs (subscription rate limits).
+  // Tag this command's runs so the report reads back only their records (see RecordFilter).
+  const batchId = randomUUID();
   const startLine = recordCount();
   const nCases = countTests(vitestArgs);
   console.log(`\nBenchmark: ${vitestArgs.join(" ")}`);
@@ -100,10 +103,10 @@ async function main(): Promise<void> {
     `  ${nCases ?? "?"} test case(s) × ${times} runs × 2 configs = ${(nCases ?? 0) * times * 2} sessions`,
   );
   console.log(`  ${GREEN}candidate${RESET} = artifact injected (with skill)   ${DIM}·${RESET}   ${YELLOW}baseline${RESET} = raw model, no artifact\n`);
-  await runConfig("candidate", times, vitestArgs);
-  await runConfig("baseline", times, vitestArgs);
+  await runConfig("candidate", times, vitestArgs, batchId);
+  await runConfig("baseline", times, vitestArgs, batchId);
 
-  const configs = byConfig(loadRecords(startLine));
+  const configs = byConfig(loadRecords({ sinceLine: startLine, batchId }));
   const cand = configs.candidate ?? [];
   const base = configs.baseline ?? [];
   const candAgg = aggregate(cand);

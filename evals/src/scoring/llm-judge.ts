@@ -43,6 +43,17 @@ function parseVerdict(text: string): Verdict["results"] | null {
 }
 
 /**
+ * Key each verdict by the case's own practice text. The judge sometimes paraphrases the practices
+ * it returns, and repeat/delta/benchmark aggregate by that text, so one practice would otherwise
+ * split into several rows. Verdicts are matched by position; a reply with a different number of
+ * verdicts than practices is left as the judge wrote it.
+ */
+export function alignPractices(practices: string[], results: Verdict["results"]): Verdict["results"] {
+  if (results.length !== practices.length) return results;
+  return results.map((r, i) => ({ ...r, practice: practices[i] }));
+}
+
+/**
  * Judge an output against a list of practices. Model defaults to the stronger judge family.
  *
  * The judge runs on whatever model EVAL_JUDGE_MODEL selects — including cheap ones that
@@ -64,6 +75,7 @@ export async function llmJudge(output: string, practices: string[], model = EVAL
     results = parseVerdict(res.text);
   }
   if (!results) throw new Error(`judge returned no parseable JSON after retry: ${res.text.slice(0, 200)}`);
+  results = alignPractices(practices, results);
 
   const total = results.length || 1;
   const passed = results.filter((r) => r.passed).length;

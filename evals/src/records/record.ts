@@ -61,6 +61,8 @@ export function record(label: string, data: RecordData): void {
   const row = {
     schema: 1,
     run_id: RUN_ID,
+    // eval:repeat and eval:benchmark set it so they read back only the records of their own runs.
+    batch_id: process.env.EVAL_BATCH,
     git_sha: GIT_SHA,
     dirty: DIRTY,
     config: EVAL_CONFIG,

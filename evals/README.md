@@ -539,7 +539,7 @@ Every run appends one line to `results/records.jsonl` and the full model output 
 Record schema (`schema: 1`):
 
 ```jsonc
-{ "schema": 1, "run_id": "...", "git_sha": "...", "dirty": false, "config": "candidate",
+{ "schema": 1, "run_id": "...", "batch_id": "...", "git_sha": "...", "dirty": false, "config": "candidate",
   "nodeid": "…/onion-architecture.eval.ts > skill:onion-architecture > review flags ...", "label": "...",
   "outcome": true, "score": 0.8, "threshold": 0.6,
   "practices": [ { "practice": "...", "passed": true, "evidence": "verbatim quote" } ],
@@ -552,7 +552,13 @@ Statistics semantics:
 
 - **Sample stddev** (n−1). n<5 is indicative only — the tools say so.
 - **Practice identity is the practice text.** Reword a practice and you start a new statistics
-  series by design (a practice is a prompt; a reworded prompt is a different measurement).
+  series by design (a practice is a prompt; a reworded prompt is a different measurement). The
+  record stores the case's own text even when the judge paraphrases it in its reply, as long as
+  the judge returns one verdict per practice.
+- **A multi-run command counts only its own runs.** `eval:repeat` and `eval:benchmark` tag their
+  runs with a `batch_id` (env `EVAL_BATCH`) and read back only records with that tag, so another
+  session running evals at the same time does not leak into the summary. A plain `vitest run`
+  leaves `batch_id` unset.
 - **Empty ≠ zero.** A series with n=0 renders `—` and flags `missing_data`; a series of n>0 all
   failing renders `0%` and flags `always_failing`. The two are never conflated (this matters for
   grounding-gated tests at baseline, whose per-practice series is legitimately empty because the
