@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
@@ -13,6 +13,7 @@ const HOOK_TIMEOUT_MS = 20_000;
 const realScript = fileURLToPath(new URL('push-test-gate.mjs', import.meta.url));
 const realCore = fileURLToPath(new URL('push-test-gate-core.mjs', import.meta.url));
 const realCommon = fileURLToPath(new URL('guard-common.mjs', import.meta.url));
+const realPrePush = fileURLToPath(new URL('../../.githooks/pre-push', import.meta.url));
 
 // The command T3 registers in .claude/settings.json.
 const HOOK_COMMAND = 'node "$CLAUDE_PROJECT_DIR"/.claude/hooks/push-test-gate.mjs || exit 2';
@@ -593,4 +594,164 @@ describe('AC-8: a command without a git push runs without tests', () => {
 test('the real hook script starts with a node shebang', () => {
   // The script runs as a node program.
   assert.ok(readFileSync(realScript, 'utf8').startsWith('#!/usr/bin/env node\n'));
+});
+
+// The fixture with the versioned pre-push hook committed, core.hooksPath set
+// in the fixture repository's own configuration, and a bare `origin`.
+function withPrePush(fx) {
+  mkdirSync(join(fx.main, '.githooks'));
+  copyFileSync(realPrePush, join(fx.main, '.githooks/pre-push'));
+  chmodSync(join(fx.main, '.githooks/pre-push'), 0o755);
+  git(fx.main, 'add', '-A');
+  git(fx.main, 'commit', '-q', '-m', 'pre-push hook');
+  git(fx.main, 'config', 'core.hooksPath', '.githooks');
+  const remote = join(fx.root, 'remote.git');
+  git(fx.root, 'init', '-q', '--bare', remote);
+  git(fx.main, 'remote', 'add', 'origin', remote);
+  return { ...fx, remote };
+}
+
+// Runs a real `git push` in `cwd`. Git variables of the caller are left out,
+// so the push acts only on the fixture.
+function gitPush(fx, cwd, args, { exit = 0, table, signal } = {}) {
+  if (table !== undefined) writeFileSync(fx.table, table);
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
+  const result = spawnSync('git', ['push', ...args], {
+    cwd,
+    encoding: 'utf8',
+    timeout: HOOK_TIMEOUT_MS,
+    env: {
+      ...env,
+      STUB_LOG: fx.log,
+      STUB_EXIT: String(exit),
+      STUB_TABLE: table === undefined ? '' : fx.table,
+      STUB_SIGNAL: signal ?? '',
+    },
+  });
+  assert.ifError(result.error);
+  return result;
+}
+
+// The commit the remote holds for a branch, or null.
+function remoteHead(fx, branch) {
+  const result = spawnSync('git', ['--git-dir', fx.remote, 'rev-parse', '--verify', '-q', `refs/heads/${branch}`], { encoding: 'utf8' });
+  return result.status === 0 ? result.stdout.trim() : null;
+}
+
+describe('AC-15: a terminal git push runs the gate and is aborted with the agent hook reason', () => {
+  const results = [
+    ['exit 1 with failed checks', { exit: 1, table: FAILED_OUTPUT }],
+    ['exit 3 with install commands', { exit: 3, table: SETUP_OUTPUT }],
+    ['exit 2', { exit: 2 }],
+    ['a signal', { signal: 'TERM' }],
+  ];
+  for (const [name, options] of results) {
+    test(`aborts the push on ${name}`, (context) => {
+      const fx = withPrePush(fixture(context));
+      const agent = runHook(fx, bash('git push', fx.main), options);
+      const push = gitPush(fx, fx.main, ['origin', 'main'], options);
+      // The push is aborted and the remote does not get the branch.
+      assert.notEqual(push.status, 0, push.stderr);
+      assert.equal(remoteHead(fx, 'main'), null);
+      // The pre-push hook ran the same test command from the checkout root.
+      assert.deepEqual(stubRuns(fx), [`cwd=${fx.main} args=0 deps=false`, `cwd=${fx.main} args=0 deps=false`]);
+      // Git shows the same reason the agent hook gives.
+      assert.ok(push.stderr.includes(agent.stderr), `push stderr should contain the agent reason:\n${agent.stderr}\n---\n${push.stderr}`);
+    });
+  }
+
+  test('aborts the push when the test command cannot start', (context) => {
+    const fx = withPrePush(fixture(context));
+    rmSync(join(fx.main, 'scripts/verify.sh'));
+    const push = gitPush(fx, fx.main, ['origin', 'main']);
+    // The start error is named and the push is aborted.
+    assert.notEqual(push.status, 0, push.stderr);
+    assert.ok(push.stderr.includes('scripts/verify.sh could not start (ENOENT).'), push.stderr);
+    assert.equal(remoteHead(fx, 'main'), null);
+  });
+
+  test('aborts the push when the gate cannot load (fail closed)', (context) => {
+    const fx = withPrePush(fixture(context));
+    rmSync(join(fx.main, '.claude/hooks/push-test-gate-core.mjs'));
+    const push = gitPush(fx, fx.main, ['origin', 'main']);
+    // The push is aborted without running the tests.
+    assert.notEqual(push.status, 0, push.stderr);
+    assert.equal(remoteHead(fx, 'main'), null);
+    assert.deepEqual(stubRuns(fx), []);
+  });
+});
+
+describe('AC-16: a terminal git push continues when the test command exits with 0', () => {
+  test('pushes after one test run from the checkout root', (context) => {
+    const fx = withPrePush(fixture(context));
+    const push = gitPush(fx, fx.main, ['origin', 'main']);
+    // The push continues and the remote gets the branch.
+    assert.equal(push.status, 0, push.stderr);
+    assert.equal(remoteHead(fx, 'main'), git(fx.main, 'rev-parse', 'HEAD').trim());
+    // The test command ran once, from the checkout root, with no arguments.
+    assert.deepEqual(stubRuns(fx), [`cwd=${fx.main} args=0 deps=false`]);
+  });
+
+  test('a push started in a subdirectory runs the tests from the checkout root', (context) => {
+    const fx = withPrePush(fixture(context));
+    const push = gitPush(fx, join(fx.main, 'scripts'), ['origin', 'main']);
+    assert.equal(push.status, 0, push.stderr);
+    // The test command ran from the checkout root.
+    assert.deepEqual(stubRuns(fx), [`cwd=${fx.main} args=0 deps=false`]);
+  });
+
+  test('a push from a worktree runs the tests in that worktree', (context) => {
+    const fx = withWorktrees(withPrePush(fixture(context)));
+    const push = gitPush(fx, fx.outside, ['origin', 'outside']);
+    // The hooks path of the shared configuration applies to the worktree too.
+    assert.equal(push.status, 0, push.stderr);
+    assert.equal(remoteHead(fx, 'outside'), git(fx.outside, 'rev-parse', 'HEAD').trim());
+    // The test command ran from the worktree root.
+    assert.deepEqual(stubRuns(fx), [`cwd=${fx.outside} args=0 deps=false`]);
+  });
+});
+
+describe('AC-15: the tests of a terminal push run without git repository variables', () => {
+  // Git exports GIT_DIR and similar variables to a hook. If they reached
+  // scripts/verify.sh, a test that runs git in a temporary folder would act on
+  // the pushing checkout instead.
+  test('a push from a worktree or a subdirectory passes no GIT_DIR, GIT_PREFIX or similar to the tests', (context) => {
+    const fx = withWorktrees(withPrePush(fixture(context)));
+    const seen = join(fx.root, 'git-env');
+    for (const checkout of [fx.main, fx.outside]) {
+      writeFileSync(
+        join(checkout, 'scripts/verify.sh'),
+        STUB.replace('#!/bin/sh\n', `#!/bin/sh\nenv | grep -E '^GIT_(DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|OBJECT_DIRECTORY|PREFIX)=' >> ${seen}\n`),
+      );
+    }
+    assert.equal(gitPush(fx, fx.outside, ['origin', 'outside']).status, 0);
+    assert.equal(gitPush(fx, join(fx.main, 'scripts'), ['origin', 'main']).status, 0);
+    assert.equal(stubRuns(fx).length, 2);
+    // No git repository variable reached the test command.
+    assert.equal(existsSync(seen) ? readFileSync(seen, 'utf8') : '', '');
+  });
+});
+
+describe('AC-14: the project settings register the gate for every Bash command', () => {
+  test('a PreToolUse command hook on Bash runs the gate with a timeout above the 8-minute limit', () => {
+    const settings = JSON.parse(readFileSync(fileURLToPath(new URL('../settings.json', import.meta.url)), 'utf8'));
+    const hooks = (settings.hooks?.PreToolUse ?? []).filter((entry) => entry.matcher === 'Bash').flatMap((entry) => entry.hooks ?? []);
+    const gate = hooks.filter((hook) => hook.command === HOOK_COMMAND);
+    // The gate is registered once, as a command hook.
+    assert.equal(gate.length, 1, `expected one Bash hook running ${HOOK_COMMAND}, got ${JSON.stringify(hooks)}`);
+    assert.equal(gate[0].type, 'command');
+    // Claude Code's own timeout (seconds) is longer than the gate's limit, so the gate decides a timeout.
+    assert.ok(gate[0].timeout * 1000 > core.LIMIT_MS, `timeout ${gate[0].timeout}s must exceed ${core.LIMIT_MS / 1000}s`);
+  });
+});
+
+describe('AC-17: the pre-push hook is versioned and its one-time setup is documented', () => {
+  test('.githooks/pre-push is an executable shell script and the README names the setup command', () => {
+    // The hook is a versioned, executable shell script.
+    assert.ok(readFileSync(realPrePush, 'utf8').startsWith('#!/bin/sh\n'));
+    assert.notEqual(statSync(realPrePush).mode & 0o111, 0, '.githooks/pre-push must be executable');
+    // The project README gives the one-time command that enables it.
+    const readme = readFileSync(fileURLToPath(new URL('../../README.md', import.meta.url)), 'utf8');
+    assert.ok(readme.includes('git config core.hooksPath .githooks'), 'README.md should document `git config core.hooksPath .githooks`');
+  });
 });

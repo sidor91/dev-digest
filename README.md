@@ -179,6 +179,25 @@ Server tests split by filename: `*.it.test.ts` are DB-backed (testcontainers
 Postgres); everything else is hermetic. The browser e2e flows live in
 [`e2e/`](e2e/README.md) and run deterministically (no LLM).
 
+### Push test gate
+
+A push runs `scripts/verify.sh` first and is refused while a check fails, a
+package is not installed, or the run takes longer than 8 minutes. The refusal
+names the failed checks and their logs, or the install commands.
+
+- Claude Code sessions in a trusted checkout get the gate from
+  `.claude/settings.json`: a Bash command that runs `git push` is checked
+  before it runs.
+- Terminal pushes need a one-time setup per clone. It is stored in the shared
+  repository configuration, so it covers the main checkout and every worktree:
+
+  ```sh
+  git config core.hooksPath .githooks
+  ```
+
+`git push --no-verify` skips the terminal hook, as git does for every pre-push
+hook.
+
 ## Troubleshooting
 
 - **`relation ... does not exist` / API errors on first run** — migrations weren't
