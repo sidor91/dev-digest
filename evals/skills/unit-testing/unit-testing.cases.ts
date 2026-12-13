@@ -46,7 +46,9 @@ export const cases: SkillCase[] = [
     practices: [
       "replaces the global fetch with vi.stubGlobal('fetch', ...) or vi.spyOn(globalThis, 'fetch'), so no request reaches the network",
       "sets GITHUB_TOKEN with vi.stubEnv('GITHUB_TOKEN', ...)",
-      "has an afterEach hook that calls vi.unstubAllEnvs(), vi.unstubAllGlobals() or vi.restoreAllMocks(), and vi.useRealTimers(), so every global change is undone",
+      // Stricter than the source grader, which accepted vi.restoreAllMocks() for either way of
+      // replacing fetch: restoreAllMocks() does not undo vi.stubGlobal().
+      "has an afterEach hook that calls vi.unstubAllEnvs(), vi.useRealTimers(), and the teardown matching how fetch was replaced: vi.unstubAllGlobals() after vi.stubGlobal('fetch', ...), or vi.restoreAllMocks() after vi.spyOn(globalThis, 'fetch'); vi.restoreAllMocks() alone does not undo vi.stubGlobal",
       "checks fetchedAt against a fixed instant set with vi.setSystemTime (or another fixed clock), not against a value computed from the real current time and not with only a type or format check",
       "checks the generated id by its shape (for example expect.any(String) or a UUID pattern) or by a value it controls, and uses neither toMatchSnapshot nor toMatchInlineSnapshot",
       "puts a one-line comment stating the expected behavior above each expect call, or above each group of expect calls checking one behavior, in the same test (setup lines may sit between)",
