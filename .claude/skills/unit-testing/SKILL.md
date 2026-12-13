@@ -9,11 +9,11 @@ These rules cover plain unit tests in `*.test.ts`. Integration tests in `*.it.te
 
 ## Cases to cover
 
-List the cases from the code's contract before writing any test, and cover every one of them. The rules after this section decide how each test is written, never how many cases there are.
+List the cases from the code's contract before writing any test, and cover every one of them. Cases named in the request are a minimum: add every case below that the code has. The rules after this section decide how each test is written, never how many cases there are.
 
-- Every branch and early return, and every failure path with its error message.
+- Every branch and early return, and every failure path with its error message. When the code returns or throws before it calls a dependency, also check that the dependency was not called, for example `expect(fetchMock).not.toHaveBeenCalled()`.
 - Both sides of every boundary: the exact limit and one step on each side.
-- Each kind of input the code treats differently: empty, blank, missing, and values that contain the code's own separators or delimiters.
+- Each kind of input the code treats differently: empty, blank, missing, and values that contain the code's own separators or delimiters. Empty, blank, and missing each get their own test, even when one check such as `if (!token)` handles them all; for an environment variable, test both `vi.stubEnv('NAME', undefined)` and `vi.stubEnv('NAME', '')`.
 - Each outcome of a dependency: success, every error response the code handles, and a thrown error.
 
 A case that fails against the current code is a finding: keep its test and report the input and the suspected bug.
@@ -47,6 +47,7 @@ Each test leaves the process as it found it. No Vitest config here sets `restore
 Run the project's own code for real: domain rules, use cases, Zod schemas, prompt assembly, and pure helpers. Replace only what leaves the process or varies between runs: the network (`fetch`, GitHub), the LLM, git, the file system outside a temporary folder, the clock, randomness, and environment variables.
 
 - Pass the replacement through the existing port: stub ports, `MockGitClient` in `server/src/adapters/mocks.ts`, or the fake HTTP API in `mcp/test/fake-api.ts`.
+- Replace a global such as `fetch` with `vi.stubGlobal()` and an environment variable with `vi.stubEnv()`, and restore them in `afterEach` with `vi.unstubAllGlobals()` and `vi.unstubAllEnvs()`.
 - Use `vi.mock()` only for a third-party module at the boundary, such as the `openai` SDK. To control the project's own module, inject a stub through its port instead.
 
 ## LLM through the fake provider
