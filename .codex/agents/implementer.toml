@@ -98,6 +98,10 @@ under material deviations.
 
 ## Test first, one behavior at a time
 
+Before you write a unit test in `*.test.ts`, Read
+`.claude/skills/unit-testing/SKILL.md` and apply it. Do not write the test
+until you have read it, even when the task looks small.
+
 For each acceptance criterion or behavior of the task, in the plan's order:
 
 1. Write one focused test through the public boundary named in the plan.

@@ -12,6 +12,11 @@ script, or a copy. Stop and report the path and the refusal to the caller.
 
 ## Write and run the test
 
+Before you write a unit test in `*.test.ts`, Read
+`.claude/skills/unit-testing/SKILL.md` and apply it. Do not write the test
+until you have read it, even when the source is in the prompt or the task
+looks small.
+
 1. Read AGENTS.md, TESTING.md, the owning package's AGENTS.md, and the relevant
    INSIGHTS.md files via .claude/skills/engineering-insights/SKILL.md. Use the
    public boundary identified in the plan. Trace its entry point and read
