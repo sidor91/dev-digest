@@ -1,0 +1,212 @@
+# evals suite — model-backed evals of the Claude Code harness (evals/README.md).
+# Runs on OpenRouter with the OPENROUTER_API_KEY Actions secret; no LiteLLM proxy:
+#
+#   changes   evals/scripts/ci-detect.mjs maps the changed files to the skills and
+#             agents that have *.eval.ts files and decides whether the workflow tier
+#             runs. A manual run feeds it every tracked harness file, so everything
+#             with evals runs.
+#   skills    the evals of the changed skills on deepseek/deepseek-chat. The content
+#             tier calls OpenRouter in the OpenAI format, so DeepSeek works natively.
+#             Blocks the PR.
+#   agents    the evals of the changed agents on anthropic/claude-haiku-4.5. The tool
+#             tier runs in the Claude Agent SDK, which OpenRouter serves for anthropic/*
+#             models through its Anthropic-compatible endpoint. Blocks the PR.
+#   workflow  the workflow tier (dispatch and skill activation against the live
+#             harness) on anthropic/claude-haiku-4.5. It is flaky by nature, so the job
+#             reports but never blocks the PR (continue-on-error).
+#
+# The secret is not passed to pull requests from forks, so these jobs fail there.
+name: evals
+
+on:
+  pull_request:
+    paths:
+      - '.claude/**'
+      - 'CLAUDE.md'
+      - 'evals/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evals-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    outputs:
+      skills: ${{ steps.detect.outputs.skills }}
+      agents: ${{ steps.detect.outputs.agents }}
+      run_workflow: ${{ steps.detect.outputs.run_workflow }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: List changed files
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then
+            git diff --name-only "$BASE_SHA...$HEAD_SHA" > "$RUNNER_TEMP/changed.txt"
+          else
+            git ls-files .claude CLAUDE.md evals > "$RUNNER_TEMP/changed.txt"
+          fi
+          wc -l < "$RUNNER_TEMP/changed.txt"
+
+      - name: Detect skills and agents with evals
+        id: detect
+        run: |
+          CHANGED_FILES="$(cat "$RUNNER_TEMP/changed.txt")" node evals/scripts/ci-detect.mjs
+          {
+            echo "### Eval change detection"
+            grep -E '^(skills|agents|run_workflow|skipped_skills|skipped_agents)=' "$GITHUB_OUTPUT" | sed 's/^/- /'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  skills:
+    name: skills
+    needs: changes
+    if: needs.changes.outputs.skills != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: evals
+    env:
+      EVAL_BACKEND: openrouter
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      EVAL_MODEL: deepseek/deepseek-chat
+      EVAL_JUDGE_MODEL: deepseek/deepseek-chat
+      NAMES: ${{ needs.changes.outputs.skills }}
+    steps:
+      # The model under test can Read any path, so keep the token out of .git/config.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: evals/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: evals/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Run the evals of the changed skills
+        run: |
+          filters="$(node -e 'console.log(JSON.parse(process.env.NAMES).map((n) => `skills/${n}/`).join(" "))')"
+          [ -n "$filters" ] || { echo "::error::no skills to run"; exit 1; }
+          echo "running: $filters"
+          pnpm exec vitest run $filters
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-results-skills
+          path: evals/results/
+          if-no-files-found: ignore
+
+  agents:
+    name: agents
+    needs: changes
+    if: needs.changes.outputs.agents != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: evals
+    env:
+      EVAL_BACKEND: openrouter
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      EVAL_MODEL: anthropic/claude-haiku-4.5
+      EVAL_JUDGE_MODEL: anthropic/claude-haiku-4.5
+      NAMES: ${{ needs.changes.outputs.agents }}
+    steps:
+      # The model under test can Read any path, so keep the token out of .git/config.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: evals/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: evals/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      # One file at a time: parallel tool-tier sessions get throttled by OpenRouter.
+      - name: Run the evals of the changed agents
+        run: |
+          filters="$(node -e 'console.log(JSON.parse(process.env.NAMES).map((n) => `agents/${n}/`).join(" "))')"
+          [ -n "$filters" ] || { echo "::error::no agents to run"; exit 1; }
+          echo "running: $filters"
+          pnpm exec vitest run --no-file-parallelism $filters
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-results-agents
+          path: evals/results/
+          if-no-files-found: ignore
+
+  workflow:
+    name: workflow
+    needs: changes
+    if: needs.changes.outputs.run_workflow == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    continue-on-error: true
+    defaults:
+      run:
+        working-directory: evals
+    env:
+      EVAL_BACKEND: openrouter
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      EVAL_MODEL: anthropic/claude-haiku-4.5
+      EVAL_JUDGE_MODEL: anthropic/claude-haiku-4.5
+    steps:
+      # The model under test can Read any path, so keep the token out of .git/config.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: evals/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: evals/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Run the workflow evals
+        run: pnpm exec vitest run --no-file-parallelism workflow/
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-results-workflow
+          path: evals/results/
+          if-no-files-found: ignore
