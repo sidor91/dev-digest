@@ -1,4 +1,5 @@
 import { checkCase, type CaseIssue } from '../domain/case-rules.js';
+import type { CaseRunResult } from '../domain/history.js';
 import type {
   CaseSource,
   CaseWriteResult,
@@ -12,8 +13,17 @@ import type {
 
 export type SaveCaseResult = CaseWriteResult | { kind: 'invalid'; issues: CaseIssue[] };
 
+/** A saved case with its result in the agent's latest finished run (AC-57). */
+export type ListedEvalCase = StoredEvalCase & { latest_result: CaseRunResult };
+
+/** Each case's result in the agent's latest finished run (AC-57). */
+export interface CaseResultReader {
+  caseResults(workspaceId: string, agentId: string, caseIds: readonly string[]): Promise<Map<string, CaseRunResult>>;
+}
+
 export interface EvalCaseDeps {
   store: EvalCaseStore;
+  results: CaseResultReader;
   agents: EvalAgentReader;
   findings: Pick<EvalFindingSource, 'find'>;
   parseDiff: DiffParser;
@@ -26,10 +36,12 @@ export interface EvalCaseDeps {
 export class EvalCaseService {
   constructor(private readonly deps: EvalCaseDeps) {}
 
-  /** Undefined when the agent is not in the workspace. */
-  async list(workspaceId: string, agentId: string): Promise<StoredEvalCase[] | undefined> {
+  /** The agent's cases with their latest results (AC-57); undefined when the agent is not in the workspace. */
+  async list(workspaceId: string, agentId: string): Promise<ListedEvalCase[] | undefined> {
     if (!(await this.deps.agents.exists(workspaceId, agentId))) return undefined;
-    return this.deps.store.list(workspaceId, agentId);
+    const stored = await this.deps.store.list(workspaceId, agentId);
+    const results = await this.deps.results.caseResults(workspaceId, agentId, stored.map((item) => item.id));
+    return stored.map((item) => ({ ...item, latest_result: results.get(item.id) ?? 'not_run' }));
   }
 
   get(workspaceId: string, caseId: string): Promise<StoredEvalCase | undefined> {

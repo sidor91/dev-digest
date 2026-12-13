@@ -144,8 +144,8 @@ export const caseRoutes: FastifyPluginAsync<Options> = async (base, options) => 
     async (req) => {
       const stored = await cases.list(await workspaceId(req), req.params.id);
       if (!stored) throw new NotFoundError(AGENT_NOT_FOUND);
-      // Run results arrive with the runs (T11); until then every case is not run.
-      return stored.map((item) => ({ ...toEvalCase(item), latest_result: 'not_run' as const }));
+      // AC-57: each case with its result in the latest finished run.
+      return stored.map((item) => ({ ...toEvalCase(item), latest_result: item.latest_result }));
     },
   );
 

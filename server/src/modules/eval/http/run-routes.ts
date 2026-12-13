@@ -12,12 +12,15 @@ import {
 import { AppError, NotFoundError } from '../../../platform/errors.js';
 import { IdParams } from '../../_shared/schemas.js';
 import type { StoredRun, StoredRunDetail } from '../application/ports.js';
+import type { EvalReportService, FlaggedRun } from '../application/reports.js';
 import type { EvalRunPlanService } from '../application/run-plan.js';
 import type { EvalRunService, StartRunResult } from '../application/runs.js';
 
 interface Options {
   runs: EvalRunService;
   plan: EvalRunPlanService;
+  /** Gives each run the asterisk of AC-47. */
+  reports: EvalReportService;
   workspaceId(request: FastifyRequest): Promise<string>;
 }
 
@@ -32,8 +35,8 @@ const AGENT_NOT_FOUND = 'Agent not found';
 /** `?trials=` of an estimate: an integer from 1 to 5, one when absent (AC-27 range). */
 const EstimateQuery = z.object({ trials: z.coerce.number().int().min(1).max(5).default(DEFAULT_TRIALS) });
 
-/** The run as the API shows it: the configuration without the skill texts. */
-export function toEvalRun(run: StoredRun): EvalRun {
+/** The run as the API shows it: the configuration without the skill texts, with the asterisk of AC-47. */
+export function toEvalRun(run: FlaggedRun): EvalRun {
   return {
     id: run.id,
     agent_id: run.agent_id,
@@ -48,8 +51,7 @@ export function toEvalRun(run: StoredRun): EvalRun {
       ...run.config,
       skills: run.config.skills.map(({ id, name, version }) => ({ id, name, version })),
     },
-    // The asterisk of AC-47 arrives with the run history (T11).
-    skills_changed_since_same_version: false,
+    skills_changed_since_same_version: run.skills_changed_since_same_version,
     metrics: run.metrics,
     progress: run.progress,
     cost_usd: run.cost_usd,
@@ -60,16 +62,16 @@ export function toEvalRun(run: StoredRun): EvalRun {
   };
 }
 
-export function toEvalRunDetail(run: StoredRunDetail): EvalRunDetail {
+export function toEvalRunDetail(run: FlaggedRun<StoredRunDetail>): EvalRunDetail {
   // Stored findings already passed the contract when they were read.
   return { ...toEvalRun(run), results: run.results as EvalRunDetail['results'] };
 }
 
-/** Maps a start result to the run, or throws the API error of EP API. */
-function startedRun(result: StartRunResult): EvalRun {
+/** Maps a start result to the stored run, or throws the API error of EP API. */
+function startedRun(result: StartRunResult): StoredRun {
   switch (result.kind) {
     case 'started':
-      return toEvalRun(result.run);
+      return result.run;
     case 'not_found':
       throw new NotFoundError(AGENT_NOT_FOUND);
     case 'no_cases':
@@ -88,7 +90,7 @@ function startedRun(result: StartRunResult): EvalRun {
  */
 export const runRoutes: FastifyPluginAsync<Options> = async (base, options) => {
   const app = base.withTypeProvider<ZodTypeProvider>();
-  const { runs, plan, workspaceId } = options;
+  const { runs, plan, reports, workspaceId } = options;
 
   // AC-22: what a run of the agent would make and cost, shown before it starts.
   app.get(
@@ -118,8 +120,10 @@ export const runRoutes: FastifyPluginAsync<Options> = async (base, options) => {
     },
     async (req, reply) => {
       const trials = req.body?.trials ?? DEFAULT_TRIALS;
-      const { started, skipped } = await plan.runAll(await workspaceId(req), trials);
-      return reply.status(202).send({ started: started.map(toEvalRun), skipped });
+      const ws = await workspaceId(req);
+      const { started, skipped } = await plan.runAll(ws, trials);
+      const flagged = await reports.flag(ws, started);
+      return reply.status(202).send({ started: flagged.map(toEvalRun), skipped });
     },
   );
 
@@ -132,14 +136,18 @@ export const runRoutes: FastifyPluginAsync<Options> = async (base, options) => {
     },
     async (req, reply) => {
       const trials = req.body?.trials ?? DEFAULT_TRIALS;
-      const run = startedRun(await runs.start(await workspaceId(req), req.params.id, trials));
-      return reply.status(202).send(run);
+      const ws = await workspaceId(req);
+      const run = startedRun(await runs.start(ws, req.params.id, trials));
+      const [flagged] = await reports.flag(ws, [run]);
+      return reply.status(202).send(toEvalRun(flagged!));
     },
   );
 
   app.get('/eval-runs/:id', { schema: { params: IdParams, response: { 200: EvalRunDetail } } }, async (req) => {
-    const run = await runs.get(await workspaceId(req), req.params.id);
+    const ws = await workspaceId(req);
+    const run = await runs.get(ws, req.params.id);
     if (!run) throw new NotFoundError('Eval run not found');
-    return toEvalRunDetail(run);
+    const [flagged] = await reports.flag(ws, [run]);
+    return toEvalRunDetail(flagged!);
   });
 };

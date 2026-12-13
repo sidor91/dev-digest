@@ -1,9 +1,9 @@
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, getTableColumns, inArray, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { EvalCaseResult, EvalExpectation, EvalRunConfig } from '@devdigest/shared';
 import type { Db } from '../../../db/client.js';
 import type { EvalCaseRow, EvalRunRow } from '../../../db/rows.js';
-import { agents, evalCases, evalDatasetVersions, evalRunResults, evalRuns } from '../../../db/schema.js';
+import { agentSkills, agents, evalCases, evalDatasetVersions, evalRunResults, evalRuns, skills } from '../../../db/schema.js';
 import type {
   CaseTrialResult,
   EvalRunStore,
@@ -18,6 +18,14 @@ import type {
   StoredRun,
   StoredRunDetail,
 } from '../application/ports.js';
+import type {
+  ComparisonSource,
+  EvalReportReader,
+  PromoteTarget,
+  ReportAgent,
+  ReportRun,
+} from '../application/reports.js';
+import type { CaseTrialOutcome } from '../domain/history.js';
 import { readAgentRunConfig } from './agent-config-reader.js';
 
 const UNIQUE_VIOLATION = '23505';
@@ -92,7 +100,19 @@ function toRunCase(row: EvalCaseRow): RunCase {
   };
 }
 
-function toStoredRun(row: EvalRunRow, agentName: string): StoredRun {
+/** A run row without its case copies, which hold every case diff. */
+type RunColumns = Omit<EvalRunRow, 'cases'>;
+
+function toStoredRun(row: RunColumns, agentName: string): StoredRun {
+  return { ...runFields(row, agentName), config: parsed(StoredConfig, row.config, `eval run ${row.id} config`) as RunConfig };
+}
+
+/** A run as reports read it: the configuration without the skill texts. */
+function toReportRun(row: RunColumns, agentName: string): ReportRun {
+  return { ...runFields(row, agentName), config: parsed(EvalRunConfig, row.config, `eval run ${row.id} config`) };
+}
+
+function runFields(row: RunColumns, agentName: string): Omit<StoredRun, 'config'> {
   return {
     id: row.id,
     agent_id: row.agentId,
@@ -103,7 +123,6 @@ function toStoredRun(row: EvalRunRow, agentName: string): StoredRun {
     dataset: { number: row.datasetNumber, fingerprint: row.datasetFingerprint },
     case_count: row.caseCount,
     scoring_rule_version: row.scoringRuleVersion,
-    config: parsed(StoredConfig, row.config, `eval run ${row.id} config`) as RunConfig,
     metrics: {
       recall: row.recall,
       precision: row.precision,
@@ -319,5 +338,137 @@ export class DrizzleEvalRunStore implements EvalRunStore {
       // AC-19: a deleted case keeps its results, marked deleted.
       results: results.map(({ result, liveCaseId }) => toStoredResult(result, liveCaseId === null)),
     };
+  }
+}
+
+const { cases: _cases, config: _config, ...runColumns } = getTableColumns(evalRuns);
+
+/**
+ * The configuration copy without the skill texts: reports list many runs and
+ * show only each skill's id, name and version.
+ */
+const configWithoutSkillTexts = sql<unknown>`${evalRuns.config} || jsonb_build_object('skills', coalesce((
+  select jsonb_agg(skill - 'body' order by position)
+  from jsonb_array_elements(${evalRuns.config} -> 'skills') with ordinality as copied(skill, position)
+), '[]'::jsonb))`;
+
+/** The saved id and name of each case copy, in copy order, without the diffs. */
+const caseCopies = sql<unknown>`coalesce((
+  select jsonb_agg(jsonb_build_object('id', copy -> 'id', 'name', copy -> 'name') order by position)
+  from jsonb_array_elements(${evalRuns.cases}) with ordinality as copied(copy, position)
+), '[]'::jsonb)`;
+
+const CaseCopies = z.array(z.object({ id: z.string(), name: z.string() }));
+
+/**
+ * Reads for run history, comparison and dashboards (T11). Every query is
+ * scoped to the workspace; the case copies and skill texts of runs are not
+ * read, except the case ids and names a comparison needs.
+ */
+export class DrizzleEvalReportReader implements EvalReportReader {
+  constructor(private readonly db: Db) {}
+
+  async agent(workspaceId: string, agentId: string): Promise<ReportAgent | undefined> {
+    const [agent] = await this.db
+      .select({ id: agents.id, name: agents.name, model: agents.model, enabled: agents.enabled })
+      .from(agents)
+      .where(and(eq(agents.id, agentId), eq(agents.workspaceId, workspaceId)));
+    return agent;
+  }
+
+  dashboardAgents(workspaceId: string): Promise<ReportAgent[]> {
+    const hasCase = this.db.select({ id: evalCases.id }).from(evalCases).where(eq(evalCases.agentId, agents.id));
+    const hasRun = this.db.select({ id: evalRuns.id }).from(evalRuns).where(eq(evalRuns.agentId, agents.id));
+    return this.db
+      .select({ id: agents.id, name: agents.name, model: agents.model, enabled: agents.enabled })
+      .from(agents)
+      .where(and(eq(agents.workspaceId, workspaceId), or(exists(hasCase), exists(hasRun))))
+      .orderBy(asc(agents.name), asc(agents.id));
+  }
+
+  async runs(workspaceId: string, agentIds?: readonly string[]): Promise<ReportRun[]> {
+    if (agentIds?.length === 0) return [];
+    const rows = await this.db
+      .select({ run: { ...runColumns, config: configWithoutSkillTexts }, agentName: agents.name })
+      .from(evalRuns)
+      .innerJoin(agents, eq(agents.id, evalRuns.agentId))
+      .where(
+        and(
+          eq(evalRuns.workspaceId, workspaceId),
+          agentIds === undefined ? undefined : inArray(evalRuns.agentId, [...agentIds]),
+        ),
+      )
+      .orderBy(desc(evalRuns.startedAt), desc(evalRuns.id));
+    return rows.map(({ run, agentName }) => toReportRun(run, agentName));
+  }
+
+  async comparisonSource(workspaceId: string, runId: string): Promise<ComparisonSource | undefined> {
+    const [found] = await this.db
+      .select({ run: { ...runColumns, config: configWithoutSkillTexts }, agentName: agents.name, cases: caseCopies })
+      .from(evalRuns)
+      .innerJoin(agents, eq(agents.id, evalRuns.agentId))
+      .where(and(eq(evalRuns.id, runId), eq(evalRuns.workspaceId, workspaceId)));
+    if (!found) return undefined;
+    const results = await this.db
+      .select({ case_id: evalRunResults.caseId, pass: evalRunResults.pass })
+      .from(evalRunResults)
+      .where(eq(evalRunResults.runId, runId));
+    return {
+      run: toReportRun(found.run, found.agentName),
+      cases: parsed(CaseCopies, found.cases, `eval run ${runId} cases`),
+      results,
+    };
+  }
+
+  async caseNames(workspaceId: string, caseIds: readonly string[]): Promise<Map<string, string>> {
+    if (caseIds.length === 0) return new Map();
+    const rows = await this.db
+      .select({ id: evalCases.id, name: evalCases.name })
+      .from(evalCases)
+      .where(and(eq(evalCases.workspaceId, workspaceId), inArray(evalCases.id, [...caseIds])));
+    return new Map(rows.map((row) => [row.id, row.name]));
+  }
+
+  async promoteTarget(workspaceId: string, agentId: string, skillIds: readonly string[]): Promise<PromoteTarget | undefined> {
+    const [agent] = await this.db
+      .select({
+        provider: agents.provider,
+        model: agents.model,
+        system_prompt: agents.systemPrompt,
+        strategy: agents.strategy,
+      })
+      .from(agents)
+      .where(and(eq(agents.id, agentId), eq(agents.workspaceId, workspaceId)));
+    if (!agent) return undefined;
+    const [links, existing] = await Promise.all([
+      this.db
+        .select({ skill_id: agentSkills.skillId, enabled: agentSkills.enabled })
+        .from(agentSkills)
+        .where(eq(agentSkills.agentId, agentId))
+        .orderBy(asc(agentSkills.order), asc(agentSkills.skillId)),
+      skillIds.length === 0
+        ? Promise.resolve([])
+        : this.db
+            .select({ id: skills.id })
+            .from(skills)
+            .where(and(eq(skills.workspaceId, workspaceId), inArray(skills.id, [...skillIds]))),
+    ]);
+    return { agent: { ...agent, links }, existing_skill_ids: new Set(existing.map((skill) => skill.id)) };
+  }
+
+  async latestFinishedTrials(workspaceId: string, agentId: string): Promise<CaseTrialOutcome[]> {
+    const [latest] = await this.db
+      .select({ id: evalRuns.id })
+      .from(evalRuns)
+      .where(
+        and(eq(evalRuns.workspaceId, workspaceId), eq(evalRuns.agentId, agentId), eq(evalRuns.status, 'succeeded')),
+      )
+      .orderBy(desc(evalRuns.startedAt), desc(evalRuns.id))
+      .limit(1);
+    if (!latest) return [];
+    return this.db
+      .select({ case_id: evalRunResults.caseId, status: evalRunResults.status, pass: evalRunResults.pass })
+      .from(evalRunResults)
+      .where(eq(evalRunResults.runId, latest.id));
   }
 }

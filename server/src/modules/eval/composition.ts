@@ -7,16 +7,18 @@ import { EvalCaseService } from './application/cases.js';
 import { EvalCaseDraftService } from './application/draft.js';
 import type { EvalAgentReader } from './application/ports.js';
 import { EvalRunPlanService } from './application/run-plan.js';
+import { EvalReportService } from './application/reports.js';
 import { EvalRunService } from './application/runs.js';
 import { EvalTrialService } from './application/trial.js';
 import { caseRoutes } from './http/case-routes.js';
+import { reportRoutes } from './http/report-routes.js';
 import { runRoutes } from './http/run-routes.js';
 import { DrizzleEvalCaseStore } from './infrastructure/case-store.js';
 import { DrizzleFindingSource } from './infrastructure/finding-source.js';
 import { readAgentRunConfig } from './infrastructure/agent-config-reader.js';
 import { createReviewEngine } from './infrastructure/review-engine.js';
 import { DrizzleRunPlanReader } from './infrastructure/run-plan-reader.js';
-import { DrizzleEvalRunStore } from './infrastructure/run-store.js';
+import { DrizzleEvalReportReader, DrizzleEvalRunStore } from './infrastructure/run-store.js';
 
 /** How long shutdown waits for a case-trial in flight; under Fastify's 10 s plugin timeout. */
 const CLOSE_WAIT_MS = 5_000;
@@ -44,14 +46,17 @@ export const evals: FastifyPluginAsync = async (app) => {
   // Findings, pull requests and diffs are read through the reviews module's data (spec, Module interactions).
   const findings = new DrizzleFindingSource(db, () => container.git);
 
-  const cases = new EvalCaseService({ store, agents: agentReader, findings, parseDiff: parseUnifiedDiff });
+  const clock = { now: () => new Date() };
+  // History, comparison and dashboards (T11); also each case's latest result (AC-57).
+  const reports = new EvalReportService({ reader: new DrizzleEvalReportReader(db), clock });
+  const cases = new EvalCaseService({ store, results: reports, agents: agentReader, findings, parseDiff: parseUnifiedDiff });
   const drafts = new EvalCaseDraftService({ findings, agents: agentReader, store, parseDiff: parseUnifiedDiff });
 
   const runs = new EvalRunService({
     store: new DrizzleEvalRunStore(db),
     // The provider is resolved per run from its copied configuration (AC-31).
     engine: createReviewEngine((provider) => container.llm(provider)),
-    clock: { now: () => new Date() },
+    clock,
     hash: (text) => createHash('sha256').update(text).digest('hex'),
     log: app.log,
   });
@@ -94,5 +99,6 @@ export const evals: FastifyPluginAsync = async (app) => {
 
   const workspaceId = async (request: FastifyRequest) => (await getContext(container, request)).workspaceId;
   await app.register(caseRoutes, { cases, drafts, trials, workspaceId });
-  await app.register(runRoutes, { runs, plan, workspaceId });
+  await app.register(runRoutes, { runs, plan, reports, workspaceId });
+  await app.register(reportRoutes, { reports, workspaceId });
 };
