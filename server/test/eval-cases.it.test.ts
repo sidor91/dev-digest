@@ -6,7 +6,6 @@ import { buildApp } from '../src/app.js';
 import { MockGitClient, MockGitHubClient, MockSecretsProvider } from '../src/adapters/mocks.js';
 import * as t from '../src/db/schema.js';
 import { seed } from '../src/db/seed.js';
-import type { CaseExpectation } from '../src/modules/eval/domain/case-rules.js';
 import { loadConfig } from '../src/platform/config.js';
 import { dockerAvailable, startPg, type PgFixture } from './helpers/pg.js';
 
@@ -31,14 +30,7 @@ const DIFF = [
   ' const b = 2;',
 ].join('\n');
 
-/**
- * A save body. Its rows are typed by the domain: the contract's inferred
- * expectation type keeps only the line fields (`withOrderedLines` in
- * `contracts/eval.ts`), although the schema accepts every field.
- */
-type CaseBody = Omit<EvalCaseInput, 'expectations'> & { expectations: CaseExpectation[] };
-
-function caseInput(overrides: Partial<CaseBody> = {}): CaseBody {
+function caseInput(overrides: Partial<EvalCaseInput> = {}): EvalCaseInput {
   return {
     name: 'Hard-coded token',
     input_diff: DIFF,

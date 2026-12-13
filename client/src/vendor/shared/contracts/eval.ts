@@ -53,7 +53,11 @@ const expectationFields = z.object({
 });
 
 /** Adds the "end line is not before the start line" rule, reported on `end_line`. */
-function withOrderedLines<T extends z.ZodType<{ start_line: number; end_line: number }>>(schema: T) {
+function withOrderedLines<T extends z.ZodType<{ start_line: number; end_line: number }>>(
+  schema: T,
+): z.ZodEffects<T, z.output<T>, z.input<T>> {
+  // The explicit return type keeps every field of `T`: inferred from
+  // `superRefine` alone, the output would be the constraint's two line fields.
   return schema.superRefine((value, ctx) => {
     if (value.end_line < value.start_line) {
       ctx.addIssue({

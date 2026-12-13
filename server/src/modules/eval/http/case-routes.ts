@@ -6,7 +6,7 @@ import { AppError, NotFoundError } from '../../../platform/errors.js';
 import { IdParams } from '../../_shared/schemas.js';
 import type { EvalCaseService, SaveCaseResult } from '../application/cases.js';
 import type { EvalCaseContent, StoredEvalCase } from '../application/ports.js';
-import type { CaseExpectation, CaseIssue } from '../domain/case-rules.js';
+import type { CaseIssue } from '../domain/case-rules.js';
 
 interface Options {
   cases: EvalCaseService;
@@ -17,16 +17,6 @@ const AGENT_NOT_FOUND = 'Agent not found';
 const CASE_NOT_FOUND = 'Eval case not found';
 const NAME_TAKEN = 'A case with this name already exists for this agent';
 
-/**
- * The parsed rows of a body. The runtime schema keeps every expectation field,
- * but the contract's inferred type has only the two line fields: its
- * `withOrderedLines` helper types the refined schema by its constraint.
- * Remove the cast once `contracts/eval.ts` infers the full row.
- */
-function expectationsOf(body: EvalCaseInput): CaseExpectation[] {
-  return body.expectations as unknown as CaseExpectation[];
-}
-
 /** The editable content of a save; `source_finding_id` is not stored by these routes. */
 function contentOf(body: EvalCaseInput): EvalCaseContent {
   return {
@@ -34,7 +24,7 @@ function contentOf(body: EvalCaseInput): EvalCaseContent {
     input_diff: body.input_diff,
     pr_title: body.pr_title,
     pr_description: body.pr_description,
-    expectations: expectationsOf(body),
+    expectations: body.expectations,
     expect_no_findings: body.expect_no_findings,
     notes: body.notes ?? null,
   };

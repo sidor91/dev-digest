@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, expectTypeOf } from 'vitest';
 import * as shared from '@devdigest/shared';
 import {
   EvalCase,
@@ -592,5 +592,32 @@ describe('run start and run all bodies', () => {
     expect(
       EvalRunAllResponse.safeParse({ ...response, skipped: [{ agent_id: 'a', agent_name: 'A', reason: 'busy' }] }).success,
     ).toBe(false);
+  });
+});
+
+describe('inferred expectation types', () => {
+  /** An expectation row as the spec's Contracts section defines it. */
+  type ExpectationRow = {
+    kind: 'must_find' | 'must_not_flag';
+    file: string;
+    start_line: number;
+    end_line: number;
+    severity?: 'CRITICAL' | 'WARNING' | 'SUGGESTION' | null;
+    category?: string | null;
+    title?: string | null;
+  };
+
+  /** One object type with the same fields; `toEqualTypeOf` tells an intersection from it. */
+  type Flat<T> = { [K in keyof T]: T[K] };
+
+  it('keep every field of a row, not only the line fields the order rule reads', () => {
+    // The checked end-line order does not narrow the inferred expectation type.
+    expectTypeOf<EvalExpectation>().toEqualTypeOf<ExpectationRow>();
+    // A case input's rows have the full expectation type.
+    expectTypeOf<EvalCaseInput['expectations'][number]>().toEqualTypeOf<ExpectationRow>();
+    // A case result's rows add the outcome to the full expectation type.
+    expectTypeOf<EvalCaseResult['expectations'][number]>().toEqualTypeOf<
+      Flat<ExpectationRow & { outcome: 'found' | 'missed' | 'hit' | 'not_hit' }>
+    >();
   });
 });

@@ -22,9 +22,7 @@ function parseExpectations(row: EvalCaseRow): StoredEvalCase['expectations'] {
   const parsed = StoredExpectations.safeParse(row.expectations);
   // A plain error, not the ZodError: the API maps a ZodError to 422, and this is a storage fault.
   if (!parsed.success) throw new Error(`stored eval case ${row.id} has expectations that do not parse`);
-  // The parse keeps every row field; the contract's inferred row type has only
-  // the line fields (see `expectationsOf` in http/case-routes.ts).
-  return parsed.data as unknown as StoredEvalCase['expectations'];
+  return parsed.data;
 }
 
 function toStored(row: EvalCaseRow): StoredEvalCase {
