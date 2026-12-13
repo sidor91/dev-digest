@@ -51,7 +51,9 @@ export const cases: SkillCase[] = [
       // Stricter than the source grader, which accepted vi.restoreAllMocks() for either way of
       // replacing fetch: restoreAllMocks() does not undo vi.stubGlobal().
       "has an afterEach hook that calls vi.unstubAllEnvs(), vi.useRealTimers(), and the teardown matching how fetch was replaced: vi.unstubAllGlobals() after vi.stubGlobal('fetch', ...), or vi.restoreAllMocks() after vi.spyOn(globalThis, 'fetch'); vi.restoreAllMocks() alone does not undo vi.stubGlobal",
-      "checks fetchedAt against a fixed instant set with vi.setSystemTime (or another fixed clock), not against a value computed from the real current time and not with only a type or format check",
+      // The judge cannot run the test, so the practice names the exact toISOString() form: a
+      // literal without milliseconds ('...T10:30:00Z') reads as correct but fails in Vitest.
+      "checks fetchedAt against a fixed instant set with vi.setSystemTime (or another fixed clock), not against a value computed from the real current time and not with only a type or format check; the expected value is either computed from that instant with toISOString() or written exactly as toISOString() returns it, with milliseconds (for example '2026-01-01T00:00:00.000Z', not '2026-01-01T00:00:00Z')",
       "checks the generated id by its shape (for example expect.any(String) or a UUID pattern) or by a value it controls, and uses neither toMatchSnapshot nor toMatchInlineSnapshot",
       "puts a one-line comment stating the expected behavior above each expect call, or above each group of expect calls checking one behavior, in the same test (setup lines may sit between)",
       "covers GITHUB_TOKEN both unset and set to an empty string, and checks in each case that the call fails without calling fetch",
