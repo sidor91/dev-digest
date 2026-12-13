@@ -15,6 +15,10 @@ export type AgentVersionRow = typeof t.agentVersions.$inferSelect;
 export type FindingRow = typeof t.findings.$inferSelect;
 export type PullRow = typeof t.pullRequests.$inferSelect;
 export type AgentRunRow = typeof t.agentRuns.$inferSelect;
+export type EvalCaseRow = typeof t.evalCases.$inferSelect;
+export type EvalRunRow = typeof t.evalRuns.$inferSelect;
+export type EvalRunResultRow = typeof t.evalRunResults.$inferSelect;
+export type EvalDatasetVersionRow = typeof t.evalDatasetVersions.$inferSelect;
 
 /**
  * Entries of a stored `context_attachments` value (`agents` or `skills`). The
