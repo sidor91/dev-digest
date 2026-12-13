@@ -162,6 +162,8 @@ export const LOCAL_CHECKS = {
   'pull-summary-fetch/01-tests-pass': 'tests-pass',
   'pull-summary-fetch/07-comment-before-assert': 'comment-before-expect',
   'findings-triage-llm/06-comment-before-assert': 'comment-before-expect',
+  'review-stale-check/01-tests-pass': 'tests-pass',
+  'review-stale-check/06-comment-before-assert': 'comment-before-expect',
 };
 
 const decidedByCode = (caseName, grader) => grader.type === 'regex' || Boolean(LOCAL_CHECKS[`${caseName}/${grader.id}`]);

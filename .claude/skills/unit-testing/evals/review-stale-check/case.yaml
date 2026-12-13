@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: review-stale-check
+expected_outcome: |
+  review-stale.test.ts tests the real isReviewStale on fake timers with a
+  fixed date set by vi.setSystemTime, restores real timers in afterEach,
+  puts a one-line behavior comment before each assertion, and passes.
+context:
+  scaffold_script: place-files.sh
