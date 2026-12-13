@@ -5,6 +5,8 @@ description: Reads the relevant DevDigest INSIGHTS.md when a task starts and rec
 
 # Engineering Insights
 
+## Workflow
+
 1. After the first prompt, identify the modules it concerns. Inspect only what you need to resolve unclear ownership. Before substantive work or an answer about any module, read its `INSIGHTS.md` in full. Repeat when the scope expands to another module.
 2. Use `client/INSIGHTS.md`, `server/INSIGHTS.md`, `reviewer-core/INSIGHTS.md`, `e2e/INSIGHTS.md`, or `mcp/INSIGHTS.md` for the corresponding package. Use `server/src/modules/repo-intel/INSIGHTS.md` for indexing lessons and the server file for broader server behavior. For a cross-module finding, use the file of the module that owns the behavior. Read the root `INSIGHTS.md` if present and relevant to repository-wide infrastructure. Create it only when recording the first such finding.
 3. Keep candidates in the session context as you work. Before the final response, look for verified user corrections, failed approaches, unexpected test results, and reasons behind non-obvious decisions. Keep findings that would change a future decision or prevent repeat investigation and are hard to infer from a routine reading of the code. For `What Doesn't Work`, record the conditions under which the approach failed and what showed it failed.
