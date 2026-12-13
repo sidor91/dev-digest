@@ -110,7 +110,7 @@ export interface DashboardOverviewReport {
 }
 
 /** The most runs the Eval Dashboard lists under "Recent eval runs". */
-export const RECENT_RUNS_LIMIT = 20;
+export const RECENT_RUNS_LIMIT = 10;
 
 export interface EvalReportDeps {
   reader: EvalReportReader;
