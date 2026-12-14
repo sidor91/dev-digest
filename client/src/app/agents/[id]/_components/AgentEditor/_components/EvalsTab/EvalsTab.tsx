@@ -64,7 +64,12 @@ function CasesSection({
         <h2 style={s.heading}>{t("casesHeading")}</h2>
         {passing && <span style={s.passing}>{t("passing", passing)}</span>}
         <div style={s.actions}>
-          <RunControls agentId={agentId} caseCount={cases.data?.length} runs={runs} />
+          <RunControls
+            agentId={agentId}
+            caseCount={cases.data?.length}
+            casesFailed={cases.isError}
+            runs={runs}
+          />
           <Link href={newCaseHref} style={s.primaryLink}>
             <Icon.Plus size={14} aria-hidden />
             {t("newCase")}

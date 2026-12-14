@@ -447,4 +447,25 @@ describe("Run eval", () => {
     fireEvent.click(runEval);
     expect(api.requests().filter((request) => !request.startsWith("GET"))).toEqual([]);
   });
+
+  it("is disabled with a reload hint when the eval cases fail to load", async () => {
+    const api = stubApi({
+      ...reads(),
+      [CASES_PATH]: () =>
+        Response.json({ error: { code: "internal_error", message: "boom" } }, { status: 500 }),
+    });
+    renderDashboard();
+
+    await screen.findByRole("group", { name: "Recall" });
+    // Without the case list the button cannot know whether a run is possible, so it says why.
+    const runEval = screen.getByRole("button", { name: "Run eval" });
+    await waitFor(() =>
+      expect(runEval).toHaveAccessibleDescription(
+        "Couldn’t load the eval cases. Reload to try again.",
+      ),
+    );
+    expect(runEval).toBeDisabled();
+    fireEvent.click(runEval);
+    expect(api.requests().filter((request) => !request.startsWith("GET"))).toEqual([]);
+  });
 });

@@ -400,15 +400,23 @@ export function runBlocker(caseCount: number, active: EvalRun | null): RunBlocke
   return active ? "run_active" : null;
 }
 
+/** Why "Run evals" is blocked beyond `RunBlocker`: the agent's case list failed to load. */
+export type RunAvailabilityBlocker = RunBlocker | "cases_failed";
+
 /** Whether "Run evals" can be pressed: once the agent's case count and runs are known (`ready`),
     and why not (`blocker`, AC-28, AC-29) as soon as either one decides it. A case list that still
-    loads is not "no cases". */
+    loads is not "no cases"; one that failed to load (`casesFailed`) is its own blocker, so the
+    button explains itself instead of staying disabled for good. */
 export function runEvalAvailability(
   caseCount: number | undefined,
   runs: readonly EvalRun[] | undefined,
-): { ready: boolean; blocker: RunBlocker | null } {
+  casesFailed = false,
+): { ready: boolean; blocker: RunAvailabilityBlocker | null } {
   const active = activeRun(runs);
-  if (caseCount === undefined) return { ready: false, blocker: active ? "run_active" : null };
+  if (caseCount === undefined) {
+    if (casesFailed) return { ready: false, blocker: "cases_failed" };
+    return { ready: false, blocker: active ? "run_active" : null };
+  }
   return { ready: runs !== undefined, blocker: runBlocker(caseCount, active) };
 }
 

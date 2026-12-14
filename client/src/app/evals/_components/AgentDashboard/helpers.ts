@@ -9,6 +9,7 @@ import type {
 } from "@devdigest/shared/contracts/eval";
 import {
   datasetLabel,
+  erroredCount,
   formatRate,
   formatRunCost,
   formatStartTime,
@@ -61,19 +62,28 @@ const METRICS: {
   },
 ];
 
+export interface MetricCardsView {
+  cards: MetricCardView[];
+  /** AC-32: the latest run's errored case-trials; null when none errored. */
+  errored: number | null;
+}
+
 /** AC-61, AC-67: the latest finished run's recall, precision and grounding pass rate, each with
     its change in whole points against the previous run with the same dataset and scoring rule
-    versions (the server's `previous_comparable`), or "New case set" without one; null without a
-    finished run. */
-export function metricCardViews(board: EvalAgentDashboard): MetricCardView[] | null {
+    versions (the server's `previous_comparable`), or "New case set" without one, and the run's
+    errored case-trials (AC-32); null without a finished run. */
+export function metricCardViews(board: EvalAgentDashboard): MetricCardsView | null {
   const { latest, previous_comparable: previous, trend } = board;
   if (!latest) return null;
-  return METRICS.map(({ key, ofRun, ofPoint }) => ({
-    key,
-    value: formatRate(ofRun(latest.metrics)),
-    change: metricChange(latest, previous, ofRun),
-    trend: sparklineValues(trend.map(ofPoint)),
-  }));
+  return {
+    cards: METRICS.map(({ key, ofRun, ofPoint }) => ({
+      key,
+      value: formatRate(ofRun(latest.metrics)),
+      change: metricChange(latest, previous, ofRun),
+      trend: sparklineValues(trend.map(ofPoint)),
+    })),
+    errored: erroredCount(latest.metrics),
+  };
 }
 
 // ---- Banner (AC-62, AC-63) ----

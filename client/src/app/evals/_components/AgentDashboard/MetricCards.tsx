@@ -3,7 +3,6 @@
 import { useTranslations } from "next-intl";
 import type { EvalAgentDashboard } from "@devdigest/shared/contracts/eval";
 import { Sparkline } from "@devdigest/ui";
-import { erroredCount } from "@/components/evals/helpers";
 import { TONE_COLOR } from "@/components/evals/styles";
 import { METRIC_COLOR } from "../metricColors";
 import { metricCardViews, type MetricCardView } from "./helpers";
@@ -14,14 +13,14 @@ import { s } from "./styles";
     (AC-32). */
 export function MetricCards({ board }: { board: EvalAgentDashboard }) {
   const t = useTranslations("eval.agentDashboard");
-  const views = metricCardViews(board);
-  if (!views || !board.latest) return <p style={s.muted}>{t("noFinishedRun")}</p>;
-  const errored = erroredCount(board.latest.metrics);
+  const view = metricCardViews(board);
+  if (!view) return <p style={s.muted}>{t("noFinishedRun")}</p>;
+  const { cards, errored } = view;
   return (
     <section aria-label={t("metricsRegion")} style={s.metricsSection}>
       <div style={s.cards}>
-        {views.map((view) => (
-          <MetricCard key={view.key} view={view} />
+        {cards.map((card) => (
+          <MetricCard key={card.key} view={card} />
         ))}
       </div>
       {errored !== null && <p style={s.muted}>{t("errored", { count: errored })}</p>}

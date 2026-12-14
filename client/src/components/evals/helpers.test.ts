@@ -585,6 +585,22 @@ describe("runEvalAvailability", () => {
     // one is known, and a case list still loading is not "no cases".
     expect(runEvalAvailability(caseCount, runs)).toEqual(expected);
   });
+
+  it.each([
+    ["no runs yet", undefined],
+    ["an active run", [ACTIVE]],
+    ["finished runs", FINISHED],
+  ] as const)("names a failed case list as the blocker with %s", (_name, runs) => {
+    // Without the case list, a run cannot be judged possible: the reason shows, not a silent block.
+    expect(runEvalAvailability(undefined, runs, true)).toEqual({
+      ready: false,
+      blocker: "cases_failed",
+    });
+  });
+
+  it("ignores a case-list failure once the case count is known", () => {
+    expect(runEvalAvailability(2, FINISHED, true)).toEqual({ ready: true, blocker: null });
+  });
 });
 
 describe("estimateCost", () => {

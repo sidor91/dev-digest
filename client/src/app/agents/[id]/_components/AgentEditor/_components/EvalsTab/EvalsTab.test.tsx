@@ -332,6 +332,26 @@ describe("an agent without eval cases", () => {
     fireEvent.click(runEvals);
     expect(api.requests().filter((request) => !request.startsWith("GET"))).toEqual([]);
   });
+
+  it("disables Run evals with a reload hint when the eval cases fail to load", async () => {
+    const api = stubApi({
+      ...tabReads([]),
+      [CASES_PATH]: () =>
+        Response.json({ error: { code: "internal_error", message: "boom" } }, { status: 500 }),
+    });
+    renderTab();
+
+    // Without the case list a run cannot be judged possible, so the button says why.
+    const runEvals = screen.getByRole("button", { name: "Run evals" });
+    await waitFor(() =>
+      expect(runEvals).toHaveAccessibleDescription(
+        "Couldn’t load the eval cases. Reload to try again.",
+      ),
+    );
+    expect(runEvals).toBeDisabled();
+    fireEvent.click(runEvals);
+    expect(api.requests().filter((request) => !request.startsWith("GET"))).toEqual([]);
+  });
 });
 
 // ---- AC-29, AC-35: an active run ----

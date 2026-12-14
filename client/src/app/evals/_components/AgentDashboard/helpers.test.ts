@@ -90,7 +90,7 @@ describe("metricCardViews", () => {
     );
     // AC-61, AC-67: recall, precision and grounding pass rate with the change in whole points
     // against the previous comparable run, and each metric's values over the period.
-    expect(views).toEqual([
+    expect(views?.cards).toEqual([
       {
         key: "recall",
         value: "82%",
@@ -115,7 +115,7 @@ describe("metricCardViews", () => {
   it("shows New case set without a previous comparable run", () => {
     const views = metricCardViews(board({ latest }));
     // AC-67: no previous run with the same dataset and scoring rule versions.
-    expect(views?.map((view) => view.change)).toEqual([
+    expect(views?.cards.map((view) => view.change)).toEqual([
       { kind: "new" },
       { kind: "new" },
       { kind: "new" },
@@ -130,7 +130,7 @@ describe("metricCardViews", () => {
       }),
     );
     // AC-37: a null rate has no change; it is shown as "—".
-    expect(views?.[1]).toMatchObject({
+    expect(views?.cards[1]).toMatchObject({
       value: "—",
       change: { kind: "delta", text: "—", tone: "neutral" },
     });

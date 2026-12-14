@@ -56,6 +56,7 @@
     "runEvalTitle": "Run eval?",
     "runActive": "A run of this agent is already in progress",
     "noCases": "Add an eval case first",
+    "casesFailed": "Couldn’t load the eval cases. Reload to try again.",
     "started": "Eval run started with {trials, plural, one {# trial} other {# trials}}",
     "loading": "Loading the agent dashboard…",
     "error": "Couldn’t load this agent’s dashboard",
@@ -220,7 +221,8 @@
     "runEvals": "Run evals",
     "blocked": {
       "no_cases": "Add an eval case first",
-      "run_active": "A run of this agent is in progress. Wait until it finishes."
+      "run_active": "A run of this agent is in progress. Wait until it finishes.",
+      "cases_failed": "Couldn’t load the eval cases. Reload to try again."
     },
     "activeRun": {
       "region": "Active run",

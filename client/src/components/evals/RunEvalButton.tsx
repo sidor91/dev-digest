@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 import type { EvalRun } from "@devdigest/shared/contracts/eval";
 import { Button } from "@devdigest/ui";
-import { runEvalAvailability, type RunBlocker } from "./helpers";
+import { runEvalAvailability, type RunAvailabilityBlocker, type RunBlocker } from "./helpers";
 import { RunEvalsConfirm } from "./RunEvalsConfirm";
 import { TrialsSelect } from "./TrialsSelect";
 import { useStartRunConfirm } from "./useStartRunConfirm";
@@ -15,6 +15,8 @@ export interface RunEvalTexts {
   /** The confirmation's title; "Run evals?" when omitted. */
   confirmTitle?: string;
   blocked: Record<RunBlocker, string>;
+  /** The reason when the agent's cases fail to load; the button stays disabled without one. */
+  casesFailed?: string;
   started: (trials: number) => string;
 }
 
@@ -25,6 +27,7 @@ export interface RunEvalTexts {
 export function RunEvalButton({
   agentId,
   caseCount,
+  casesFailed = false,
   runs,
   kind,
   texts,
@@ -32,6 +35,8 @@ export function RunEvalButton({
   agentId: string;
   /** Undefined while the cases load. */
   caseCount: number | undefined;
+  /** The case list failed to load: the button stays disabled and says so. */
+  casesFailed?: boolean;
   /** Undefined while the runs load. */
   runs: readonly EvalRun[] | undefined;
   kind: "primary" | "secondary";
@@ -40,8 +45,8 @@ export function RunEvalButton({
   const hintId = useId();
   const [trials, setTrials] = useState(1);
   const [confirming, setConfirming] = useState(false);
-  const { ready, blocker } = runEvalAvailability(caseCount, runs);
-  const hint = blocker ? texts.blocked[blocker] : null;
+  const { ready, blocker } = runEvalAvailability(caseCount, runs, casesFailed);
+  const hint = blocker ? blockerText(blocker, texts) : null;
 
   return (
     <>
@@ -75,6 +80,10 @@ export function RunEvalButton({
       )}
     </>
   );
+}
+
+function blockerText(blocker: RunAvailabilityBlocker, texts: RunEvalTexts): string | null {
+  return blocker === "cases_failed" ? (texts.casesFailed ?? null) : texts.blocked[blocker];
 }
 
 function RunConfirm({
