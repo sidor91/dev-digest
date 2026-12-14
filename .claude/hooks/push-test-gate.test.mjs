@@ -304,6 +304,13 @@ describe('AC-9: every form of a git push invocation runs the tests', () => {
     ['after nohup', 'nohup git push'],
     ['after nohup with a command name from a variable', 'g=git; nohup $g push'],
     ['after xargs with a command name from a variable', 'g=git; echo origin | xargs -n1 $g push'],
+    ['after nice with a command name from a variable', 'g=git; nice $g push'],
+    ['after nice with an adjustment and a command name from a variable', 'g=git; nice -n 10 $g push'],
+    ['after doas with a command name from a variable', 'g=git; doas $g push'],
+    ['after doas with a user and a command name from a variable', 'g=git; doas -u root $g push'],
+    ['after exec with a command name from a variable', 'g=git; exec $g push'],
+    ['after stdbuf with an attached mode and a command name from a variable', 'g=git; stdbuf -oL $g push'],
+    ['after setsid with a command name from a variable', 'g=git; setsid $g push'],
     ['in sh -c with a script from a variable', 'CMD=\'git push\'; sh -c "$CMD"'],
   ];
   for (const [name, command] of forms) {
@@ -613,6 +620,8 @@ describe('AC-8: a command without a git push runs without tests', () => {
     'g=git; timeout 600 $g status',
     'nohup ls',
     'echo a | xargs echo',
+    'nice ls',
+    'g=git; doas $g status',
   ];
   for (const command of commands) {
     test(`allows ${JSON.stringify(command)}`, (context) => {

@@ -332,7 +332,7 @@ function step(base, text) {
 }
 
 // Words that can come before a command name in the same simple command.
-const LEADING_WORDS = new Set(['{', '!', 'if', 'then', 'else', 'elif', 'do', 'while', 'until', 'time', 'builtin', 'command']);
+const LEADING_WORDS = new Set(['{', '!', 'if', 'then', 'else', 'elif', 'do', 'while', 'until', 'time', 'builtin', 'command', 'exec']);
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 
 // The directory a cd, pushd or popd at the start of `words` changes to, or
@@ -360,6 +360,10 @@ const WRAPPERS = {
   sudo: { short: 'ughpCDRTUrt', long: ['--user', '--group', '--host', '--prompt', '--chdir', '--chroot', '--close-from', '--role', '--type', '--other-user', '--command-timeout'], positional: 0 },
   nohup: { short: '', long: [], positional: 0 },
   timeout: { short: 'ks', long: ['--kill-after', '--signal'], positional: 1 },
+  nice: { short: 'n', long: ['--adjustment'], positional: 0 },
+  doas: { short: 'aCu', long: [], positional: 0 },
+  stdbuf: { short: 'ioe', long: ['--input', '--output', '--error'], positional: 0 },
+  setsid: { short: '', long: [], positional: 0 },
   xargs: { short: 'adEIiLlnPs', long: ['--arg-file', '--delimiter', '--eof', '--replace', '--max-lines', '--max-args', '--max-procs', '--max-chars'], positional: 0 },
 };
 
@@ -383,7 +387,7 @@ function skipWrapper(words, at) {
 }
 
 // The index of the command name: after assignments, leading words and
-// wrapper commands (env, sudo, nohup, timeout, xargs) with their options.
+// wrapper commands (env, sudo, nohup, timeout, xargs, nice, doas, stdbuf, setsid) with their options.
 function commandPosition(words) {
   let at = 0;
   for (;;) {
