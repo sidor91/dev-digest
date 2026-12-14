@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -463,6 +463,67 @@ describe("Run evals", () => {
     expect(api.requests()).not.toContain(START_PATH);
   });
 
+  it("starts one run when Start run is clicked twice before the request answers (AC-23)", async () => {
+    let answer: (response: Response) => void = () => {};
+    const api = stubApi({
+      ...tabReads([STRIPE]),
+      [ESTIMATE_PATH]: (_init, url) => estimateFor(url, 0.02),
+      [START_PATH]: () => new Promise<Response>((resolve) => (answer = resolve)),
+    });
+    renderTab();
+
+    const runEvals = screen.getByRole("button", { name: "Run evals" });
+    await waitFor(() => expect(runEvals).toBeEnabled());
+    fireEvent.click(runEvals);
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByText("$0.04");
+    const start = within(dialog).getByRole("button", { name: "Start run" });
+    fireEvent.click(start);
+    // The second click comes while the first request is still waiting.
+    fireEvent.click(start);
+
+    await waitFor(() => expect(api.requests()).toContain(START_PATH));
+    answer(Response.json({ ...RUNNING, status: "queued" }, { status: 202 }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    // A second click before the button disables must not start a second paid run.
+    expect(api.requests().filter((request) => request === START_PATH)).toHaveLength(1);
+  });
+
+  it("keeps the confirmation open and lets the user retry after a failed start (AC-23)", async () => {
+    let starts = 0;
+    const api = stubApi({
+      ...tabReads([STRIPE]),
+      [ESTIMATE_PATH]: (_init, url) => estimateFor(url, 0.02),
+      [START_PATH]: () => {
+        starts += 1;
+        return starts === 1
+          ? apiError(500, "internal_error", "boom")
+          : Response.json({ ...RUNNING, status: "queued" }, { status: 202 });
+      },
+    });
+    renderTab();
+
+    const runEvals = screen.getByRole("button", { name: "Run evals" });
+    await waitFor(() => expect(runEvals).toBeEnabled());
+    fireEvent.click(runEvals);
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByText("$0.04");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Start run" }));
+
+    // A failure other than run_active keeps the confirmation open, with Start run usable again.
+    await waitFor(() => expect(api.requests()).toContain(START_PATH));
+    await waitFor(() =>
+      expect(within(dialog).getByRole("button", { name: "Start run" })).toBeEnabled(),
+    );
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Start run" }));
+
+    // The retry sends a second request, and its success closes the confirmation.
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(api.requests().filter((request) => request === START_PATH)).toHaveLength(2);
+  });
+
   it("shows the active run when another run started first (AC-29)", async () => {
     let dashboardReads = 0;
     stubApi({
@@ -550,6 +611,30 @@ describe("the row play icon", () => {
     ).not.toBeInTheDocument();
     // AC-21: only the trial request is sent; nothing is stored in runs.
     expect(api.requests().filter((request) => !request.startsWith("GET"))).toEqual([TRIAL_PATH]);
+  });
+
+  it("sends one trial for a double click on the row play icon (AC-21)", async () => {
+    let answer: (response: Response) => void = () => {};
+    const api = stubApi({
+      ...tabReads([STRIPE, CLEAN]),
+      [TRIAL_PATH]: () => new Promise<Response>((resolve) => (answer = resolve)),
+    });
+    renderTab();
+
+    const row = await screen.findByRole("listitem", { name: STRIPE.name });
+    const play = within(row).getByRole("button", { name: `Run ${STRIPE.name} as a trial` });
+    // Both clicks land before React re-renders the row, so the play button is still enabled for
+    // the second one: only the guard in the trials hook stops a second request.
+    act(() => {
+      fireEvent.click(play);
+      fireEvent.click(play);
+    });
+
+    await waitFor(() => expect(api.requests()).toContain(TRIAL_PATH));
+    answer(Response.json(TRIAL));
+    await within(row).findByRole("status", { name: "Trial result" });
+    // A second click before the row shows "Running…" must not start a second paid trial.
+    expect(api.requests().filter((request) => request === TRIAL_PATH)).toHaveLength(1);
   });
 
   it("keeps the trial result after a switch to another editor tab and back (AC-21)", async () => {

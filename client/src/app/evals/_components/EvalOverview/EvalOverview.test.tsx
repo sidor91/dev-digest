@@ -257,6 +257,79 @@ describe("Run all agents", () => {
     expect(screen.queryByRole("region", { name: "Run all agents result" })).not.toBeInTheDocument();
   });
 
+  const confirmRunAll = async () => {
+    await screen.findByRole("listitem", { name: "Security Reviewer" });
+    fireEvent.click(screen.getByRole("button", { name: "Run all agents" }));
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByText("$0.0042");
+    return dialog;
+  };
+  const runAllHandlers = {
+    [OVERVIEW_PATH]: () => Response.json(OVERVIEW),
+    [ESTIMATE_PATH]: () =>
+      Response.json({
+        trials: 1,
+        reviews: 16,
+        estimated_cost_usd: 0.0042,
+        estimate_partial: false,
+      }),
+  };
+
+  it("starts the runs once when Start run is clicked twice before the request answers (AC-60)", async () => {
+    let answer: (response: Response) => void = () => {};
+    const api = stubApi({
+      ...runAllHandlers,
+      [RUN_ALL_PATH]: () => new Promise<Response>((resolve) => (answer = resolve)),
+    });
+    renderWithApp(<EvalOverview />);
+
+    const dialog = await confirmRunAll();
+    const start = within(dialog).getByRole("button", { name: "Start run" });
+    fireEvent.click(start);
+    // The second click comes while the first request is still waiting.
+    fireEvent.click(start);
+
+    await waitFor(() => expect(api.requests()).toContain(RUN_ALL_PATH));
+    answer(Response.json(RESPONSE, { status: 202 }));
+    await screen.findByRole("region", { name: "Run all agents result" });
+    // A second click before the button disables must not start every agent's run twice.
+    expect(api.requests().filter((request) => request === RUN_ALL_PATH)).toHaveLength(1);
+  });
+
+  it("keeps the confirmation open and lets the user retry after a failed run-all (AC-60)", async () => {
+    let starts = 0;
+    const api = stubApi({
+      ...runAllHandlers,
+      [RUN_ALL_PATH]: () => {
+        starts += 1;
+        return starts === 1
+          ? Response.json({ error: { code: "internal_error", message: "boom" } }, { status: 500 })
+          : Response.json(RESPONSE, { status: 202 });
+      },
+    });
+    renderWithApp(<EvalOverview />);
+
+    const dialog = await confirmRunAll();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Start run" }));
+
+    // A failed run-all keeps the confirmation open, with Start run usable again.
+    await waitFor(() => expect(api.requests()).toContain(RUN_ALL_PATH));
+    await waitFor(() =>
+      expect(within(dialog).getByRole("button", { name: "Start run" })).toBeEnabled(),
+    );
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Run all agents result" })).not.toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Start run" }));
+
+    // The retry sends a second request, and its success shows the result and closes the dialog.
+    expect(
+      await screen.findByRole("region", { name: "Run all agents result" }),
+    ).toBeInTheDocument();
+    expect(api.requests().filter((request) => request === RUN_ALL_PATH)).toHaveLength(2);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("shows Estimate unavailable, and Cancel starts nothing (AC-22)", async () => {
     const api = stubApi({
       [OVERVIEW_PATH]: () => Response.json(OVERVIEW),
