@@ -435,6 +435,8 @@ export function usePromoteEvalRun() {
   return useMutation({
     mutationFn: async (runId: string) =>
       Agent.parse(await api.post<unknown>(`/eval-runs/${enc(runId)}/promote`)),
+    // The Promote confirmation shows these refusals itself (EP AC-56).
+    meta: { inlineErrorCodes: ["already_current", "skill_missing"] },
     onSuccess: (agent) => {
       qc.setQueryData(["agent", agent.id], agent);
       for (const queryKey of [

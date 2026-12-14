@@ -1,0 +1,298 @@
+/* helpers.ts — display rules of the shared eval run views: run history, comparison window,
+   Promote confirmation and run status (SPEC-2026-12-13-eval-pipeline, AC-35, AC-46..AC-56). */
+import { diffLines } from "diff";
+import type {
+  EvalComparison,
+  EvalDatasetVersion,
+  EvalRun,
+  EvalRunConfig,
+  EvalRunMetrics,
+} from "@devdigest/shared/contracts/eval";
+import { ApiError } from "../../lib/api";
+import { evalFailureCode, isRunActive } from "../../lib/hooks/evals";
+
+const MINUS = "−";
+
+// ---- Run labels (AC-46, AC-47) ----
+
+/** AC-47: the agent version, with an asterisk when the run's skills differ from those of the
+    previous run of the same agent version, for example `v7*`. */
+export function versionLabel(
+  run: Pick<EvalRun, "config" | "skills_changed_since_same_version">,
+): string {
+  const star = run.skills_changed_since_same_version ? "*" : "";
+  return `v${run.config.agent_version}${star}`;
+}
+
+/** AC-45: "v<number> · ds-<first 6 characters of the fingerprint>". */
+export function datasetLabel(version: EvalDatasetVersion): string {
+  return `v${version.number} · ds-${version.fingerprint.slice(0, 6)}`;
+}
+
+/** A rate or rate difference in whole percentage points. Scaling first to six decimals keeps
+    0.825 at 82.5 (not 82.4999…), and `|| 0` turns -0 into 0. */
+function toPoints(value: number): number {
+  return Math.round(Number((value * 100).toFixed(6))) || 0;
+}
+
+/** A rate as a whole percentage; a null rate (its denominator was 0) is "—". */
+export function formatRate(rate: number | null): string {
+  return rate === null ? "—" : `${toPoints(rate)}%`;
+}
+
+/** A cost in US dollars; a cost under one cent keeps four decimals, an unknown cost is "—". */
+export function formatCost(usd: number | null): string {
+  if (usd === null) return "—";
+  return `$${usd > 0 && usd < 0.01 ? usd.toFixed(4) : usd.toFixed(2)}`;
+}
+
+/** AC-46: passed case-trials out of the scored ones, for example 17/20. */
+export function passedLabel(metrics: EvalRunMetrics): string {
+  return `${metrics.case_trials_passed}/${metrics.case_trials_scored}`;
+}
+
+/** AC-46: the start time as "YYYY-MM-DD HH:mm" in `timeZone` (the browser's when omitted). */
+export function formatStartTime(iso: string, timeZone?: string): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date(iso));
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((item) => item.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")} ${part("hour")}:${part("minute")}`;
+}
+
+// ---- Selection (AC-48) ----
+
+/** AC-48: Compare is enabled only with exactly two selected runs. */
+export function canCompare(selectedCount: number): boolean {
+  return selectedCount === 2;
+}
+
+/** Adds the run to the selection, or removes it when it is already selected. */
+export function toggleSelection(selected: readonly string[], id: string): string[] {
+  return selected.includes(id) ? selected.filter((item) => item !== id) : [...selected, id];
+}
+
+// ---- Comparison (AC-49..AC-52) ----
+
+function signed(magnitude: string, negative: boolean, zero: boolean): string {
+  if (zero) return magnitude;
+  return `${negative ? MINUS : "+"}${magnitude}`;
+}
+
+/** AC-49: a raw rate difference in whole points, for example "+4 pts" or "−2 pts"; null is "—". */
+export function formatPointsDelta(delta: number | null): string {
+  if (delta === null) return "—";
+  const points = toPoints(delta);
+  const unit = Math.abs(points) === 1 ? "pt" : "pts";
+  return `${signed(String(Math.abs(points)), points < 0, points === 0)} ${unit}`;
+}
+
+/** AC-49: the difference in invalid citations as a signed count. */
+export function formatCountDelta(delta: number): string {
+  return signed(String(Math.abs(delta)), delta < 0, delta === 0);
+}
+
+/** AC-49: the cost difference in the cost format with a sign; unknown is "—". */
+export function formatCostDelta(delta: number | null): string {
+  if (delta === null) return "—";
+  return signed(formatCost(Math.abs(delta)), delta < 0, delta === 0);
+}
+
+export type DeltaTone = "good" | "bad" | "neutral";
+
+/** Whether a change is an improvement: a higher rate is good, more invalid citations or cost is
+    bad. A change that rounds to zero points, or an unknown one, is neutral. */
+export function deltaTone(delta: number | null, higherIsBetter: boolean): DeltaTone {
+  if (delta === null || toPoints(delta) === 0) return "neutral";
+  return delta > 0 === higherIsBetter ? "good" : "bad";
+}
+
+export interface PromptLine {
+  kind: "same" | "added" | "removed";
+  text: string;
+}
+
+/** A line diff that takes longer than this is shown as a full replacement instead. */
+const PROMPT_DIFF_TIMEOUT_MS = 250;
+
+function lineKind(change: { added: boolean; removed: boolean }): PromptLine["kind"] {
+  if (change.added) return "added";
+  return change.removed ? "removed" : "same";
+}
+
+function linesOf(text: string): string[] {
+  const lines = text.split("\n");
+  if (lines.at(-1) === "") lines.pop();
+  return lines;
+}
+
+/** AC-49: the system prompts' unchanged, removed and added lines, in order. Two very different
+    long prompts fall back to every older line removed and every newer line added, so the
+    comparison never blocks the page. */
+export function promptDiff(older: string, newer: string): PromptLine[] {
+  const changes = diffLines(older, newer, { timeout: PROMPT_DIFF_TIMEOUT_MS });
+  if (!changes) {
+    return [
+      ...linesOf(older).map((text) => ({ kind: "removed" as const, text })),
+      ...linesOf(newer).map((text) => ({ kind: "added" as const, text })),
+    ];
+  }
+  return changes.flatMap((change) => {
+    const kind = lineKind(change);
+    return linesOf(change.value).map((text) => ({ kind, text }));
+  });
+}
+
+type SkillChange = EvalComparison["skills_changed"][number];
+
+type Step = { from: number; to: number };
+
+export type SkillChangeView =
+  | { kind: "added"; name: string; version: number }
+  | { kind: "removed"; name: string; version: number }
+  | { kind: "changed"; name: string; version: Step | null; position: Step | null };
+
+function step(from: number, to: number): Step | null {
+  return from === to ? null : { from, to };
+}
+
+/** AC-49: how a skill differs between the runs: only in the newer run, only in the older run, or
+    a changed version and/or position (positions count from 1). */
+export function skillChangeView(change: SkillChange): SkillChangeView {
+  const { name, base_version, head_version, base_position, head_position } = change;
+  if (base_version === null) return { kind: "added", name, version: head_version ?? 0 };
+  if (head_version === null) return { kind: "removed", name, version: base_version };
+  return {
+    kind: "changed",
+    name,
+    version: step(base_version, head_version),
+    position: step(base_position ?? 0, head_position ?? 0),
+  };
+}
+
+/** AC-50: "passed trials of trials" of one run, or null when the case is not in that run. */
+export function caseTallyLabel(tally: { passed: number; trials: number } | null): string | null {
+  return tally === null ? null : `${tally.passed}/${tally.trials}`;
+}
+
+type CaseChange = EvalComparison["case_changes"][number];
+
+export type CaseChangeView =
+  | { kind: "both"; name: string; older: string; newer: string }
+  | { kind: "only_older" | "only_newer"; name: string; tally: string };
+
+/** AC-50: a changed case as "older → newer" passed trials, or as only in the run that has it. */
+export function caseChangeView(change: CaseChange): CaseChangeView {
+  const name = change.case_name;
+  const older = caseTallyLabel(change.base);
+  const newer = caseTallyLabel(change.head);
+  if (older !== null && newer !== null) return { kind: "both", name, older, newer };
+  if (older !== null) return { kind: "only_older", name, tally: older };
+  return { kind: "only_newer", name, tally: newer ?? "" };
+}
+
+export type ComparisonWarning = "dataset" | "scoring_rule";
+
+/** AC-51, AC-52: a warning for each version that differs between the compared runs. */
+export function comparisonWarnings(
+  comparison: Pick<EvalComparison, "same_dataset" | "same_scoring_rule">,
+): ComparisonWarning[] {
+  const warnings: ComparisonWarning[] = [];
+  if (!comparison.same_dataset) warnings.push("dataset");
+  if (!comparison.same_scoring_rule) warnings.push("scoring_rule");
+  return warnings;
+}
+
+// ---- Promote (AC-53..AC-56) ----
+
+export type PromoteState = EvalComparison["promote"]["base"];
+
+/** AC-54: a run whose configuration is already the agent's is "Already current" and disabled.
+    AC-56: a run with a missing skill stays selectable; its confirmation names the skills. */
+export function promoteButton(state: PromoteState): {
+  disabled: boolean;
+  label: "promote" | "already_current";
+} {
+  const current = state === "already_current";
+  return { disabled: current, label: current ? "already_current" : "promote" };
+}
+
+interface CatalogSkill {
+  id: string;
+  name: string;
+  enabled: boolean;
+  version: number;
+}
+
+export interface PromoteConfirmLists {
+  versionChanged: { name: string; runVersion: number; currentVersion: number }[];
+  disabled: { name: string }[];
+}
+
+/** AC-55: the run's skills, in its order, whose current version differs from the version the run
+    used, and those that are disabled now, under their current names. A skill that no longer
+    exists is left to the server's refusal (AC-56). */
+export function promoteConfirmLists(
+  runSkills: EvalRunConfig["skills"],
+  catalog: readonly CatalogSkill[],
+): PromoteConfirmLists {
+  const current = runSkills.flatMap((used) => {
+    const skill = catalog.find((item) => item.id === used.id);
+    return skill ? [{ used, skill }] : [];
+  });
+  return {
+    versionChanged: current
+      .filter(({ used, skill }) => used.version !== skill.version)
+      .map(({ used, skill }) => ({
+        name: skill.name,
+        runVersion: used.version,
+        currentVersion: skill.version,
+      })),
+    disabled: current
+      .filter(({ skill }) => !skill.enabled)
+      .map(({ skill }) => ({ name: skill.name })),
+  };
+}
+
+export type PromoteFailure =
+  | { kind: "skill_missing"; names: string[] }
+  | { kind: "message"; message: string }
+  | { kind: "already_current" }
+  | { kind: "rate_limited" }
+  | { kind: "unknown" };
+
+function missingSkillNames(details: unknown): string[] | null {
+  if (typeof details !== "object" || details === null) return null;
+  const names = (details as { missing_skills?: unknown }).missing_skills;
+  const valid =
+    Array.isArray(names) && names.length > 0 && names.every((n) => typeof n === "string");
+  return valid ? (names as string[]) : null;
+}
+
+/** Why a Promote failed, as the confirmation shows it. AC-56: a 409 `skill_missing` names the
+    missing skills from `details.missing_skills`, or shows the server's message. */
+export function promoteFailure(error: unknown): PromoteFailure | null {
+  if (!error) return null;
+  const code = evalFailureCode(error);
+  if (code === "rate_limited" || code === "already_current") return { kind: code };
+  if (code !== "skill_missing" || !(error instanceof ApiError)) return { kind: "unknown" };
+  const names = missingSkillNames(error.details);
+  return names ? { kind: "skill_missing", names } : { kind: "message", message: error.message };
+}
+
+// ---- Run status (AC-35) ----
+
+/** AC-35: finished case-trials out of all case-trials while the run is queued or running; null
+    once it has finished. */
+export function runProgress(
+  run: Pick<EvalRun, "status" | "progress">,
+): { done: number; total: number } | null {
+  return isRunActive(run) ? { done: run.progress.done, total: run.progress.total } : null;
+}

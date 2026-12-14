@@ -148,5 +148,111 @@
     "crumbEvals": "Evals",
     "crumbNewCase": "New case",
     "crumbEvalCase": "Eval case"
+  },
+  "runs": {
+    "status": {
+      "queued": "Queued",
+      "running": "Running",
+      "succeeded": "Succeeded",
+      "failed": "Failed",
+      "progress": "{done}/{total}",
+      "progressLabel": "{done} of {total} case-trials finished"
+    },
+    "skillsChanged": "Skills changed since the previous run of v{version}",
+    "history": {
+      "region": "Run history",
+      "heading": "Runs",
+      "selected": "{count} selected",
+      "compare": "Compare",
+      "compareHint": "Select exactly two runs to compare them",
+      "loading": "Loading runs…",
+      "empty": "No runs yet. Run evals to see metrics.",
+      "select": "Select the run started {time}",
+      "columns": {
+        "select": "Select",
+        "startedAt": "Started",
+        "version": "Version",
+        "dataset": "Case set",
+        "recall": "Recall",
+        "precision": "Precision",
+        "grounding": "Grounding",
+        "passed": "Passed",
+        "cost": "Cost",
+        "status": "Status"
+      }
+    },
+    "compare": {
+      "titleLoading": "Compare runs",
+      "title": "Compare runs · {older} → {newer}",
+      "subtitle": "The older run first, then the newer one",
+      "loading": "Loading the comparison…",
+      "error": "Couldn’t load the comparison. Try again.",
+      "metrics": {
+        "recall": "Recall",
+        "precision": "Precision",
+        "grounding": "Grounding pass rate",
+        "invalidCitations": "Invalid citations",
+        "cost": "Cost"
+      },
+      "metricsRegion": "Metric changes",
+      "facts": {
+        "region": "Run details",
+        "field": "Field",
+        "older": "Older run",
+        "newer": "Newer run",
+        "model": "Model",
+        "version": "Agent version",
+        "dataset": "Case set",
+        "scoringRule": "Scoring rule",
+        "trials": "Trials"
+      },
+      "warnings": {
+        "dataset": "These runs used different case sets, so their metrics are not directly comparable.",
+        "scoring_rule": "These runs were scored by different rules, so their metrics are not directly comparable."
+      },
+      "prompt": {
+        "heading": "System prompt diff",
+        "older": "{version} (old)",
+        "newer": "{version} (new)",
+        "same": "The system prompts are the same.",
+        "added": "Added",
+        "removed": "Removed"
+      },
+      "skills": {
+        "heading": "Skill changes",
+        "none": "The runs used the same skills.",
+        "added": "{name}: only in the newer run (v{version})",
+        "removed": "{name}: only in the older run (v{version})",
+        "version": "version v{from} → v{to}",
+        "position": "position {from} → {to}"
+      },
+      "cases": {
+        "heading": "Cases with changed results",
+        "none": "No case changed its passed trials.",
+        "case": "Case",
+        "onlyOlder": "only in older run",
+        "onlyNewer": "only in newer run"
+      },
+      "close": "Close",
+      "promote": "Make {version} current",
+      "alreadyCurrent": "Already current"
+    },
+    "promote": {
+      "title": "Make {version} current?",
+      "body": "The agent’s provider, model, system prompt, strategy and skills become those of this run, and a new agent version is saved.",
+      "versionChangedHeading": "Skills changed since this run",
+      "versionChanged": "{name}: the run used v{runVersion}, the current version is v{currentVersion}. Promote does not change skill text.",
+      "disabledHeading": "Disabled skills",
+      "disabled": "{name} is disabled. It will not be used until it is enabled.",
+      "confirm": "Make {version} current",
+      "cancel": "Cancel",
+      "done": "{version} is now the agent’s configuration",
+      "errors": {
+        "skill_missing": "These skills no longer exist: {names}",
+        "already_current": "This configuration is already current.",
+        "rate_limited": "Too many requests. Wait a minute and try again.",
+        "unknown": "Promote failed. Try again."
+      }
+    }
   }
 }
