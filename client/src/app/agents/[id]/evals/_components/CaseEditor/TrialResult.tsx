@@ -4,7 +4,8 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Badge } from "@devdigest/ui";
 import type { EvalCaseResult } from "@devdigest/shared/contracts/eval";
-import { formatCost, formatDuration, formatLines, trialCounts } from "./helpers";
+import { formatDuration, trialCounts } from "@/components/evals/helpers";
+import { formatCost, formatLines } from "./helpers";
 import { s } from "./styles";
 
 type Outcome = "passed" | "failed" | "errored";

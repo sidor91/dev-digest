@@ -3,10 +3,10 @@
 import { useId, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@devdigest/ui";
+import { RunEvalsConfirm } from "@/components/evals";
 import { evalFailureCode, useEvalRunEstimate, useStartEvalRun } from "@/lib/hooks/evals";
 import { notify } from "@/lib/toast";
 import type { RunBlocker } from "./helpers";
-import { RunEvalsConfirm } from "./RunEvalsConfirm";
 import { s } from "./styles";
 
 /** AC-22, AC-57: the trial counts a run can use; the default is 1. */

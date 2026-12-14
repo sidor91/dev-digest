@@ -170,17 +170,6 @@ export const s = {
     background: "var(--accent-bg, var(--bg-elevated))",
     fontSize: 13.5,
   } satisfies CSSProperties,
-  footer: { display: "flex", justifyContent: "flex-end", gap: 8 } satisfies CSSProperties,
-  facts: {
-    display: "grid",
-    gridTemplateColumns: "max-content 1fr",
-    gap: "10px 24px",
-    margin: 0,
-    padding: "20px 24px",
-    fontSize: 14,
-  } satisfies CSSProperties,
-  factLabel: { color: "var(--text-secondary)" } satisfies CSSProperties,
-  factValue: { margin: 0, fontWeight: 600 } satisfies CSSProperties,
   primaryLink: {
     display: "inline-flex",
     alignItems: "center",

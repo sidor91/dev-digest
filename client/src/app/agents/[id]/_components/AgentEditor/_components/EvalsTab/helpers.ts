@@ -1,22 +1,22 @@
 /* helpers.ts — display rules of the agent editor's Evals tab (SPEC-2026-12-13-eval-pipeline,
-   AC-19, AC-21, AC-22, AC-28, AC-29, AC-35, AC-57, AC-58, AC-67). */
+   AC-19, AC-21, AC-28, AC-29, AC-35, AC-57, AC-58, AC-67). */
 import type {
   EvalCaseListItem,
   EvalCaseResult,
   EvalRun,
-  EvalRunEstimate,
   EvalRunMetrics,
 } from "@devdigest/shared/contracts/eval";
 import {
   deltaTone,
   formatCost,
+  formatDuration,
   formatPointsDelta,
   formatRate,
   passedLabel,
+  trialCounts,
   type DeltaTone,
 } from "@/components/evals/helpers";
 import { isRunActive } from "@/lib/hooks/evals";
-import { formatDuration, trialCounts } from "../../../../evals/_components/CaseEditor/helpers";
 
 // ---- Metric cards (AC-57, AC-67) ----
 
@@ -126,19 +126,6 @@ export type RunBlocker = "no_cases" | "run_active";
 export function runBlocker(caseCount: number, active: EvalRun | null): RunBlocker | null {
   if (caseCount === 0) return "no_cases";
   return active ? "run_active" : null;
-}
-
-// ---- Run confirmation (AC-22) ----
-
-export type EstimateCost =
-  { kind: "unavailable" } | { kind: "cost"; text: string; partial: boolean };
-
-/** AC-22: the estimated cost of the run, "Estimate unavailable" without one, and "partial" when
-    some agents of "Run all agents" have no estimate. */
-export function estimateCost(estimate: EvalRunEstimate): EstimateCost {
-  const usd = estimate.estimated_cost_usd;
-  if (usd === null) return { kind: "unavailable" };
-  return { kind: "cost", text: formatCost(usd), partial: estimate.estimate_partial };
 }
 
 // ---- Row trial run (AC-21) ----

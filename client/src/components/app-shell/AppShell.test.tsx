@@ -18,7 +18,7 @@ vi.mock("../../lib/hooks", () => ({
 
 afterEach(cleanup);
 
-it("lists Onboarding Tour between Pull Requests and Project Context under Workspace and groups Skills, Agents and the localized Conventions link under Skills Lab", () => {
+it("lists Onboarding Tour between Pull Requests and Project Context under Workspace and groups Skills, Agents, the localized Conventions link and Eval Dashboard under Skills Lab", () => {
   const shell = {
     ...shellMessages,
     nav: { ...shellMessages.nav, conventions: "Repository rules" },
@@ -52,9 +52,12 @@ it("lists Onboarding Tour between Pull Requests and Project Context under Worksp
     skillsLab.getByRole("link", { name: "Skills" }),
     skillsLab.getByRole("link", { name: "Agents" }),
     skillsLab.getByRole("link", { name: "Repository rules" }),
+    skillsLab.getByRole("link", { name: "Eval Dashboard" }),
   ]);
   expect(skillsLab.getByRole("link", { name: "Repository rules" })).toHaveAttribute(
     "href",
     "/repos/fixture/conventions",
   );
+  // EP AC-59: the Skills Lab group ends with the "Eval Dashboard" item, which opens /evals.
+  expect(skillsLab.getByRole("link", { name: "Eval Dashboard" })).toHaveAttribute("href", "/evals");
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { EvalCaseResult, EvalExpectation } from "@devdigest/shared/contracts/eval";
+import type { EvalExpectation } from "@devdigest/shared/contracts/eval";
 import { ApiError } from "../../../../../../lib/api";
 import {
   caseFormOf,
@@ -12,13 +12,11 @@ import {
   editorBlockers,
   expectationsJson,
   formatCost,
-  formatDuration,
   formatLines,
   isLineHighlighted,
   newExpectation,
   parseCaseDiff,
   rowWarning,
-  trialCounts,
   type DiffRow,
 } from "./helpers";
 
@@ -392,58 +390,6 @@ describe("isLineHighlighted", () => {
   });
 });
 
-describe("trialCounts", () => {
-  function result(overrides: Partial<EvalCaseResult>): EvalCaseResult {
-    return {
-      case_id: null,
-      case_name: "stripe-key-leak",
-      case_deleted: false,
-      trial: 1,
-      status: "scored",
-      error: null,
-      expectations: [],
-      kept_findings: [],
-      dropped_findings: [],
-      pass: true,
-      cost_usd: null,
-      duration_ms: 0,
-      ...overrides,
-    };
-  }
-  const finding = {
-    id: "f1",
-    severity: "CRITICAL" as const,
-    category: "security" as const,
-    title: "Key",
-    file: "src/config.ts",
-    start_line: 11,
-    end_line: 11,
-    rationale: "r",
-    confidence: 0.9,
-  };
-
-  it("counts the must_find expectations as expected and the kept findings as got", () => {
-    const counts = trialCounts(
-      result({
-        expectations: [
-          { ...expectation(), outcome: "found" },
-          { ...expectation({ start_line: 12, end_line: 12 }), outcome: "missed" },
-          { ...expectation({ kind: "must_not_flag" }), outcome: "not_hit" },
-        ],
-        kept_findings: [finding],
-        dropped_findings: [{ finding, reason: "outside the diff" }],
-      }),
-    );
-    // "expected N, got M": must_not_flag rows and dropped findings are not counted.
-    expect(counts).toEqual({ expected: 2, got: 1 });
-  });
-
-  it("expects nothing for a case that expects no findings", () => {
-    // A case without expectations expects 0 findings.
-    expect(trialCounts(result({}))).toEqual({ expected: 0, got: 0 });
-  });
-});
-
 describe("formatCost", () => {
   it.each([
     [null, "—"],
@@ -455,17 +401,6 @@ describe("formatCost", () => {
   ])("formats %s as %s", (usd, text) => {
     // AC-20: an unknown cost is a dash, and a cost under a cent keeps four decimals.
     expect(formatCost(usd)).toBe(text);
-  });
-});
-
-describe("formatDuration", () => {
-  it.each([
-    [0, "0.0s"],
-    [1800, "1.8s"],
-    [125_049, "125.0s"],
-  ])("formats %s ms as %s", (ms, text) => {
-    // AC-20: the duration is shown in seconds with one decimal.
-    expect(formatDuration(ms)).toBe(text);
   });
 });
 

@@ -1,35 +1,96 @@
 {
-  "dashboard": {
-    "defaultTitle": "Eval Dashboard",
+  "overview": {
+    "title": "Eval Dashboard",
+    "subtitle": "Recall, precision and citation accuracy of every agent with eval cases · last {days} days",
+    "agentsHeading": "Agents",
     "loading": "Loading eval metrics…",
-    "casesSummary": "{count, plural, one {# eval case} other {# eval cases}} · gold set · {runs, plural, one {# run} other {# runs}}",
-    "configure": "Configure eval cases →",
-    "runEval": "Run eval ({count})",
-    "running": "Running…",
-    "metricTrend": "Metric trend",
-    "recentRuns": "Recent runs",
-    "noRuns": "No runs yet. Create an eval case and run it.",
+    "error": "Couldn’t load the Eval Dashboard",
+    "empty": {
+      "title": "No agents with eval cases yet",
+      "body": "Add an eval case in an agent’s Evals tab, or turn an accepted or dismissed finding into one."
+    },
+    "lastRun": "Last run {version} · {time} · {passed} pass",
+    "noRuns": "No runs yet",
     "metrics": {
-      "recall": "RECALL",
-      "precision": "PRECISION",
-      "citationAccuracy": "CITATION ACCURACY"
+      "recall": "Recall",
+      "precision": "Prec",
+      "grounding": "Cite"
     },
-    "legend": {
+    "recallTrend": "Recall trend: {values}",
+    "recentHeading": "Recent eval runs · all agents",
+    "recentRegion": "Recent eval runs",
+    "recentEmpty": "No runs in the last {days} days.",
+    "columns": {
+      "agent": "Agent",
+      "startedAt": "Started",
+      "version": "Version",
       "recall": "Recall",
       "precision": "Precision",
-      "citation": "Citation"
-    },
-    "table": {
-      "ranAt": "Ran at",
-      "recall": "Recall",
-      "precision": "Precision",
-      "citation": "Citation",
-      "pass": "Pass",
-      "cost": "Cost"
-    },
-    "pass": "pass",
-    "fail": "fail"
+      "grounding": "Citation",
+      "passed": "Passed",
+      "status": "Status"
+    }
   },
+  "runAll": {
+    "button": "Run all agents",
+    "title": "Run all agents?",
+    "reportRegion": "Run all agents result",
+    "started": "{count, plural, =0 {No run started.} one {Started # run.} other {Started # runs.}}",
+    "skippedHeading": "Skipped agents",
+    "skipped": "{name}: {reason}",
+    "reasons": {
+      "disabled": "disabled",
+      "no_cases": "no eval cases",
+      "run_active": "already running"
+    },
+    "dismiss": "Dismiss"
+  },
+  "agentDashboard": {
+    "allAgents": "All agents",
+    "subtitle": "{runs, plural, =0 {No runs} one {# run} other {# runs}} in the last {days} days",
+    "caseSet": "case set {label} · {cases, plural, one {# case} other {# cases}}",
+    "agentPicker": "Agent",
+    "period": "Period",
+    "periodOption": "{days} days",
+    "runEval": "Run eval",
+    "runEvalTitle": "Run eval?",
+    "runActive": "A run of this agent is already in progress",
+    "started": "Eval run started with {trials, plural, one {# trial} other {# trials}}",
+    "loading": "Loading the agent dashboard…",
+    "error": "Couldn’t load this agent’s dashboard",
+    "banner": {
+      "drop": "{drops} on v{version}",
+      "dropItem": "{metric} dropped {points, plural, one {# pt} other {# pts}}",
+      "failed": "The latest run failed: {reason}"
+    },
+    "metricsRegion": "Latest results",
+    "metrics": {
+      "recall": "Recall",
+      "precision": "Precision",
+      "grounding": "Citation accuracy"
+    },
+    "newCaseSet": "New case set",
+    "noFinishedRun": "No finished run yet. Run evals to see metrics.",
+    "trend": {
+      "heading": "Metric trend",
+      "empty": "No finished runs in this period.",
+      "legend": {
+        "recall": "Recall",
+        "precision": "Precision",
+        "grounding": "Citation"
+      },
+      "mixed": "Runs in this period use different case sets or scoring rules. Compare only points with the same versions.",
+      "marker": "Case set or scoring rule changed",
+      "tooltip": {
+        "model": "Model",
+        "version": "Agent version",
+        "dataset": "Case set",
+        "cost": "Cost",
+        "trials": "Trials"
+      }
+    }
+  },
+  "trials": "Trials",
   "caseEditor": {
     "titleNew": "New eval case",
     "titleEdit": "Eval case · {name}",

@@ -3,7 +3,6 @@ import type { EvalCaseListItem, EvalCaseResult, EvalRun } from "@devdigest/share
 import {
   activeRun,
   caseChip,
-  estimateCost,
   expectationCounts,
   metricCards,
   passingCount,
@@ -235,28 +234,6 @@ describe("runBlocker", () => {
   ] as const)("decides whether %s block a new run", (_name, caseCount, active, blocker) => {
     // AC-28: no cases disables Run ("Add an eval case first"); AC-29: an active run blocks a new one.
     expect(runBlocker(caseCount, active)).toBe(blocker);
-  });
-});
-
-// ---- Run confirmation (AC-22) ----
-
-describe("estimateCost", () => {
-  it("shows the estimated cost of the run", () => {
-    const estimate = { trials: 3, reviews: 24, estimated_cost_usd: 0.12, estimate_partial: false };
-    // AC-22: the confirmation shows the reviews times the mean cost per scored case-trial.
-    expect(estimateCost(estimate)).toEqual({ kind: "cost", text: "$0.12", partial: false });
-  });
-
-  it("shows Estimate unavailable for an agent without a finished run with a known cost", () => {
-    const estimate = { trials: 1, reviews: 8, estimated_cost_usd: null, estimate_partial: false };
-    // AC-22: no estimate is shown as "Estimate unavailable".
-    expect(estimateCost(estimate)).toEqual({ kind: "unavailable" });
-  });
-
-  it("marks a total partial when some agents have no estimate", () => {
-    const estimate = { trials: 1, reviews: 30, estimated_cost_usd: 0.0042, estimate_partial: true };
-    // AC-22: "Run all agents" marks the total "partial"; a cost under a cent keeps four decimals.
-    expect(estimateCost(estimate)).toEqual({ kind: "cost", text: "$0.0042", partial: true });
   });
 });
 

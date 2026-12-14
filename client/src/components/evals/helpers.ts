@@ -1,11 +1,14 @@
-/* helpers.ts — display rules of the shared eval run views: run history, comparison window,
-   Promote confirmation and run status (SPEC-2026-12-13-eval-pipeline, AC-35, AC-46..AC-56). */
+/* helpers.ts — display rules of the shared eval views: run history, comparison window, Promote
+   confirmation, run status, run confirmation and trial results (SPEC-2026-12-13-eval-pipeline,
+   AC-20..AC-22, AC-35, AC-46..AC-56). */
 import { diffLines } from "diff";
 import type {
+  EvalCaseResult,
   EvalComparison,
   EvalDatasetVersion,
   EvalRun,
   EvalRunConfig,
+  EvalRunEstimate,
   EvalRunMetrics,
 } from "@devdigest/shared/contracts/eval";
 import { ApiError } from "../../lib/api";
@@ -15,11 +18,15 @@ const MINUS = "−";
 
 // ---- Run labels (AC-46, AC-47) ----
 
+/** What the version label reads from a run; a trend point supplies the same facts. */
+export interface VersionedRun {
+  config: Pick<EvalRunConfig, "agent_version">;
+  skills_changed_since_same_version: boolean;
+}
+
 /** AC-47: the agent version, with an asterisk when the run's skills differ from those of the
     previous run of the same agent version, for example `v7*`. */
-export function versionLabel(
-  run: Pick<EvalRun, "config" | "skills_changed_since_same_version">,
-): string {
+export function versionLabel(run: VersionedRun): string {
   const star = run.skills_changed_since_same_version ? "*" : "";
   return `v${run.config.agent_version}${star}`;
 }
@@ -295,4 +302,33 @@ export function runProgress(
   run: Pick<EvalRun, "status" | "progress">,
 ): { done: number; total: number } | null {
   return isRunActive(run) ? { done: run.progress.done, total: run.progress.total } : null;
+}
+
+// ---- Run confirmation (AC-22) ----
+
+export type EstimateCost =
+  { kind: "unavailable" } | { kind: "cost"; text: string; partial: boolean };
+
+/** AC-22: the estimated cost of the run, "Estimate unavailable" without one, and "partial" when
+    some agents of "Run all agents" have no estimate. */
+export function estimateCost(estimate: EvalRunEstimate): EstimateCost {
+  const usd = estimate.estimated_cost_usd;
+  if (usd === null) return { kind: "unavailable" };
+  return { kind: "cost", text: formatCost(usd), partial: estimate.estimate_partial };
+}
+
+// ---- Trial result (AC-20, AC-21) ----
+
+/** "expected N, got M": N is the number of `must_find` expectations, M the number of kept
+    findings (plan A3). */
+export function trialCounts(result: EvalCaseResult): { expected: number; got: number } {
+  return {
+    expected: result.expectations.filter((row) => row.kind === "must_find").length,
+    got: result.kept_findings.length,
+  };
+}
+
+/** A duration in seconds with one decimal. */
+export function formatDuration(ms: number): string {
+  return `${(ms / 1000).toFixed(1)}s`;
 }

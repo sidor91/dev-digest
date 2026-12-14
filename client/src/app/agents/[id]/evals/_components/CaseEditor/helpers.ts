@@ -5,7 +5,6 @@ import { z } from "zod";
 import type {
   EvalCaseDraft,
   EvalCaseInput,
-  EvalCaseResult,
   EvalExpectation,
 } from "@devdigest/shared/contracts/eval";
 import { ApiError } from "../../../../../../lib/api";
@@ -334,24 +333,10 @@ export function isLineHighlighted(row: DiffRow, selected: EvalExpectation | null
 
 // ---- Trial result (AC-20) ----
 
-/** "expected N, got M": N is the number of `must_find` expectations, M the number of kept
-    findings (plan A3). */
-export function trialCounts(result: EvalCaseResult): { expected: number; got: number } {
-  return {
-    expected: result.expectations.filter((row) => row.kind === "must_find").length,
-    got: result.kept_findings.length,
-  };
-}
-
 /** A cost in US dollars; a cost under one cent keeps four decimals, an unknown cost is "—". */
 export function formatCost(usd: number | null): string {
   if (usd === null) return "—";
   return `$${usd > 0 && usd < 0.01 ? usd.toFixed(4) : usd.toFixed(2)}`;
-}
-
-/** A duration in seconds with one decimal. */
-export function formatDuration(ms: number): string {
-  return `${(ms / 1000).toFixed(1)}s`;
 }
 
 // ---- Form content ----

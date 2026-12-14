@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { EvalRun } from "@devdigest/shared/contracts/eval";
+import type { EvalCaseResult, EvalExpectation, EvalRun } from "@devdigest/shared/contracts/eval";
 import { ApiError } from "../../lib/api";
 import {
   canCompare,
@@ -8,9 +8,11 @@ import {
   comparisonWarnings,
   datasetLabel,
   deltaTone,
+  estimateCost,
   formatCost,
   formatCostDelta,
   formatCountDelta,
+  formatDuration,
   formatPointsDelta,
   formatRate,
   formatStartTime,
@@ -22,6 +24,7 @@ import {
   runProgress,
   skillChangeView,
   toggleSelection,
+  trialCounts,
   versionLabel,
 } from "./helpers";
 
@@ -384,5 +387,96 @@ describe("run progress (AC-35)", () => {
   it.each(["succeeded", "failed"] as const)("shows no progress once %s", (status) => {
     // AC-35: a finished run shows its status only.
     expect(runProgress(run({ status, progress: { done: 3, total: 16 } }))).toBeNull();
+  });
+});
+
+// ---- Run confirmation (AC-22) ----
+
+describe("estimateCost", () => {
+  it("shows the estimated cost of the run", () => {
+    const estimate = { trials: 3, reviews: 24, estimated_cost_usd: 0.12, estimate_partial: false };
+    // AC-22: the confirmation shows the reviews times the mean cost per scored case-trial.
+    expect(estimateCost(estimate)).toEqual({ kind: "cost", text: "$0.12", partial: false });
+  });
+
+  it("shows Estimate unavailable for an agent without a finished run with a known cost", () => {
+    const estimate = { trials: 1, reviews: 8, estimated_cost_usd: null, estimate_partial: false };
+    // AC-22: no estimate is shown as "Estimate unavailable".
+    expect(estimateCost(estimate)).toEqual({ kind: "unavailable" });
+  });
+
+  it("marks a total partial when some agents have no estimate", () => {
+    const estimate = { trials: 1, reviews: 30, estimated_cost_usd: 0.0042, estimate_partial: true };
+    // AC-22: "Run all agents" marks the total "partial"; a cost under a cent keeps four decimals.
+    expect(estimateCost(estimate)).toEqual({ kind: "cost", text: "$0.0042", partial: true });
+  });
+});
+
+// ---- Trial result (AC-20, AC-21) ----
+
+function expectation(overrides: Partial<EvalExpectation> = {}): EvalExpectation {
+  return { kind: "must_find", file: "src/config.ts", start_line: 11, end_line: 11, ...overrides };
+}
+
+describe("trialCounts", () => {
+  function result(overrides: Partial<EvalCaseResult>): EvalCaseResult {
+    return {
+      case_id: null,
+      case_name: "stripe-key-leak",
+      case_deleted: false,
+      trial: 1,
+      status: "scored",
+      error: null,
+      expectations: [],
+      kept_findings: [],
+      dropped_findings: [],
+      pass: true,
+      cost_usd: null,
+      duration_ms: 0,
+      ...overrides,
+    };
+  }
+  const finding = {
+    id: "f1",
+    severity: "CRITICAL" as const,
+    category: "security" as const,
+    title: "Key",
+    file: "src/config.ts",
+    start_line: 11,
+    end_line: 11,
+    rationale: "r",
+    confidence: 0.9,
+  };
+
+  it("counts the must_find expectations as expected and the kept findings as got", () => {
+    const counts = trialCounts(
+      result({
+        expectations: [
+          { ...expectation(), outcome: "found" },
+          { ...expectation({ start_line: 12, end_line: 12 }), outcome: "missed" },
+          { ...expectation({ kind: "must_not_flag" }), outcome: "not_hit" },
+        ],
+        kept_findings: [finding],
+        dropped_findings: [{ finding, reason: "outside the diff" }],
+      }),
+    );
+    // "expected N, got M": must_not_flag rows and dropped findings are not counted.
+    expect(counts).toEqual({ expected: 2, got: 1 });
+  });
+
+  it("expects nothing for a case that expects no findings", () => {
+    // A case without expectations expects 0 findings.
+    expect(trialCounts(result({}))).toEqual({ expected: 0, got: 0 });
+  });
+});
+
+describe("formatDuration", () => {
+  it.each([
+    [0, "0.0s"],
+    [1800, "1.8s"],
+    [125_049, "125.0s"],
+  ])("formats %s ms as %s", (ms, text) => {
+    // AC-20: the duration is shown in seconds with one decimal.
+    expect(formatDuration(ms)).toBe(text);
   });
 });
