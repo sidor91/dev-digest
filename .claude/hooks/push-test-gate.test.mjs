@@ -292,6 +292,11 @@ describe('AC-9: every form of a git push invocation runs the tests', () => {
     ['in a here-document read by a shell', 'bash <<EOF\ngit push\nEOF'],
     ['after a commit message here-document', "git commit -m \"$(cat <<'EOF'\nFix: don't push yet\nEOF\n)\" && git push"],
     ['with an unclosed quote', 'git push "origin'],
+    ['with a subcommand from a substitution', 'git $(echo push)'],
+    ['with a subcommand from a variable', 'sub=push; git $sub'],
+    ['with a command name from a variable', 'g=git; $g push'],
+    ['with a command name from a substitution', '$(which git) push'],
+    ['in sh -c with a script from a variable', 'CMD=\'git push\'; sh -c "$CMD"'],
   ];
   for (const [name, command] of forms) {
     test(`runs the tests for a push ${name}`, (context) => {
@@ -377,6 +382,11 @@ describe('AC-11: a push from outside this repository blocks without tests', () =
     ['--git-dir of another repository', (f) => [`git --git-dir=${f.other}/.git push`, f.main], (f) => `${f.other}/.git`],
     ['--work-tree of another repository', (f) => [`git --work-tree ${f.other} push`, f.main], (f) => f.other],
     ['GIT_DIR of another repository', (f) => [`GIT_DIR=${f.other}/.git git push`, f.main], (f) => `${f.other}/.git`],
+    ['an exported GIT_DIR of another repository', (f) => [`export GIT_DIR=${f.other}/.git; git push`, f.main], (f) => `${f.other}/.git`],
+    ['an exported GIT_WORK_TREE of another repository', (f) => [`export GIT_WORK_TREE=${f.other} && git push`, f.main], (f) => f.other],
+    ['a plain GIT_DIR assignment before the push', (f) => [`GIT_DIR=${f.other}/.git\ngit push`, f.main], (f) => `${f.other}/.git`],
+    ['a declare -x GIT_DIR of another repository', (f) => [`declare -x GIT_DIR=${f.other}/.git; git push`, f.main], (f) => `${f.other}/.git`],
+    ['an exported GIT_DIR inside sh -c', (f) => [`export GIT_DIR=${f.other}/.git; sh -c 'git push'`, f.main], (f) => `${f.other}/.git`],
     ['a home folder path', (f) => ['cd ~/project && git push', f.main], () => '~/project'],
     ['a variable', (f) => ['cd "$PROJECT" && git push', f.main], () => '$PROJECT'],
     ['a command substitution', (f) => ['git -C "$(pwd)" push', f.main], () => '$(...)'],
@@ -403,6 +413,13 @@ describe('AC-11: a push from outside this repository blocks without tests', () =
     const result = runHook(fx, bash('git push', fx.main), { env: { GIT_DIR: join(fx.other, '.git') } });
     // The main checkout of the gate's repository is still a checkout of this repository.
     expectAllow(result);
+    assert.deepEqual(stubRuns(fx), [`cwd=${fx.main} args=0 deps=false`]);
+  });
+
+  test('an export inside a subshell does not reach a later push', (context) => {
+    const fx = withOtherRepositories(fixture(context));
+    expectAllow(runHook(fx, bash(`(export GIT_DIR=${fx.other}/.git); git push`, fx.main)));
+    // The export ended with the subshell, so the push is from the main checkout.
     assert.deepEqual(stubRuns(fx), [`cwd=${fx.main} args=0 deps=false`]);
   });
 
@@ -579,6 +596,10 @@ describe('AC-8: a command without a git push runs without tests', () => {
     "cat <<-'EOF'\n\tgit push\n\tEOF\ngit status",
     'git -C push status',
     'git config alias.p push',
+    'git $(echo status)',
+    'g=git; $g status',
+    'sh -c "$CMD"',
+    'git commit -m "$MSG"',
   ];
   for (const command of commands) {
     test(`allows ${JSON.stringify(command)}`, (context) => {
@@ -727,6 +748,21 @@ describe('AC-15: the tests of a terminal push run without git repository variabl
     assert.equal(gitPush(fx, fx.outside, ['origin', 'outside']).status, 0);
     assert.equal(gitPush(fx, join(fx.main, 'scripts'), ['origin', 'main']).status, 0);
     assert.equal(stubRuns(fx).length, 2);
+    // No git repository variable reached the test command.
+    assert.equal(existsSync(seen) ? readFileSync(seen, 'utf8') : '', '');
+  });
+});
+
+describe('AC-15: the tests of an agent push run without git repository variables', () => {
+  test('GIT_DIR and GIT_WORK_TREE of the hook process do not reach the tests', (context) => {
+    const fx = fixture(context);
+    const seen = join(fx.root, 'git-env');
+    writeFileSync(join(fx.main, 'scripts/verify.sh'), STUB.replace('#!/bin/sh\n', `#!/bin/sh\nenv | grep '^GIT_' >> ${seen}\n`));
+    const result = runHook(fx, bash('git push', fx.main), {
+      env: { GIT_DIR: join(fx.main, '.git'), GIT_WORK_TREE: fx.main, GIT_INDEX_FILE: join(fx.main, '.git/index') },
+    });
+    expectAllow(result);
+    assert.equal(stubRuns(fx).length, 1);
     // No git repository variable reached the test command.
     assert.equal(existsSync(seen) ? readFileSync(seen, 'utf8') : '', '');
   });

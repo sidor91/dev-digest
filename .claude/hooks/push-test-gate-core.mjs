@@ -273,15 +273,24 @@ const MAX_DEPTH = 4;
 const GIT_LOCATION_OPTIONS = new Set(['--git-dir', '--work-tree']);
 const GIT_LOCATION_VARIABLES = /^(GIT_DIR|GIT_WORK_TREE)=(.*)$/s;
 
+// A word whose text is known only after the shell expands it.
+const NEEDS_EXPANSION = /[$`]/;
+
 // Reads the git options after words[at] ("git"). Returns { push, chdirs,
 // locations }: whether the subcommand is push, the -C values in order, and
-// the --git-dir, --work-tree, GIT_DIR and GIT_WORK_TREE values.
-function gitInvocation(words, at) {
+// the --git-dir, --work-tree, GIT_DIR and GIT_WORK_TREE values. `exported`
+// holds the GIT_DIR and GIT_WORK_TREE values set by earlier commands. A
+// subcommand that needs expansion counts as push when the command mentions
+// push (`mentionsPush`): when the parser cannot tell, the tests run.
+function gitInvocation(words, at, exported, mentionsPush) {
   const chdirs = [];
-  const locations = words
-    .slice(0, at)
-    .map((word) => word.match(GIT_LOCATION_VARIABLES)?.[2])
-    .filter((value) => value !== undefined);
+  const locations = [
+    ...exported,
+    ...words
+      .slice(0, at)
+      .map((word) => word.match(GIT_LOCATION_VARIABLES)?.[2])
+      .filter((value) => value !== undefined),
+  ];
   for (let i = at + 1; i < words.length; i += 1) {
     const word = words[i];
     const equals = word.startsWith('--') ? word.indexOf('=') : -1;
@@ -292,7 +301,7 @@ function gitInvocation(words, at) {
       if (GIT_LOCATION_OPTIONS.has(word)) locations.push(words[i + 1] ?? '');
       i += 1;
     } else if (!word.startsWith('-')) {
-      return { push: word === 'push', chdirs, locations };
+      return { push: word === 'push' || (mentionsPush && NEEDS_EXPANSION.test(word)), chdirs, locations };
     }
   }
   return { push: false, chdirs, locations };
@@ -343,8 +352,41 @@ function changeDirectory(words, base) {
   return step(base, target);
 }
 
+// The index of the command name: after assignments, leading words and an
+// `env` wrapper with its options and assignments.
+function commandPosition(words) {
+  let at = 0;
+  const skipped = (word) => LEADING_WORDS.has(word) || ASSIGNMENT.test(word);
+  while (skipped(words[at] ?? '')) at += 1;
+  if (words[at] === 'env') {
+    at += 1;
+    while (/^-/.test(words[at] ?? '') || ASSIGNMENT.test(words[at] ?? '')) at += 1;
+  }
+  return at;
+}
+
+const DECLARATIONS = new Set(['export', 'declare', 'typeset', 'readonly']);
+
+// { GIT_DIR, GIT_WORK_TREE } values that `export` or a command made only of
+// assignments sets, or undefined when the command is neither.
+function assignedLocations(words) {
+  let first = 0;
+  if (DECLARATIONS.has(words[0])) {
+    first = 1;
+    while (/^-/.test(words[first] ?? '')) first += 1;
+  }
+  const assignments = words.slice(first);
+  if (assignments.length === 0 || !assignments.every((word) => ASSIGNMENT.test(word))) return undefined;
+  const found = {};
+  for (const word of assignments) {
+    const match = word.match(GIT_LOCATION_VARIABLES);
+    if (match) found[match[1]] = match[2];
+  }
+  return found;
+}
+
 // Scans one command string and returns the directory in effect at its end.
-function scan(command, start, depth, pushes) {
+function scan(command, start, depth, pushes, exported = {}) {
   if (depth > MAX_DEPTH) {
     // Too deeply nested to read: when unsure, run the tests.
     if (command.includes('push')) pushes.push({ dir: start });
@@ -352,7 +394,7 @@ function scan(command, start, depth, pushes) {
   }
   const before = pushes.length;
   const { tokens, complete } = tokenize(command);
-  const end = scanTokens(tokens, start, depth, pushes);
+  const end = scanTokens(tokens, start, depth, pushes, exported, command.includes('push'));
   // A command that could not be read fully: when unsure, run the tests.
   if (!complete && pushes.length === before && command.includes('push')) pushes.push({ dir: end });
   return end;
@@ -360,32 +402,42 @@ function scan(command, start, depth, pushes) {
 
 // A cd persists only when it runs in the current shell: not inside ( ) or a
 // substitution, and not as part of a pipeline or a background command.
-function scanTokens(tokens, start, depth, pushes) {
+// GIT_DIR and GIT_WORK_TREE set by `export` or a plain assignment persist the
+// same way, and are checked for every later push.
+function scanTokens(tokens, start, depth, pushes, startExported = {}, mentionsPush = false) {
   let base = start;
+  let exported = startExported;
   const saved = [];
   for (const item of simpleCommands(tokens)) {
     if (item.group === '(') {
-      saved.push(base);
+      saved.push({ base, exported });
       continue;
     }
     if (item.group === ')') {
-      base = saved.pop() ?? base;
+      ({ base, exported } = saved.pop() ?? { base, exported });
       continue;
     }
     // Substitutions run first, in their own process.
-    for (const inner of item.substs) scanTokens(inner, base, depth + 1, pushes);
+    for (const inner of item.substs) scanTokens(inner, base, depth + 1, pushes, exported, mentionsPush);
     const { words } = item;
     const persists = item.before !== '|' && item.after !== '|' && item.after !== '&';
+    const assigned = assignedLocations(words);
+    if (assigned !== undefined) {
+      if (persists) exported = { ...exported, ...assigned };
+      continue;
+    }
     const target = changeDirectory(words, base);
     if (target !== undefined) {
       if (persists) base = target;
       continue;
     }
     let shell = false;
+    const commandAt = commandPosition(words);
     words.forEach((word, at) => {
       const name = baseName(word);
-      if (name === 'git') {
-        const { push, chdirs, locations } = gitInvocation(words, at);
+      // A command name that needs expansion may be git.
+      if (name === 'git' || (mentionsPush && at === commandAt && NEEDS_EXPANSION.test(word))) {
+        const { push, chdirs, locations } = gitInvocation(words, at, Object.values(exported), mentionsPush);
         if (push) {
           const dir = chdirs.reduce(step, base);
           pushes.push({ dir, locations: locations.map((text) => step(dir, text)) });
@@ -394,15 +446,22 @@ function scanTokens(tokens, start, depth, pushes) {
       if (SHELLS.has(name)) {
         shell = true;
         const script = shellScript(words, at);
-        if (script !== null) scan(script, base, depth + 1, pushes);
+        if (script !== null) {
+          const before = pushes.length;
+          scan(script, base, depth + 1, pushes, exported);
+          // A script that needs expansion may hold a push the parser cannot see.
+          if (pushes.length === before && mentionsPush && NEEDS_EXPANSION.test(script)) {
+            pushes.push({ dir: base, locations: Object.values(exported).map((text) => step(base, text)) });
+          }
+        }
       }
       if (word === 'eval' && at + 1 < words.length) {
-        const after = scan(words.slice(at + 1).join(' '), base, depth + 1, pushes);
+        const after = scan(words.slice(at + 1).join(' '), base, depth + 1, pushes, exported);
         if (persists) base = after;
       }
     });
     // A here-document fed to a shell is a script; otherwise it is data.
-    if (shell) for (const body of item.heredocs) scan(body, base, depth + 1, pushes);
+    if (shell) for (const body of item.heredocs) scan(body, base, depth + 1, pushes, exported);
   }
   return base;
 }
@@ -418,11 +477,15 @@ export function findPushes(command, cwd) {
 // ---------------------------------------------------------------------------
 // Checkouts of this repository.
 
+// A copy of `env` without the GIT_* variables (GIT_DIR, GIT_WORK_TREE, ...):
+// they would point git, in the tests or in the checkout list, at another repository.
+const withoutGitVariables = (env) => Object.fromEntries(Object.entries(env).filter(([name]) => !name.startsWith('GIT_')));
+
 // The main checkout and worktrees of the repository that contains `hookRoot`,
 // as canonical paths. GIT_* variables such as GIT_DIR are left out, so git
 // finds the repository from `hookRoot` alone.
 export function repositoryCheckouts(hookRoot) {
-  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
+  const env = withoutGitVariables(process.env);
   const output = execFileSync('git', ['worktree', 'list', '--porcelain'], {
     cwd: hookRoot,
     env,
@@ -514,7 +577,7 @@ export function runVerify(root, { limitMs = LIMIT_MS } = {}) {
         shell: false,
         detached: true,
         stdio: ['ignore', 'pipe', 'ignore'],
-        env: { ...process.env, pnpm_config_verify_deps_before_run: 'false' },
+        env: { ...withoutGitVariables(process.env), pnpm_config_verify_deps_before_run: 'false' },
       });
     } catch (error) {
       settle({ error });
