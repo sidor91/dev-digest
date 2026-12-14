@@ -39,6 +39,7 @@ import {
   evalRuns,
   evalRunResults,
   evalDatasetVersions,
+  evalCaseSeeds,
   conformanceChecks,
   composedReviews,
 } from './schema/eval';
@@ -83,6 +84,7 @@ export const schema = {
   evalRuns,
   evalRunResults,
   evalDatasetVersions,
+  evalCaseSeeds,
   conformanceChecks,
   composedReviews,
   ciInstallations,

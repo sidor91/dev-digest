@@ -1,8 +1,14 @@
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
+import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { EvalCaseListItem } from '@devdigest/shared';
 import { buildApp } from '../src/app.js';
+import { createDb } from '../src/db/client.js';
+import { runMigrations } from '../src/db/migrate.js';
 import { parseUnifiedDiff } from '../src/adapters/git/diff-parser.js';
 import { MockGitClient, MockGitHubClient, MockSecretsProvider } from '../src/adapters/mocks.js';
 import * as t from '../src/db/schema.js';
@@ -184,5 +190,68 @@ suite('seeded Security Reviewer eval cases', () => {
       expect.objectContaining({ id: created.json().id, notes: 'Written by the user.' }),
     ]);
     expect(cases).toHaveLength(countBefore);
+  });
+
+  it('does not bring the set back after the user deleted every case, with no eval run (AC-19)', async () => {
+    for (const item of await listCases()) {
+      const removed = await app.inject({ method: 'DELETE', url: `/eval-cases/${item.id}` });
+      expect(removed.statusCode, removed.body).toBe(200);
+    }
+
+    // `./scripts/dev.sh` runs the seed on every start.
+    await seed(db());
+
+    // The case set was applied once, so the deleted cases stay deleted.
+    expect(await listCases()).toEqual([]);
+  });
+
+  it('does not reseed an agent that had seeded cases before the database was upgraded (AC-19)', async () => {
+    await db().execute(sql`create database eval_seed_upgrade`);
+    const url = new URL(pg.url);
+    url.pathname = '/eval_seed_upgrade';
+    const database = createDb(url.href);
+    const folder = await mkdtemp(join(tmpdir(), 'eval-seed-migrations-'));
+    try {
+      const source = new URL('../src/db/migrations/', import.meta.url);
+      const journal = JSON.parse(await readFile(new URL('meta/_journal.json', source), 'utf8'));
+      // The database at 0023: the migrator skips a migration older than the newest applied one.
+      journal.entries = journal.entries.filter(({ idx }: { idx: number }) => idx <= 23);
+      await mkdir(join(folder, 'meta'));
+      await writeFile(join(folder, 'meta/_journal.json'), JSON.stringify(journal));
+      for (const { tag } of journal.entries) {
+        await copyFile(new URL(`${tag}.sql`, source), join(folder, `${tag}.sql`));
+      }
+      await database.db.execute(sql`create extension vector`);
+      await migrate(database.db, { migrationsFolder: folder });
+
+      const [ws] = await database.db.insert(t.workspaces).values({ name: 'old' }).returning();
+      const [agent] = await database.db
+        .insert(t.agents)
+        .values({ workspaceId: ws!.id, name: 'Security Reviewer', provider: 'openrouter', model: 'm', systemPrompt: 'p' })
+        .returning();
+      // The old seed left one seeded case; the user deleted the others.
+      const kept = SECURITY_EVAL_CASES[0]!;
+      await database.db.execute(sql`
+        insert into eval_cases (workspace_id, agent_id, seed_key, name, input_diff, pr_title, pr_description, expectations)
+        values (${ws!.id}, ${agent!.id}, ${kept.seed_key}, ${kept.name}, ${kept.input_diff}, ${kept.pr_title}, ${kept.pr_description}, '[]'::jsonb)
+      `);
+
+      const failure = await runMigrations(url.href).then(
+        () => undefined,
+        (error: Error) => error,
+      );
+      // The upgrade applies.
+      expect(failure?.cause ?? failure).toBeUndefined();
+      await database.db.delete(t.evalCases).where(eq(t.evalCases.agentId, agent!.id));
+
+      await seedSecurityEvalCases(database.db, ws!.id);
+
+      // The agent had the set before the upgrade, so its deleted cases stay deleted.
+      const left = await database.db.select({ id: t.evalCases.id }).from(t.evalCases).where(eq(t.evalCases.agentId, agent!.id));
+      expect(left).toEqual([]);
+    } finally {
+      await database.close();
+      await rm(folder, { recursive: true, force: true });
+    }
   });
 });

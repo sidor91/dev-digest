@@ -141,7 +141,7 @@ describe('metricDrops: the drop of AC-62 in whole percentage points', () => {
     ]);
   });
 
-  it('names no metric that stayed the same, is null on either side, or fell by less than half a point', () => {
+  it('names no metric that stayed the same, is null on either side, or fell by less than one point', () => {
     const previous = run('p', 1, { metrics: { recall: 0.8, precision: null, grounding_pass_rate: 0.9 } });
     const latest = run('l', 2, { metrics: { recall: 0.8, precision: 0.5, grounding_pass_rate: 0.897 } });
     // Equal recall, a null precision and a 0.3-point grounding drop make no whole-point drop.

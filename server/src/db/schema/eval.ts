@@ -159,6 +159,22 @@ export const evalDatasetVersions = pgTable('eval_dataset_versions', {
   uniqueIndex('eval_dataset_versions_agent_number_uq').on(t.agentId, t.number),
 ]);
 
+/**
+ * The agents the demo eval case set was applied to, once each (AC-19, AC-69).
+ * The seed adds the set only for an agent without a row here and writes the
+ * row in the same transaction, so cases the user deleted never come back.
+ * Migration 0024 backfills the agents that already had a seeded case or a run.
+ */
+export const evalCaseSeeds = pgTable('eval_case_seeds', {
+  agentId: uuid('agent_id')
+    .primaryKey()
+    .references(() => agents.id, { onDelete: 'cascade' }),
+  workspaceId: uuid('workspace_id')
+    .notNull()
+    .references(() => workspaces.id, { onDelete: 'cascade' }),
+  appliedAt: timestamp('applied_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
 export const conformanceChecks = pgTable('conformance_checks', {
   id: uuid('id').primaryKey().defaultRandom(),
   prId: uuid('pr_id')
