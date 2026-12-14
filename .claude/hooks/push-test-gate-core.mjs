@@ -410,7 +410,9 @@ function longOption(wrapper, name) {
 // outside), \c (the rest is ignored), \f \n \r \t \v \# \$ \" \' \; a # that
 // starts a word begins a comment. env runs no shell, so no operator has a
 // meaning here. Any other backslash sequence, and \c inside double quotes, is
-// an error in env or differs between env versions: `unmodelled` is true.
+// an error in env, differs between env versions, or (like `\ `, a literal
+// space in BSD env) is simply not modelled: `unmodelled` is true, and the
+// caller fails closed.
 function splitString(text) {
   const parts = [];
   let current = null;
@@ -837,11 +839,13 @@ export function runVerify(root, { limitMs = LIMIT_MS } = {}) {
 // first decision that does not allow the push, else { allow: true }. All runs
 // share one budget of `limitMs`: each gets the time that is left, and when
 // none is left the next checkout is not started and the push is blocked, so
-// the whole command ends well before the hook timeout of the settings.
-export async function verifyRoots(roots, { limitMs = LIMIT_MS, run = runVerify, now = Date.now } = {}) {
+// the whole command ends well before the hook timeout of the settings. The
+// clock is monotonic, and no run gets more than the whole budget even if the
+// clock goes back.
+export async function verifyRoots(roots, { limitMs = LIMIT_MS, run = runVerify, now = () => performance.now() } = {}) {
   const deadline = now() + limitMs;
   for (const root of roots) {
-    const left = deadline - now();
+    const left = Math.min(limitMs, deadline - now());
     const decision = decide(left > 0 ? await run(root, { limitMs: left }) : { timedOut: true });
     if (!decision.allow) return decision;
   }

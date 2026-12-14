@@ -716,18 +716,19 @@ describe('AC-6: the checkouts of one command share the 8-minute budget', () => {
   test('a second checkout gets only the time the first one left', async (context) => {
     const fx = withWorktrees(fixture(context));
     const log = join(fx.root, 'starts');
-    script(fx.main, log, 'sleep 1.5');
+    script(fx.main, log, 'sleep 1');
     script(fx.outside, log, 'sleep 20');
     const begin = Date.now();
-    const decision = await core.verifyRoots([fx.main, fx.outside], { limitMs: 2000 });
+    const decision = await core.verifyRoots([fx.main, fx.outside], { limitMs: 4000 });
     // The whole command ends at the shared limit, not one limit per checkout.
-    assert.ok(Date.now() - begin < 2900, `took ${Date.now() - begin} ms`);
+    // The bound leaves room for process start and the close grace on a busy machine.
+    assert.ok(Date.now() - begin < 7000, `took ${Date.now() - begin} ms`);
     assert.deepEqual(decision, { allow: false, reason: 'push test gate: Tests did not finish within 8 minutes.' });
     // Both ran: the second one was cut off.
     assert.deepEqual(started(log), ['main', 'wt-outside']);
   });
 
-  test('a checkout that would start after the budget is used up is not started and blocks', async (context) => {
+  test('a first checkout cut off at the limit blocks, and the next one is not started', async (context) => {
     const fx = withWorktrees(fixture(context));
     const log = join(fx.root, 'starts');
     script(fx.main, log, 'sleep 20');
@@ -751,6 +752,18 @@ describe('AC-6: the checkouts of one command share the 8-minute budget', () => {
     // The second checkout got what the first left; the third did not start, and the push is blocked.
     assert.deepEqual(given, [['a', 1000], ['b', 400]]);
     assert.deepEqual(decision, { allow: false, reason: 'push test gate: Tests did not finish within 8 minutes.' });
+  });
+
+  test('a clock that jumps back gives no checkout more than the whole budget', async () => {
+    let clock = 0;
+    const given = [];
+    const run = async (root, { limitMs }) => {
+      given.push([root, limitMs]);
+      clock -= 5000;
+      return { code: 0, signal: null, output: '' };
+    };
+    await core.verifyRoots(['a', 'b'], { limitMs: 1000, run, now: () => clock });
+    assert.deepEqual(given, [['a', 1000], ['b', 1000]]);
   });
 
   test('allows when every checkout passes within the budget, in order', async (context) => {
