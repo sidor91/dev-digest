@@ -205,10 +205,17 @@ suite('seeded Security Reviewer eval cases', () => {
     expect(await listCases()).toEqual([]);
   });
 
-  it('does not reseed an agent that had seeded cases before the database was upgraded (AC-19)', async () => {
-    await db().execute(sql`create database eval_seed_upgrade`);
+  /**
+   * A scratch database at migration 0023, the state before the eval case marker table. `upgrade` applies the real
+   * later migrations to it, as `runMigrations` does on start.
+   */
+  const withDatabaseAt0023 = async (
+    name: string,
+    run: (database: ReturnType<typeof createDb>, upgrade: () => Promise<void>) => Promise<void>,
+  ) => {
+    await db().execute(sql.raw(`create database ${name}`));
     const url = new URL(pg.url);
-    url.pathname = '/eval_seed_upgrade';
+    url.pathname = `/${name}`;
     const database = createDb(url.href);
     const folder = await mkdtemp(join(tmpdir(), 'eval-seed-migrations-'));
     try {
@@ -224,6 +231,22 @@ suite('seeded Security Reviewer eval cases', () => {
       await database.db.execute(sql`create extension vector`);
       await migrate(database.db, { migrationsFolder: folder });
 
+      await run(database, async () => {
+        const failure = await runMigrations(url.href).then(
+          () => undefined,
+          (error: Error) => error,
+        );
+        // The upgrade applies.
+        expect(failure?.cause ?? failure).toBeUndefined();
+      });
+    } finally {
+      await database.close();
+      await rm(folder, { recursive: true, force: true });
+    }
+  };
+
+  it('does not reseed an agent that had seeded cases before the database was upgraded (AC-19)', async () => {
+    await withDatabaseAt0023('eval_seed_upgrade', async (database, upgrade) => {
       const [ws] = await database.db.insert(t.workspaces).values({ name: 'old' }).returning();
       const [agent] = await database.db
         .insert(t.agents)
@@ -236,12 +259,7 @@ suite('seeded Security Reviewer eval cases', () => {
         values (${ws!.id}, ${agent!.id}, ${kept.seed_key}, ${kept.name}, ${kept.input_diff}, ${kept.pr_title}, ${kept.pr_description}, '[]'::jsonb)
       `);
 
-      const failure = await runMigrations(url.href).then(
-        () => undefined,
-        (error: Error) => error,
-      );
-      // The upgrade applies.
-      expect(failure?.cause ?? failure).toBeUndefined();
+      await upgrade();
       await database.db.delete(t.evalCases).where(eq(t.evalCases.agentId, agent!.id));
 
       await seedSecurityEvalCases(database.db, ws!.id);
@@ -249,9 +267,40 @@ suite('seeded Security Reviewer eval cases', () => {
       // The agent had the set before the upgrade, so its deleted cases stay deleted.
       const left = await database.db.select({ id: t.evalCases.id }).from(t.evalCases).where(eq(t.evalCases.agentId, agent!.id));
       expect(left).toEqual([]);
-    } finally {
-      await database.close();
-      await rm(folder, { recursive: true, force: true });
-    }
+    });
+  });
+
+  it('does not reseed an agent that had an eval run but no seeded case before the database was upgraded (AC-19)', async () => {
+    await withDatabaseAt0023('eval_seed_upgrade_run', async (database, upgrade) => {
+      const [ws] = await database.db.insert(t.workspaces).values({ name: 'old' }).returning();
+      const [agent] = await database.db
+        .insert(t.agents)
+        .values({ workspaceId: ws!.id, name: 'Security Reviewer', provider: 'openrouter', model: 'm', systemPrompt: 'p' })
+        .returning();
+      // The agent ran an eval before the upgrade, so the user had a case set; none of its cases is left.
+      await database.db.insert(t.evalRuns).values({
+        workspaceId: ws!.id,
+        agentId: agent!.id,
+        status: 'succeeded',
+        datasetNumber: 1,
+        datasetFingerprint: 'f',
+        caseCount: 1,
+        scoringRuleVersion: 'file-line-overlap/1',
+        config: { agent_version: 1, provider: 'openrouter', model: 'm', system_prompt: 'p', strategy: 'single-pass', skills: [] },
+        cases: [],
+      });
+
+      await upgrade();
+
+      // The upgrade itself recorded the agent as seeded. The seed would also record it, so read the marker before the seed runs.
+      const markedByUpgrade = await database.db.select({ agentId: t.evalCaseSeeds.agentId }).from(t.evalCaseSeeds);
+      expect(markedByUpgrade).toEqual([{ agentId: agent!.id }]);
+
+      await seedSecurityEvalCases(database.db, ws!.id);
+
+      // The agent ran an eval before the upgrade, so the seed adds no case.
+      const left = await database.db.select({ id: t.evalCases.id }).from(t.evalCases).where(eq(t.evalCases.agentId, agent!.id));
+      expect(left).toEqual([]);
+    });
   });
 });
