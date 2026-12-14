@@ -444,7 +444,7 @@ passes when 2 of 3 practices pass (with threshold 1 the per-practice noise compo
 case has two practices and keeps threshold 1. Read the drop of the `import type` practice per
 practice in `eval:delta`, because the lower case threshold alone could hide it.
 
-**The remove-a-rule experiment (manual step M2, not yet run).** It proves the cases discriminate.
+**The remove-a-rule experiment (manual step M2, run on 2026-12-14).** It checks whether the cases discriminate.
 Use the same model for all three series, and change only the skill text; restore it before any
 commit:
 
@@ -460,8 +460,11 @@ pnpm eval:repeat skills/onion-architecture -n 5 --label restored
 pnpm eval:delta baseline restored                                   # expect no drop
 ```
 
-Each case should pass at least 4 of 5 trials in the baseline and again after the restore; the
-experiment's record belongs in the spec's verification note, which is written after the run.
+Each case should pass at least 4 of 5 trials in the baseline and again after the restore. The record is in the
+[verification note](../docs/specs/2026-12-13-onion-architecture-skill-eval/verification.md). Outcome:
+baseline and restored passed 5/5 on every case. Removing the sentence dropped only one explanation
+practice to 3/5 and did not affect the `import type` checks, so the sentence is redundant for
+`claude-sonnet-5-5`.
 
 ## Commands & parameters
 

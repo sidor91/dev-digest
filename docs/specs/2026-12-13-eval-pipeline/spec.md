@@ -1,13 +1,14 @@
 # Spec: Eval pipeline for reviewer agents
 
 Spec ID: SPEC-2026-12-13-eval-pipeline
-Status: approved
+Status: implemented
 Supersedes: none
 
 Related documents:
 [ADR-0001](../../adr/0001-mechanical-eval-scoring.md) (mechanical scoring),
 [SPEC-2026-12-13-push-test-gate](../2026-12-13-push-test-gate/spec.md),
-[SPEC-2026-12-13-onion-architecture-skill-eval](../2026-12-13-onion-architecture-skill-eval/spec.md).
+[SPEC-2026-12-13-onion-architecture-skill-eval](../2026-12-13-onion-architecture-skill-eval/spec.md),
+[verification note](verification.md) (manual sensitivity test, AC-70).
 
 ## Problem and why
 
@@ -544,7 +545,7 @@ The rules in AC-36 to AC-41 are scoring rule version `file-line-overlap/1`.
   prompt, then a changed prompt, then a deliberately bad prompt, at least one
   of recall, precision or grounding pass rate of the bad-prompt run shall
   differ from the baseline run. The three runs and their metrics shall be
-  recorded in the verification note of this spec.
+  recorded in the [verification note](verification.md) of this spec.
   (Source: G-7. Verify: manual.)
 
 ### Eval check command

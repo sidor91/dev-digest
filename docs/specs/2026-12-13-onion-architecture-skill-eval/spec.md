@@ -1,13 +1,14 @@
 # Spec: Onion Architecture skill eval
 
 Spec ID: SPEC-2026-12-13-onion-architecture-skill-eval
-Status: approved
+Status: implemented
 Supersedes: none
 
 Related documents:
 [SPEC-2026-12-13-eval-pipeline](../2026-12-13-eval-pipeline/spec.md)
 (the product eval pipeline; this spec covers the Claude Code skill eval in
-the `evals/` package, not the Studio).
+the `evals/` package, not the Studio),
+[verification note](verification.md) (remove-a-rule experiment, AC-8 to AC-14).
 
 ## Problem and why
 
@@ -114,7 +115,7 @@ The feature then proves that the cases discriminate:
   between them. (Source: US-3. Verify: manual.)
 - AC-13: The skill text in the repository after the experiment shall be
   byte-identical to the text before it. (Source: US-3. Verify: manual.)
-- AC-14: The experiment shall be recorded in the verification note of this
+- AC-14: The experiment shall be recorded in the [verification note](verification.md) of this
   spec. The record shall give:
   - the date, the model and the trial count;
   - the git commit of each series;

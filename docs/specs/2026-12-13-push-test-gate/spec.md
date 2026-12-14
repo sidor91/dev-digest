@@ -5,7 +5,9 @@ Status: approved
 Supersedes: none
 
 Related documents:
-[SPEC-2026-12-13-eval-pipeline](../2026-12-13-eval-pipeline/spec.md).
+[SPEC-2026-12-13-eval-pipeline](../2026-12-13-eval-pipeline/spec.md),
+[verification note](verification.md). AC-14 and AC-17 were checked live on
+2026-12-14; AC-19 waits for a real refused push.
 
 ## Problem and why
 

@@ -210,7 +210,7 @@ It runs seven test files (see the `verify:l06` script in `server/package.json`):
 
 It makes no model call and needs no key. The other eval tests of `server/`
 (`eval-*.test.ts` unit, `eval-*.it.test.ts` integration) run in the ordinary
-server lanes; the manual sensitivity check of the spec (manual step M1) is not
+server lanes; the manual sensitivity check of the spec (manual step M1, run on 2026-12-14) is not
 part of the command.
 
 The `evals/` package has its own non-model test of the skill-case grounding gate,
