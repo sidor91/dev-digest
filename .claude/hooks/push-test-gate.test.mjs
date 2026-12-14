@@ -312,6 +312,16 @@ describe('AC-9: every form of a git push invocation runs the tests', () => {
     ['after stdbuf with an attached mode and a command name from a variable', 'g=git; stdbuf -oL $g push'],
     ['after setsid with a command name from a variable', 'g=git; setsid $g push'],
     ['in sh -c with a script from a variable', 'CMD=\'git push\'; sh -c "$CMD"'],
+    ['after env -S', "env -S 'git push'"],
+    ['after env -S with the string attached', 'env -S"git push"'],
+    ['after env -vS', "env -vS 'git push'"],
+    ['after env --split-string=', "env --split-string='git push'"],
+    ['after env --split-string with a separate value', "env --split-string 'git push'"],
+    ['after env -S with an assignment in the string', "env -S 'GIT_TRACE=1 git push'"],
+    ['after env -S with an option in the string', "env -S '-i git push'"],
+    ['after env -S inside env -S', `env -S '-S "git push"'`],
+    ['after env -S with a script from a variable', 'CMD=\'git push\'; env -S "$CMD"'],
+    ['after sudo and env -S with a command name from a variable', 'g=git; sudo env -S "$g push"'],
   ];
   for (const [name, command] of forms) {
     test(`runs the tests for a push ${name}`, (context) => {
@@ -357,6 +367,41 @@ describe('AC-10: the tests run in the checkout of git -C, else the last cd, else
     ['a cd in a { } group', (f) => [`{ cd ${f.outside}; git push; }`, f.main], 'outside'],
     ['a cd in an if condition', (f) => [`if cd ${f.outside}; then git push; fi`, f.main], 'outside'],
     ['a cd after !', (f) => [`! cd ${f.outside} || git push`, f.main], 'outside'],
+    ['env -C with an absolute path', (f) => [`env -C ${f.outside} git push`, f.main], 'outside'],
+    ['env -C with a path relative to cwd', (f) => ['env -C .claude/worktrees/wt git push', f.main], 'inside'],
+    ['env -C with a path relative to an earlier cd', (f) => ['cd .claude && env -C worktrees/wt git push', f.main], 'inside'],
+    ['env -C with the path attached', (f) => [`env -C${f.outside} git push`, f.main], 'outside'],
+    ['env -C inside an option cluster', (f) => [`env -iC ${f.outside} git push`, f.main], 'outside'],
+    ['env -C after other options and assignments', (f) => [`env -u FOO -C ${f.outside} GIT_TRACE=1 git push`, f.main], 'outside'],
+    ['env --chdir=', (f) => [`env --chdir=${f.outside} git push`, f.main], 'outside'],
+    ['env --chdir with a separate value', (f) => [`env --chdir ${f.outside} git push`, f.main], 'outside'],
+    ['env --chdir written as a shorter unique prefix', (f) => [`env --chd=${f.outside} git push`, f.main], 'outside'],
+    ['sudo -D', (f) => [`sudo -D ${f.outside} git push`, f.main], 'outside'],
+    ['sudo -D with a relative path', (f) => ['sudo -D .claude/worktrees/wt git push', f.main], 'inside'],
+    ['sudo -D after other options', (f) => [`sudo -E -u root -D ${f.outside} git push`, f.main], 'outside'],
+    ['sudo -D with the path attached', (f) => [`sudo -D${f.outside} git push`, f.main], 'outside'],
+    ['sudo --chdir with a separate value', (f) => [`sudo --chdir ${f.outside} git push`, f.main], 'outside'],
+    ['sudo --chdir=', (f) => [`sudo --chdir=${f.outside} git push`, f.main], 'outside'],
+    ['a wrapper chdir inside a wrapper chdir', (f) => [`sudo -D ${f.root} env -C wt-outside git push`, f.main], 'outside'],
+    ['a relative wrapper chdir after an absolute one', (f) => [`sudo -D ${f.outside} env -C ../main git push`, f.main], 'main'],
+    ['a wrapper chdir combined with git -C', (f) => [`env -C ${f.outside} git -C ../main push`, f.main], 'main'],
+    ['a wrapper chdir before sh -c', (f) => [`env -C ${f.outside} sh -c 'git push'`, f.main], 'outside'],
+    ['a wrapper chdir after a cd', (f) => [`cd ${f.root} && env -C wt-outside git push`, f.main], 'outside'],
+    ['a wrapper chdir that a later push does not inherit', (f) => [`env -C ${f.outside} true; git push`, f.main], 'main'],
+    ['sudo -C, which is not a directory', (f) => ['sudo -C 3 git push', f.outside], 'outside'],
+    ['an env option that only looks like a directory', (f) => [`env -u ${f.outside} git push`, f.main], 'main'],
+    ['env -S in the checkout of cwd', (f) => ["env -S 'git push'", f.outside], 'outside'],
+    ['env -C before env -S', (f) => [`env -C ${f.outside} -S 'git push'`, f.main], 'outside'],
+    ['env -C inside the env -S string', (f) => [`env -S '-C ${f.outside} git push'`, f.main], 'outside'],
+    ['env --chdir= inside the env -S string', (f) => [`env -S "--chdir=${f.outside} git push"`, f.main], 'outside'],
+    ['a relative env -C inside the env -S string', (f) => ["env -S '-C .claude/worktrees/wt git push'", f.main], 'inside'],
+    ['env -C before and inside the env -S string', (f) => [`env -C ${f.root} -S '-C wt-outside git push'`, f.main], 'outside'],
+    ['sudo -D before env -S', (f) => [`sudo -D ${f.outside} env -S 'git push'`, f.main], 'outside'],
+    ['git -C inside the env -S string', (f) => [`env -S 'git -C ${f.outside} push'`, f.main], 'outside'],
+    ['env -C before sh -c inside the env -S string', (f) => [`env -C ${f.outside} -S "sh -c 'git push'"`, f.main], 'outside'],
+    ['env --split-string= after env --chdir=', (f) => [`env --chdir=${f.outside} --split-string='git push'`, f.main], 'outside'],
+    ['env -vS after env -C', (f) => [`env -C ${f.outside} -vS 'git push'`, f.main], 'outside'],
+    ['an unresolvable env -S script after env -C', (f) => [`CMD='git push'; env -C ${f.outside} -S "$CMD"`, f.main], 'outside'],
   ];
   for (const [name, build, expected] of cases) {
     test(`uses ${name}`, (context) => {
@@ -367,6 +412,13 @@ describe('AC-10: the tests run in the checkout of git -C, else the last cd, else
       assert.deepEqual(stubRuns(fx), [`cwd=${fx[expected]} args=0 deps=false`], `command: ${command}`);
     });
   }
+
+  test('a command with a wrapper chdir and a plain push runs the tests in each checkout', (context) => {
+    const fx = withWorktrees(fixture(context));
+    expectAllow(runHook(fx, bash(`env -C ${fx.outside} git push && git push`, fx.main)));
+    // Each checkout's test command ran once.
+    assert.deepEqual(stubRuns(fx), [`cwd=${fx.outside} args=0 deps=false`, `cwd=${fx.main} args=0 deps=false`]);
+  });
 
   test('a command with pushes from two checkouts runs the tests in each', (context) => {
     const fx = withWorktrees(fixture(context));
@@ -410,6 +462,39 @@ describe('AC-11: a push from outside this repository blocks without tests', () =
     ['cd with no directory', (f) => ['cd && git push', f.main], () => '~'],
     ['cd -', (f) => ['cd - && git push', f.main], () => '-'],
     ['a relative cd after a variable cd', (f) => ['cd $HOME && cd main && git push', f.main], () => 'main'],
+    ['env -C into another repository', (f) => [`env -C ${f.other} git push`, f.main], (f) => f.other],
+    ['env -C with the path attached', (f) => [`env -C${f.other} git push`, f.main], (f) => f.other],
+    ['env --chdir= into another repository', (f) => [`env --chdir=${f.other} git push`, f.main], (f) => f.other],
+    ['env --chdir into another repository', (f) => [`env --chdir ${f.other} git push`, f.main], (f) => f.other],
+    ['sudo -D into another repository', (f) => [`sudo -D ${f.other} git push`, f.main], (f) => f.other],
+    ['sudo --chdir into another repository', (f) => [`sudo --chdir ${f.other} git push`, f.main], (f) => f.other],
+    ['sudo --chdir= into another repository', (f) => [`sudo --chdir=${f.other} git push`, f.main], (f) => f.other],
+    ['a wrapper chdir to a relative path outside the checkouts', (f) => ['env -C ../other git push', f.main], (f) => f.other],
+    ['a wrapper chdir into a repository nested in the checkout', (f) => ['env -C vendor/nested git push', f.main], (f) => f.nested],
+    ['a wrapper chdir to a directory that does not exist', (f) => ['env -C missing git push', f.main], (f) => join(f.main, 'missing')],
+    ['a wrapper chdir inside another wrapper', (f) => [`sudo -D ${f.root} env -C other git push`, f.main], (f) => f.other],
+    ['a wrapper chdir before sh -c', (f) => [`env -C ${f.other} sh -c 'git push'`, f.main], (f) => f.other],
+    ['a wrapper chdir after a cd into another repository', (f) => [`cd ${f.root} && env -C other git push`, f.main], (f) => f.other],
+    ['a variable as the env -C value', (f) => ['env -C "$X" git push', f.main], () => '$X'],
+    ['a home folder as the env --chdir value', (f) => ['env --chdir=~/project git push', f.main], () => '~/project'],
+    ['a command substitution as the sudo -D value', (f) => ['sudo -D "$(pwd)" git push', f.main], () => '$(...)'],
+    ['a glob as the sudo --chdir value', (f) => ['sudo --chdir ma* git push', f.root], () => 'ma*'],
+    ['an empty env -C value', (f) => ["env -C '' git push", f.main], () => '""'],
+    ['an empty env --chdir= value', (f) => ['env --chdir= git push', f.main], () => '""'],
+    ['a relative wrapper chdir after a variable one', (f) => ['sudo -D "$X" env -C main git push', f.main], () => 'main'],
+    ['an unresolvable wrapper chdir with git -C', (f) => ['env -C "$X" git -C . push', f.main], () => '.'],
+    ['env -S in another repository', (f) => ["env -S 'git push'", f.other], (f) => f.other],
+    ['env -C before env -S into another repository', (f) => [`env -C ${f.other} -S 'git push'`, f.main], (f) => f.other],
+    ['env -C inside the env -S string into another repository', (f) => [`env -S '-C ${f.other} git push'`, f.main], (f) => f.other],
+    ['env --chdir= inside the env -S string into another repository', (f) => [`env -S "--chdir=${f.other} git push"`, f.main], (f) => f.other],
+    ['sudo -D before env -S into another repository', (f) => [`sudo -D ${f.other} env -S 'git push'`, f.main], (f) => f.other],
+    ['git -C inside the env -S string into another repository', (f) => [`env -S 'git -C ${f.other} push'`, f.main], (f) => f.other],
+    ['env -vS in another repository', (f) => [`env -C ${f.other} -vS 'git push'`, f.main], (f) => f.other],
+    ['env --split-string= in another repository', (f) => [`env --split-string='-C ${f.other} git push'`, f.main], (f) => f.other],
+    ['a variable as the env -C value inside the env -S string', (f) => ["env -S '-C ${D} git push'", f.main], () => '${D}'],
+    ['a variable as the env -C value before the env -S string', (f) => ['env -C "$D" -S \'git push\'', f.main], () => '$D'],
+    ['an unresolvable env -S script in another repository', (f) => [`CMD='git push'; env -C ${f.other} -S "$CMD"`, f.main], (f) => f.other],
+    ['an unresolvable env -S script after an unresolvable env -C', (f) => ['CMD=\'git push\'; env -C "$D" -S "$CMD"', f.main], () => '$D'],
   ];
   for (const [name, build, shown] of cases) {
     test(`blocks ${name}`, (context) => {
@@ -622,6 +707,12 @@ describe('AC-8: a command without a git push runs without tests', () => {
     'echo a | xargs echo',
     'nice ls',
     'g=git; doas $g status',
+    "env -S 'node x.js'",
+    "env -vS 'ls -la'",
+    "env --split-string='true'",
+    'env -S"echo hi"',
+    'env -C /tmp -S "ls"',
+    'env -S "$X"',
   ];
   for (const command of commands) {
     test(`allows ${JSON.stringify(command)}`, (context) => {
