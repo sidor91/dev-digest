@@ -322,6 +322,21 @@ describe('AC-9: every form of a git push invocation runs the tests', () => {
     ['after env -S inside env -S', `env -S '-S "git push"'`],
     ['after env -S with a script from a variable', 'CMD=\'git push\'; env -S "$CMD"'],
     ['after sudo and env -S with a command name from a variable', 'g=git; sudo env -S "$g push"'],
+    ['after env -S with \\_ as the separator', String.raw`env -S 'git\_push'`],
+    ['after env -S with \\_ separators inside double quotes of the shell', String.raw`env -S "git\_push\_--no-verify"`],
+    ['after env -S with an escaped single quote in a single-quoted string', String.raw`env -S "A='\'' git push"`],
+    ['after env -S with \\c ending the string', String.raw`env -S 'git push\c ignored'`],
+    ['after env -S with \\c right after a separator', String.raw`env -S 'git\_push\_\c'`],
+    ['after env -S with a quoted command word', `env -S "'git' \\"push\\""`],
+    ['after env -S with an escape that is not modelled', String.raw`env -S 'git\ push'`],
+    ['after env -S with an unknown escape between words', String.raw`env -S 'git \x push'`],
+    ['after env -S with an unmodelled escape in single quotes', String.raw`env -S "git 'a\nb' push"`],
+    ['after env -S with a variable substitution', "G=git; env -S '${G} push'"],
+    ['after env -S with a variable substitution as the whole string', "S='git push'; env -S '${S}'"],
+    ['after env -S with an escaped dollar sign', String.raw`env -S 'git push \$X'`],
+    ['after sudo -E', 'sudo -E git push'],
+    ['after env -i with an assignment', 'env -i PATH=/bin git push'],
+    ['after sudo -u', 'sudo -u x git push'],
   ];
   for (const [name, command] of forms) {
     test(`runs the tests for a push ${name}`, (context) => {
@@ -395,13 +410,45 @@ describe('AC-10: the tests run in the checkout of git -C, else the last cd, else
     ['env -C inside the env -S string', (f) => [`env -S '-C ${f.outside} git push'`, f.main], 'outside'],
     ['env --chdir= inside the env -S string', (f) => [`env -S "--chdir=${f.outside} git push"`, f.main], 'outside'],
     ['a relative env -C inside the env -S string', (f) => ["env -S '-C .claude/worktrees/wt git push'", f.main], 'inside'],
-    ['env -C before and inside the env -S string', (f) => [`env -C ${f.root} -S '-C wt-outside git push'`, f.main], 'outside'],
+    ['env -C before and inside the env -S string: the last one is relative to the start directory', (f) => [`env -C ${f.main} -S '-C wt-outside git push'`, f.root], 'outside'],
     ['sudo -D before env -S', (f) => [`sudo -D ${f.outside} env -S 'git push'`, f.main], 'outside'],
     ['git -C inside the env -S string', (f) => [`env -S 'git -C ${f.outside} push'`, f.main], 'outside'],
     ['env -C before sh -c inside the env -S string', (f) => [`env -C ${f.outside} -S "sh -c 'git push'"`, f.main], 'outside'],
     ['env --split-string= after env --chdir=', (f) => [`env --chdir=${f.outside} --split-string='git push'`, f.main], 'outside'],
     ['env -vS after env -C', (f) => [`env -C ${f.outside} -vS 'git push'`, f.main], 'outside'],
     ['an unresolvable env -S script after env -C', (f) => [`CMD='git push'; env -C ${f.outside} -S "$CMD"`, f.main], 'outside'],
+    ['env -S with \\_ separators around git -C', (f) => [String.raw`env -S 'git\_-C\_${f.outside}\_push'`, f.main], 'outside'],
+    ['env -S with \\_ separators around env -C', (f) => [String.raw`env -S '-C\_${f.outside}\_git\_push'`, f.main], 'outside'],
+    ['env -S with a quoted directory', (f) => [`env -S "-C '${f.outside}' git push"`, f.main], 'outside'],
+    ['repeated env -C: the last one wins', (f) => [`env -C ${f.inside} -C ${f.outside} git push`, f.main], 'outside'],
+    ['repeated env -C: the last one is not relative to the first', (f) => [`env -C main -C wt-outside git push`, f.root], 'outside'],
+    ['repeated env -C and --chdir=', (f) => [`env --chdir=${f.inside} -C ${f.outside} git push`, f.main], 'outside'],
+    ['env -C before and inside env -S: the last one wins', (f) => [`env -C ${f.inside} -S '-C ${f.outside} git push'`, f.main], 'outside'],
+    ['repeated sudo -D: the last one wins', (f) => [`sudo -D ${f.inside} -D ${f.outside} git push`, f.main], 'outside'],
+    ['repeated sudo -D: the last one is not relative to the first', (f) => [`sudo -D main --chdir wt-outside git push`, f.root], 'outside'],
+    ['nested wrappers each with repeated chdir', (f) => [`sudo -D ${f.main} -D ${f.root} env -C x -C wt-outside git push`, f.main], 'outside'],
+    ['env -P before env -C', (f) => [`env -P /usr/bin:/bin -C ${f.outside} git push`, f.main], 'outside'],
+    ['env -a before env -C', (f) => [`env -a name -C ${f.outside} git push`, f.main], 'outside'],
+    ['env --argv0 before env -C', (f) => [`env --argv0 name -C ${f.outside} git push`, f.main], 'outside'],
+    ['env - before env -C', (f) => [`env - -C ${f.outside} git push`, f.main], 'outside'],
+    ['env -0 -i -v before env -C', (f) => [`env -0 -iv -C ${f.outside} git push`, f.main], 'outside'],
+    ['env --ignore-environment and --unset= before env -C', (f) => [`env --ignore-environment --unset=X -C ${f.outside} git push`, f.main], 'outside'],
+    ['env --ignore-env, an unambiguous prefix', (f) => [`env --ignore-env -C ${f.outside} git push`, f.main], 'outside'],
+    ['env --block-signal= before env -C', (f) => [`env --block-signal=INT -C ${f.outside} git push`, f.main], 'outside'],
+    ['sudo -a before sudo -D', (f) => [`sudo -a bsdauth -D ${f.outside} git push`, f.main], 'outside'],
+    ['sudo -c before sudo -D', (f) => [`sudo -c class -D ${f.outside} git push`, f.main], 'outside'],
+    ['sudo --auth-type before sudo -D', (f) => [`sudo --auth-type bsdauth -D ${f.outside} git push`, f.main], 'outside'],
+    ['sudo --login-class before sudo --chdir=', (f) => [`sudo --login-class c --chdir=${f.outside} git push`, f.main], 'outside'],
+    ['sudo -g -p -T -U -R -r -t before sudo -D', (f) => [`sudo -g g -p p -T 5 -U u -R / -r r -t t -D ${f.outside} git push`, f.main], 'outside'],
+    ['sudo -ABbEeHiKklNnPSsVv flags before sudo -D', (f) => [`sudo -AbEHnPS -D ${f.outside} git push`, f.main], 'outside'],
+    ['sudo --preserve-env= before sudo -D', (f) => [`sudo --preserve-env=PATH --non-interactive -D ${f.outside} git push`, f.main], 'outside'],
+    ['sudo -E', (f) => ['sudo -E git push', f.outside], 'outside'],
+    ['sudo -u', (f) => ['sudo -u x git push', f.outside], 'outside'],
+    ['sudo -n -H -k --', (f) => ['sudo -n -H -k -- git push', f.outside], 'outside'],
+    ['sudo --preserve-env', (f) => ['sudo --preserve-env git push', f.outside], 'outside'],
+    ['env -i with an assignment', (f) => ['env -i PATH=/bin git push', f.outside], 'outside'],
+    ['env --ignore-environment', (f) => ['env --ignore-environment git push', f.outside], 'outside'],
+    ['env -u', (f) => ['env -u X git push', f.outside], 'outside'],
   ];
   for (const [name, build, expected] of cases) {
     test(`uses ${name}`, (context) => {
@@ -495,6 +542,24 @@ describe('AC-11: a push from outside this repository blocks without tests', () =
     ['a variable as the env -C value before the env -S string', (f) => ['env -C "$D" -S \'git push\'', f.main], () => '$D'],
     ['an unresolvable env -S script in another repository', (f) => [`CMD='git push'; env -C ${f.other} -S "$CMD"`, f.main], (f) => f.other],
     ['an unresolvable env -S script after an unresolvable env -C', (f) => ['CMD=\'git push\'; env -C "$D" -S "$CMD"', f.main], () => '$D'],
+    ['env -S with \\_ separators in another repository', (f) => [String.raw`env -S '-C\_${f.other}\_git\_push'`, f.main], (f) => f.other],
+    ['env -S with an escape that is not modelled, in another repository', (f) => [String.raw`env -C ${f.other} -S 'git\ push'`, f.main], (f) => f.other],
+    ['env -S with a variable substitution, in another repository', (f) => [`env -C ${f.other} -S '$` + "{G} push'", f.main], (f) => f.other],
+    ['env -S with an unresolvable directory between \\_ separators', (f) => [String.raw`env -S '-C\_${'${D}'}\_git\_push'`, f.main], () => '${D}'],
+    ['repeated env -C: only the last one counts, from the start directory', (f) => ['env -C .claude -C worktrees/wt git push', f.main], (f) => join(f.main, 'worktrees/wt')],
+    ['repeated env -C: the last one is another repository', (f) => [`env -C ${f.main} -C ${f.other} git push`, f.main], (f) => f.other],
+    ['repeated sudo -D: the last one is another repository', (f) => [`sudo -D ${f.main} -D ${f.other} git push`, f.main], (f) => f.other],
+    ['repeated env -C: a variable last', (f) => [`env -C ${f.main} -C "$D" git push`, f.main], () => '$D'],
+    ['an unknown env short option', (f) => ['env -x git push', f.main], () => 'unknown option -x of env'],
+    ['an unknown option in an env cluster', (f) => ['env -iZ git push', f.main], () => 'unknown option -iZ of env'],
+    ['an unknown env long option', (f) => ['env --bogus git push', f.main], () => 'unknown option --bogus of env'],
+    ['an unknown env long option with a value', (f) => ['env --bogus=1 git push', f.main], () => 'unknown option --bogus=1 of env'],
+    ['an unknown sudo short option', (f) => ['sudo -z git push', f.main], () => 'unknown option -z of sudo'],
+    ['an unknown sudo long option', (f) => ['sudo --bogus git push', f.main], () => 'unknown option --bogus of sudo'],
+    ['an ambiguous sudo long option', (f) => ['sudo --ch git push', f.main], () => 'unknown option --ch of sudo'],
+    ['an unknown option after a known chdir', (f) => [`env -C ${f.main} -x git push`, f.main], () => 'unknown option -x of env'],
+    ['an unknown option between nested wrappers', (f) => [`sudo -D ${f.main} env -x git push`, f.main], () => 'unknown option -x of env'],
+    ['an unknown option inside env -S', (f) => ["env -S '-x git push'", f.main], () => 'unknown option -x of env'],
   ];
   for (const [name, build, shown] of cases) {
     test(`blocks ${name}`, (context) => {
@@ -640,6 +705,81 @@ describe('AC-6: a test command that runs too long is stopped and blocks', () => 
   });
 });
 
+describe('AC-6: the checkouts of one command share the 8-minute budget', () => {
+  // A test command per checkout that records its start and then sleeps or exits.
+  function script(root, log, body) {
+    writeFileSync(join(root, 'scripts/verify.sh'), `#!/bin/sh\necho "$(basename "$(pwd)")" >> ${log}\n${body}\n`);
+    chmodSync(join(root, 'scripts/verify.sh'), 0o755);
+  }
+  const started = (log) => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : []);
+
+  test('a second checkout gets only the time the first one left', async (context) => {
+    const fx = withWorktrees(fixture(context));
+    const log = join(fx.root, 'starts');
+    script(fx.main, log, 'sleep 1.5');
+    script(fx.outside, log, 'sleep 20');
+    const begin = Date.now();
+    const decision = await core.verifyRoots([fx.main, fx.outside], { limitMs: 2000 });
+    // The whole command ends at the shared limit, not one limit per checkout.
+    assert.ok(Date.now() - begin < 2900, `took ${Date.now() - begin} ms`);
+    assert.deepEqual(decision, { allow: false, reason: 'push test gate: Tests did not finish within 8 minutes.' });
+    // Both ran: the second one was cut off.
+    assert.deepEqual(started(log), ['main', 'wt-outside']);
+  });
+
+  test('a checkout that would start after the budget is used up is not started and blocks', async (context) => {
+    const fx = withWorktrees(fixture(context));
+    const log = join(fx.root, 'starts');
+    script(fx.main, log, 'sleep 20');
+    script(fx.outside, log, 'exit 0');
+    const decision = await core.verifyRoots([fx.main, fx.outside], { limitMs: 700 });
+    // The first run is cut off at the limit and the second does not start.
+    assert.deepEqual(decision, { allow: false, reason: 'push test gate: Tests did not finish within 8 minutes.' });
+    assert.deepEqual(started(log), ['main']);
+  });
+
+  test('each checkout is given the time that is left, and none starts when no time is left', async () => {
+    let clock = 0;
+    const given = [];
+    const spend = [600, 400, 0];
+    const run = async (root, { limitMs }) => {
+      given.push([root, limitMs]);
+      clock += spend.shift();
+      return { code: 0, signal: null, output: '' };
+    };
+    const decision = await core.verifyRoots(['a', 'b', 'c'], { limitMs: 1000, run, now: () => clock });
+    // The second checkout got what the first left; the third did not start, and the push is blocked.
+    assert.deepEqual(given, [['a', 1000], ['b', 400]]);
+    assert.deepEqual(decision, { allow: false, reason: 'push test gate: Tests did not finish within 8 minutes.' });
+  });
+
+  test('allows when every checkout passes within the budget, in order', async (context) => {
+    const fx = withWorktrees(fixture(context));
+    const log = join(fx.root, 'starts');
+    script(fx.main, log, 'exit 0');
+    script(fx.outside, log, 'exit 0');
+    assert.deepEqual(await core.verifyRoots([fx.main, fx.outside], { limitMs: 5000 }), { allow: true });
+    assert.deepEqual(started(log), ['main', 'wt-outside']);
+  });
+
+  test('stops at the first checkout that fails', async (context) => {
+    const fx = withWorktrees(fixture(context));
+    const log = join(fx.root, 'starts');
+    script(fx.main, log, 'exit 7');
+    script(fx.outside, log, 'exit 0');
+    const decision = await core.verifyRoots([fx.main, fx.outside], { limitMs: 5000 });
+    assert.deepEqual(decision, { allow: false, reason: 'push test gate: scripts/verify.sh exited with code 7.' });
+    assert.deepEqual(started(log), ['main']);
+  });
+
+  test('the default budget is the 8-minute limit, below the hook timeout of the settings', () => {
+    const settings = JSON.parse(readFileSync(fileURLToPath(new URL('../settings.json', import.meta.url)), 'utf8'));
+    const gate = settings.hooks.PreToolUse.filter((entry) => entry.matcher === 'Bash').flatMap((entry) => entry.hooks).find((hook) => hook.command === HOOK_COMMAND);
+    // All checkouts together stay within 8 minutes plus the 2 s close grace, far below the hook timeout.
+    assert.ok(core.LIMIT_MS + 5000 < gate.timeout * 1000);
+  });
+});
+
 describe('AC-18: the agent hook and the pre-push mode give the same decision and reason', () => {
   // What git writes to a pre-push hook's stdin.
   const REFS = 'refs/heads/main 1111111111111111111111111111111111111111 refs/heads/main 2222222222222222222222222222222222222222\n';
@@ -713,6 +853,19 @@ describe('AC-8: a command without a git push runs without tests', () => {
     'env -S"echo hi"',
     'env -C /tmp -S "ls"',
     'env -S "$X"',
+    String.raw`env -S 'git\tpush'`,
+    String.raw`env -S '"git\_push"'`,
+    String.raw`env -S 'node a\tb.js'`,
+    String.raw`env -S 'echo \x'`,
+    String.raw`env -S 'ls\_-la\cignored'`,
+    'sudo -E ls',
+    'env -i PATH=/bin npm test',
+    'sudo -u x ls',
+    'env -x ls',
+    'sudo -z echo hi',
+    'env --bogus true',
+    'env -P /usr/bin ls',
+    'env -C /tmp -C /usr ls',
   ];
   for (const command of commands) {
     test(`allows ${JSON.stringify(command)}`, (context) => {

@@ -325,6 +325,7 @@ function shellScript(words, at) {
 const NEEDS_SHELL = /[$~`*?[\]{}]/;
 
 function step(base, text) {
+  if (typeof text !== 'string') return text;
   if (text === '' || NEEDS_SHELL.test(text)) return { unresolved: text === '' ? '""' : text };
   if (isAbsolute(text)) return { path: resolve(text) };
   if (base.unresolved !== undefined) return { unresolved: text };
@@ -352,22 +353,35 @@ function changeDirectory(words, base) {
   return step(base, target);
 }
 
-// Wrapper commands that run the command after their own options: for each,
-// the short options that take a separate argument, the long options that do
-// and how many positional words come before the command (timeout's
-// duration). `chdir` names the option that moves the wrapped command to
-// another directory, and `split` the option whose value env splits into more
-// arguments: each with its short letter and the shortest prefix of its long
-// name that getopt accepts, after "--".
+// Wrapper commands that run the command after their own options. For each:
+// - short: the short options that take a separate argument;
+// - long: the long options that do, with "--";
+// - positional: how many positional words come before the command
+//   (timeout's duration).
+// env and sudo can also move the command to another directory, so their
+// options are listed in full (`flags`, `longFlags` for the ones without a
+// value): an option that is not listed makes the directory unknown, because
+// it may take a value or a directory. `chdir` is the option that changes the
+// directory and `split` the option whose value env splits into arguments,
+// each as a short letter and a long name.
 const WRAPPERS = {
   env: {
-    short: 'uCS',
-    long: ['--unset', '--chdir', '--split-string'],
+    short: 'uCSPa',
+    long: ['--unset', '--chdir', '--split-string', '--argv0'],
+    flags: '0iv',
+    longFlags: ['--ignore-environment', '--null', '--debug', '--list-signal-handling', '--help', '--version', '--block-signal', '--default-signal', '--ignore-signal'],
     positional: 0,
-    chdir: { short: 'C', long: 'chdir', prefix: 'c' },
-    split: { short: 'S', long: 'split-string', prefix: 's' },
+    chdir: { short: 'C', long: '--chdir' },
+    split: { short: 'S', long: '--split-string' },
   },
-  sudo: { short: 'ughpCDRTUrt', long: ['--user', '--group', '--host', '--prompt', '--chdir', '--chroot', '--close-from', '--role', '--type', '--other-user', '--command-timeout'], positional: 0, chdir: { short: 'D', long: 'chdir', prefix: 'chd' } },
+  sudo: {
+    short: 'aCcDghpRrTtUu',
+    long: ['--auth-type', '--close-from', '--chdir', '--group', '--host', '--login-class', '--prompt', '--chroot', '--role', '--type', '--other-user', '--command-timeout', '--user'],
+    flags: 'ABbEeHiKklNnPSsVv',
+    longFlags: ['--askpass', '--background', '--bell', '--preserve-env', '--edit', '--set-home', '--help', '--login', '--remove-timestamp', '--reset-timestamp', '--list', '--no-update', '--non-interactive', '--preserve-groups', '--stdin', '--shell', '--version', '--validate'],
+    positional: 0,
+    chdir: { short: 'D', long: '--chdir' },
+  },
   nohup: { short: '', long: [], positional: 0 },
   timeout: { short: 'ks', long: ['--kill-after', '--signal'], positional: 1 },
   nice: { short: 'n', long: ['--adjustment'], positional: 0 },
@@ -377,21 +391,44 @@ const WRAPPERS = {
   xargs: { short: 'adEIiLlnPs', long: ['--arg-file', '--delimiter', '--eof', '--replace', '--max-lines', '--max-args', '--max-procs', '--max-chars'], positional: 0 },
 };
 
-// True when the long option `name` (without "--" and "=value") is the option
-// `spec` describes, spelled in full or as an accepted shorter prefix.
-const isLongOption = (spec, name) => spec !== undefined && name.startsWith(spec.prefix) && spec.long.startsWith(name);
+// The long option that `name` ("--text", without "=value") stands for in a
+// wrapper's table, or undefined. A wrapper with a full option list (`flags`)
+// accepts the shortest unambiguous prefix, as getopt does; the others need
+// the exact name.
+function longOption(wrapper, name) {
+  const names = [...wrapper.long, ...(wrapper.longFlags ?? [])];
+  if (names.includes(name)) return name;
+  if (wrapper.flags === undefined) return wrapper.long.includes(name) ? name : undefined;
+  const matches = names.filter((candidate) => candidate.startsWith(name));
+  return matches.length === 1 ? matches[0] : undefined;
+}
 
-// The arguments env makes of the value of -S: words split at whitespace, with
-// single quotes, double quotes and backslashes, and a # that starts a comment.
-// env does not run a shell, so no operator has a meaning here.
+// The arguments env makes of the value of -S, and whether the string holds
+// anything that is not modelled here. Words are split at spaces and tabs.
+// Single quotes keep everything but \' and \\. Double quotes and the text
+// outside quotes know the escapes \_ (a blank in double quotes, a separator
+// outside), \c (the rest is ignored), \f \n \r \t \v \# \$ \" \' \; a # that
+// starts a word begins a comment. env runs no shell, so no operator has a
+// meaning here. Any other backslash sequence, and \c inside double quotes, is
+// an error in env or differs between env versions: `unmodelled` is true.
 function splitString(text) {
   const parts = [];
   let current = null;
+  let unmodelled = false;
   const add = (chars) => {
     current = (current ?? '') + chars;
   };
+  const CONTROL = { f: '\f', n: '\n', r: '\r', t: '\t', v: '\v' };
+  // The text of the escape after a backslash at text[i], or undefined when it
+  // is not modelled.
+  const escape = (letter, inDouble) => {
+    if (Object.hasOwn(CONTROL, letter)) return CONTROL[letter];
+    if (letter !== undefined && '#$"\'\\'.includes(letter)) return letter;
+    if (letter === '_' && inDouble) return ' ';
+    return undefined;
+  };
   let i = 0;
-  while (i < text.length) {
+  scanning: while (i < text.length) {
     const ch = text[i];
     if (/\s/.test(ch)) {
       if (current !== null) parts.push(current);
@@ -400,48 +437,84 @@ function splitString(text) {
     } else if (ch === '#' && current === null) {
       break;
     } else if (ch === "'") {
-      const end = text.indexOf("'", i + 1);
-      add(text.slice(i + 1, end === -1 ? text.length : end));
-      i = end === -1 ? text.length : end + 1;
+      add('');
+      for (i += 1; i < text.length && text[i] !== "'"; i += 1) {
+        if (text[i] === '\\') {
+          if (text[i + 1] === "'" || text[i + 1] === '\\') {
+            i += 1;
+            add(text[i]);
+          } else {
+            unmodelled = true;
+            add('\\');
+          }
+        } else add(text[i]);
+      }
+      i += 1;
     } else if (ch === '"') {
       add('');
       for (i += 1; i < text.length && text[i] !== '"'; i += 1) {
-        if (text[i] === '\\' && i + 1 < text.length) i += 1;
-        add(text[i]);
+        if (text[i] === '\\') {
+          i += 1;
+          const replacement = escape(text[i], true);
+          if (replacement === undefined) {
+            unmodelled = true;
+            add(text[i] ?? '');
+          } else add(replacement);
+        } else add(text[i]);
       }
       i += 1;
     } else if (ch === '\\') {
-      add(text[i + 1] ?? '');
+      const letter = text[i + 1];
       i += 2;
+      if (letter === '_') {
+        if (current !== null) parts.push(current);
+        current = null;
+      } else if (letter === 'c') {
+        break scanning;
+      } else {
+        const replacement = escape(letter, false);
+        if (replacement === undefined) {
+          unmodelled = true;
+          add(letter ?? '');
+        } else add(replacement);
+      }
     } else {
       add(ch);
       i += 1;
     }
   }
   if (current !== null) parts.push(current);
-  return parts;
+  return { parts, unmodelled };
 }
 
 // Reads a wrapper command's options, assignments and positional words, from
 // the wrapper's own index `at`. Returns:
 // - next: the index where the wrapped command starts;
-// - chdirs: the values of the chdir option in order ('' when a value is
-//   missing);
+// - chdirs: the directory the wrapper moves the command to, as a list of
+//   steps for `step` (empty without a chdir option). Only the last chdir
+//   option counts, and it is relative to the directory the wrapper started
+//   in. A value is '' when it is missing. An option the wrapper's table does
+//   not list adds { unresolved } at the end, because it may change the
+//   directory or take a value;
 // - words: `words` with the value of every env -S replaced by the arguments
 //   env splits it into, which env reads as further options and the command;
-// - unresolved: true when such a value needs shell or env expansion ($, `),
-//   so the arguments are not known.
+// - unresolved: true when such a value needs shell or env expansion ($, `) or
+//   holds an escape that is not modelled, so the arguments are not known.
 function skipWrapper(words, at) {
-  const { short, long, positional, chdir, split } = WRAPPERS[baseName(words[at])];
-  const chdirs = [];
+  const name = baseName(words[at]);
+  const wrapper = WRAPPERS[name];
+  const { short, long, positional, chdir, split } = wrapper;
+  let lastChdir;
+  let unknown;
   let list = words;
   let unresolved = false;
   let i = at + 1;
   // Inserts the arguments of the split string after the option and its value
   // (which end before `resume`), and reads on from there.
   const takeSplit = (value, resume) => {
-    if (NEEDS_EXPANSION.test(value)) unresolved = true;
-    list = [...list.slice(0, resume), ...splitString(value), ...list.slice(resume)];
+    const { parts, unmodelled } = splitString(value);
+    if (NEEDS_EXPANSION.test(value) || unmodelled) unresolved = true;
+    list = [...list.slice(0, resume), ...parts, ...list.slice(resume)];
     i = resume;
   };
   while (i < list.length) {
@@ -453,30 +526,36 @@ function skipWrapper(words, at) {
     if (ASSIGNMENT.test(word)) i += 1;
     else if (/^--[^=]/.test(word)) {
       const equals = word.indexOf('=');
-      const name = equals === -1 ? word : word.slice(0, equals);
-      const isChdir = isLongOption(chdir, name.slice(2));
-      const isSplit = isLongOption(split, name.slice(2));
+      const option = longOption(wrapper, equals === -1 ? word : word.slice(0, equals));
+      if (option === undefined && wrapper.flags !== undefined) unknown ??= word;
+      const takesValue = option !== undefined && long.includes(option);
       const value = equals === -1 ? (list[i + 1] ?? '') : word.slice(equals + 1);
-      if (isChdir) chdirs.push(value);
-      const used = equals === -1 && (isChdir || isSplit || long.includes(name)) ? 2 : 1;
-      if (isSplit) takeSplit(value, Math.min(i + used, list.length));
+      if (option !== undefined && option === chdir?.long) lastChdir = value;
+      const used = equals === -1 && takesValue ? 2 : 1;
+      if (option !== undefined && option === split?.long) takeSplit(value, Math.min(i + used, list.length));
       else i += used;
-    } else if (/^-[^-]/.test(word)) {
+    } else if (/^-[^-]/.test(word) || (word === '-' && wrapper.flags !== undefined)) {
       // A cluster of short options: the first one that takes a value ends it,
       // and the value is the rest of the word or else the next word.
       const letters = word.slice(1);
-      const valueAt = [...letters].findIndex((letter) => short.includes(letter));
+      const letterList = [...letters];
+      const valueAt = letterList.findIndex((letter) => short.includes(letter));
+      const flagLetters = valueAt === -1 ? letterList : letterList.slice(0, valueAt);
+      if (wrapper.flags !== undefined && flagLetters.some((letter) => !wrapper.flags.includes(letter))) unknown ??= word;
       if (valueAt === -1) i += 1;
       else {
         const attached = letters.slice(valueAt + 1);
         const value = attached !== '' ? attached : (list[i + 1] ?? '');
         const used = attached !== '' ? 1 : 2;
-        if (letters[valueAt] === chdir?.short) chdirs.push(value);
+        if (letters[valueAt] === chdir?.short) lastChdir = value;
         if (letters[valueAt] === split?.short) takeSplit(value, Math.min(i + used, list.length));
         else i += used;
       }
     } else break;
   }
+  const chdirs = [];
+  if (lastChdir !== undefined) chdirs.push(lastChdir);
+  if (unknown !== undefined) chdirs.push({ unresolved: `unknown option ${oneLine(unknown)} of ${name}` });
   return { next: Math.min(i + positional, list.length), chdirs, words: list, unresolved };
 }
 
@@ -752,6 +831,21 @@ export function runVerify(root, { limitMs = LIMIT_MS } = {}) {
     });
     child.on('close', (code, signal) => settle({ code, signal, output }));
   });
+}
+
+// Runs the test command once per checkout root, in order, and returns the
+// first decision that does not allow the push, else { allow: true }. All runs
+// share one budget of `limitMs`: each gets the time that is left, and when
+// none is left the next checkout is not started and the push is blocked, so
+// the whole command ends well before the hook timeout of the settings.
+export async function verifyRoots(roots, { limitMs = LIMIT_MS, run = runVerify, now = Date.now } = {}) {
+  const deadline = now() + limitMs;
+  for (const root of roots) {
+    const left = deadline - now();
+    const decision = decide(left > 0 ? await run(root, { limitMs: left }) : { timedOut: true });
+    if (!decision.allow) return decision;
+  }
+  return { allow: true };
 }
 
 // ---------------------------------------------------------------------------

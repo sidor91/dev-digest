@@ -35,13 +35,11 @@ function requestedCommand(input) {
 
 const checkoutsOfThisRepository = () => core.repositoryCheckouts(common.repoRoot(import.meta.url));
 
-// Runs the test command once per checkout root and blocks on the first
+// Runs the test command in every checkout root and blocks on the first
 // result that does not allow the push.
 async function verify(roots) {
-  for (const root of roots) {
-    const decision = core.decide(await core.runVerify(root));
-    if (!decision.allow) common.block(decision.reason);
-  }
+  const decision = await core.verifyRoots(roots);
+  if (!decision.allow) common.block(decision.reason);
 }
 
 async function agentHook() {
