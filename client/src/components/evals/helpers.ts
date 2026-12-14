@@ -163,6 +163,36 @@ export function rateDeltas(comparison: Pick<EvalComparison, "base" | "head" | "d
 
 export type DeltaTone = "good" | "bad" | "neutral";
 
+// ---- Metric cards (AC-67) ----
+
+export type MetricChange = { kind: "new" } | { kind: "delta"; text: string; tone: DeltaTone };
+
+type VersionedResult = Pick<EvalRun, "dataset_version" | "scoring_rule_version">;
+
+/** AC-67: two runs are comparable when they used the same dataset and scoring rule versions. */
+function isComparable(latest: VersionedResult, previous: VersionedResult): boolean {
+  return (
+    latest.dataset_version.number === previous.dataset_version.number &&
+    latest.dataset_version.fingerprint === previous.dataset_version.fingerprint &&
+    latest.scoring_rule_version === previous.scoring_rule_version
+  );
+}
+
+/** AC-67: how a metric (`rate`) of the latest finished run changed against the previous run:
+    "New case set" (`new`) without a previous run of the same dataset and scoring rule versions,
+    otherwise the difference in whole points, "—" when either value is unknown. */
+export function metricChange(
+  latest: EvalRun,
+  previous: EvalRun | null,
+  rate: (metrics: EvalRunMetrics) => number | null,
+): MetricChange {
+  if (previous === null || !isComparable(latest, previous)) return { kind: "new" };
+  const now = rate(latest.metrics);
+  const before = rate(previous.metrics);
+  const delta = now === null || before === null ? null : now - before;
+  return { kind: "delta", text: formatPointsDelta(delta), tone: deltaTone(delta, true) };
+}
+
 /** Whether a change is an improvement: a higher rate is good, more invalid citations or cost is
     bad. A change that rounds to zero points, or an unknown one, is neutral. */
 export function deltaTone(delta: number | null, higherIsBetter: boolean): DeltaTone {
@@ -353,6 +383,35 @@ export function runProgress(
   return isRunActive(run) ? { done: run.progress.done, total: run.progress.total } : null;
 }
 
+// ---- Starting a run (AC-28, AC-29, AC-35) ----
+
+/** AC-29, AC-35: the agent's queued or running run, shown with its progress; an agent has at
+    most one. Null while the runs load or when none is active. */
+export function activeRun(runs: readonly EvalRun[] | undefined): EvalRun | null {
+  return runs?.find(isRunActive) ?? null;
+}
+
+export type RunBlocker = "no_cases" | "run_active";
+
+/** Why "Run evals" is disabled: no cases (AC-28, "Add an eval case first") wins over an active
+    run (AC-29); null when a run can start. */
+export function runBlocker(caseCount: number, active: EvalRun | null): RunBlocker | null {
+  if (caseCount === 0) return "no_cases";
+  return active ? "run_active" : null;
+}
+
+/** Whether "Run evals" can be pressed: once the agent's case count and runs are known (`ready`),
+    and why not (`blocker`, AC-28, AC-29) as soon as either one decides it. A case list that still
+    loads is not "no cases". */
+export function runEvalAvailability(
+  caseCount: number | undefined,
+  runs: readonly EvalRun[] | undefined,
+): { ready: boolean; blocker: RunBlocker | null } {
+  const active = activeRun(runs);
+  if (caseCount === undefined) return { ready: false, blocker: active ? "run_active" : null };
+  return { ready: runs !== undefined, blocker: runBlocker(caseCount, active) };
+}
+
 // ---- Run confirmation (AC-22) ----
 
 export type EstimateCost =
@@ -388,6 +447,29 @@ export function trialCounts(result: EvalCaseResult): { expected: number; got: nu
   return {
     expected: result.expectations.filter((row) => row.kind === "must_find").length,
     got: result.kept_findings.length,
+  };
+}
+
+export interface TrialResultView {
+  outcome: CaseOutcome;
+  /** "expected N, got M"; null for an errored trial, which scored nothing. */
+  counts: { expected: number; got: number } | null;
+  duration: string;
+  cost: string;
+  error: string | null;
+}
+
+/** AC-20, AC-21, AC-32: what a trial result shows in the case editor and in a case row: passed,
+    failed or errored with its reason, "expected N, got M" unless it errored, the duration and the
+    cost. */
+export function trialResultView(result: EvalCaseResult): TrialResultView {
+  const outcome = caseOutcome(result);
+  return {
+    outcome,
+    counts: outcome === "errored" ? null : trialCounts(result),
+    duration: formatDuration(result.duration_ms),
+    cost: formatCost(result.cost_usd),
+    error: result.error,
   };
 }
 

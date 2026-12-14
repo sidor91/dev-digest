@@ -5,7 +5,7 @@ import type { EvalAgentDashboard } from "@devdigest/shared/contracts/eval";
 import { ErrorState, Skeleton } from "@devdigest/ui";
 import { RunHistory } from "@/components/evals";
 import { useAgents } from "@/lib/hooks/agents";
-import { isRunActive, useAgentEvalDashboard, type EvalPeriodDays } from "@/lib/hooks/evals";
+import { useAgentEvalDashboard, type EvalPeriodDays } from "@/lib/hooks/evals";
 import { DashboardBanner } from "./DashboardBanner";
 import { DashboardHeader } from "./DashboardHeader";
 import { MetricCards } from "./MetricCards";
@@ -19,7 +19,6 @@ import { s } from "./styles";
 export function AgentDashboard({ agentId, days }: { agentId: string; days: EvalPeriodDays }) {
   const agents = useAgents();
   const board = useAgentEvalDashboard(agentId, days);
-  const runActive = board.data?.runs.some(isRunActive) ?? false;
 
   return (
     <div style={s.page}>
@@ -28,9 +27,7 @@ export function AgentDashboard({ agentId, days }: { agentId: string; days: EvalP
         days={days}
         agents={agents.data}
         board={board.data}
-        actions={
-          <RunEval agentId={agentId} ready={board.data !== undefined} runActive={runActive} />
-        }
+        actions={<RunEval agentId={agentId} runs={board.data?.runs} />}
       />
       <DashboardBody board={board} />
     </div>

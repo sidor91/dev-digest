@@ -213,13 +213,5 @@ export const s = {
     color: RESULT_COLOR[outcome],
   }),
   trialError: { color: "var(--crit)", overflowWrap: "anywhere" } satisfies CSSProperties,
-  select: {
-    fontSize: 13,
-    padding: "5px 8px",
-    borderRadius: 6,
-    border: "1px solid var(--border-strong)",
-    background: "var(--bg-elevated)",
-    color: "var(--text-primary)",
-  } satisfies CSSProperties,
   label: { fontSize: 12.5, color: "var(--text-secondary)" } satisfies CSSProperties,
 };

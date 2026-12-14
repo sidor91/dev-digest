@@ -4,9 +4,8 @@ import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import type { EvalRunAllResponse } from "@devdigest/shared/contracts/eval";
 import { Button } from "@devdigest/ui";
-import { RunEvalsConfirm } from "@/components/evals";
+import { RunEvalsConfirm, TrialsSelect } from "@/components/evals";
 import { useEvalRunAllEstimate, useRunAllEvals } from "@/lib/hooks/evals";
-import { TrialsSelect } from "../TrialsSelect";
 
 /** "Run all agents" with its trial count (EP AC-22, AC-60). Nothing starts before the user
     confirms; the answer, with the skipped agents, goes to `onStarted`. */

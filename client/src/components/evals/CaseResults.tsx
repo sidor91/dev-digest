@@ -39,12 +39,14 @@ function CaseResultItem({ result }: { result: EvalCaseResult }) {
         <span style={s.outcome(outcome)}>{t(`outcomes.${outcome}`)}</span>
       </div>
       {result.error && <p style={s.error}>{result.error}</p>}
-      {outcome !== "errored" && <ResultLists result={result} />}
+      {outcome !== "errored" && <CaseResultLists result={result} />}
     </li>
   );
 }
 
-function ResultLists({ result }: { result: EvalCaseResult }) {
+/** A scored case-trial's expectations with their outcomes, and its kept and dropped findings, as
+    plain text. Shared by a stored run's results and the case editor's trial run (AC-20, AC-44). */
+export function CaseResultLists({ result }: { result: EvalCaseResult }) {
   const t = useTranslations("eval.runs.detail");
   const expectations = result.expectations.map(
     (row) =>

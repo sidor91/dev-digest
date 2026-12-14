@@ -425,6 +425,25 @@ describe("Run case", () => {
     });
   });
 
+  it("sends one trial for a double click on Run case", async () => {
+    const api = stubApi({
+      [`POST /agents/${AGENT}/eval-cases/trial`]: () => Response.json(TRIAL),
+    });
+    renderView(<NewCaseView agentId={AGENT} findingId={null} />);
+    type("Name", "stripe-key-leak");
+    type("Diff", DIFF);
+    fireEvent.click(button("Add expectation"));
+    setRow(1, "Start line", "11");
+    setRow(1, "End line", "11");
+    const run = button("Run case");
+    fireEvent.click(run);
+    fireEvent.click(run);
+
+    await screen.findByRole("region", { name: "Trial run" });
+    // A second click before the button disables must not send a second paid trial.
+    expect(api.requests()).toEqual([`POST /agents/${AGENT}/eval-cases/trial`]);
+  });
+
   it("shows why an errored trial has no score (AC-20)", async () => {
     stubApi({
       [`POST /agents/${AGENT}/eval-cases/trial`]: () =>
@@ -449,6 +468,9 @@ describe("Run case", () => {
     // An errored trial says so and gives the reason.
     expect(within(result).getByText("Trial run errored")).toBeVisible();
     expect(within(result).getByText("No API key for openrouter")).toBeVisible();
+    // AC-32: it scored nothing, so it shows the duration and cost but no "expected N, got M".
+    expect(within(result).getByText("1.8s · —")).toBeVisible();
+    expect(result).not.toHaveTextContent("expected");
   });
 });
 

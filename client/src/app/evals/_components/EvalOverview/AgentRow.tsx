@@ -15,11 +15,12 @@ type OverviewAgent = EvalDashboardOverview["agents"][number];
 const METRICS: DashboardMetric[] = ["recall", "precision", "grounding"];
 
 /** EP AC-59: one agent of the Eval Dashboard: its model, its latest run (version, start time,
-    passed case-trials and status), a recall sparkline of the period and its latest metrics. The
-    row opens the agent's dashboard (AC-61). */
+    passed case-trials and status), a recall sparkline of the period and the metrics of its latest
+    succeeded run, so a run in progress does not hide them (user decision R-C8). The row opens the
+    agent's dashboard (AC-61). */
 export function AgentRow({ agent }: { agent: OverviewAgent }) {
   const t = useTranslations("eval.overview");
-  const metrics = runMetrics(agent.latest);
+  const metrics = runMetrics(agent.latest_finished);
 
   return (
     <li aria-label={agent.name}>

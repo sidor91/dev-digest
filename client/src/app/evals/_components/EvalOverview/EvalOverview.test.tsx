@@ -35,6 +35,7 @@ const OVERVIEW: EvalDashboardOverview = {
       model: "gpt-4.1",
       enabled: true,
       latest: SECURITY_LATEST,
+      latest_finished: SECURITY_LATEST,
       recall_trend: [0.78, null, 0.82],
     },
     {
@@ -43,6 +44,7 @@ const OVERVIEW: EvalDashboardOverview = {
       model: "gpt-4o-mini",
       enabled: true,
       latest: MENTOR_RUNNING,
+      latest_finished: null,
       recall_trend: [],
     },
     {
@@ -51,6 +53,7 @@ const OVERVIEW: EvalDashboardOverview = {
       model: "gpt-4o",
       enabled: false,
       latest: null,
+      latest_finished: null,
       recall_trend: [],
     },
   ],
@@ -105,6 +108,36 @@ describe("Eval Dashboard", () => {
     const performance = screen.getByRole("listitem", { name: "Performance Reviewer" });
     expect(performance).toHaveTextContent("No runs yet");
     expect(performance).toHaveTextContent("Recall—");
+  });
+
+  it("shows the latest succeeded run's metrics beside a newer running run's status (AC-59)", async () => {
+    const earlierSucceeded = evalRun("run-mentor-0", {
+      agent_id: "agent-2",
+      agent_name: "<b>Custom Mentor</b>",
+      started_at: "2026-12-09T10:00:00.000Z",
+      metrics: {
+        ...SECURITY_LATEST.metrics,
+        recall: 0.64,
+        precision: 0.7,
+        grounding_pass_rate: 0.8,
+      },
+    });
+    const overview: EvalDashboardOverview = {
+      ...OVERVIEW,
+      agents: OVERVIEW.agents.map((agent) =>
+        agent.agent_id === "agent-2" ? { ...agent, latest_finished: earlierSucceeded } : agent,
+      ),
+    };
+    stubApi({ [OVERVIEW_PATH]: () => Response.json(overview) });
+    renderWithApp(<EvalOverview />);
+
+    const mentor = await screen.findByRole("listitem", { name: "<b>Custom Mentor</b>" });
+    // The status comes from the newest run, which is still running.
+    expect(within(mentor).getByText("Running")).toBeInTheDocument();
+    // The metrics come from the newest succeeded run (user decision R-C8).
+    expect(mentor).toHaveTextContent("Recall64%");
+    expect(mentor).toHaveTextContent("Prec70%");
+    expect(mentor).toHaveTextContent("Cite80%");
   });
 
   it("lists the recent runs of all agents, newest first, with their status (AC-59)", async () => {

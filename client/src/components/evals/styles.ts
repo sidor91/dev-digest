@@ -55,6 +55,17 @@ const cell = {
 
 export const s = {
   // ---- Status ----
+  control: { display: "inline-flex", alignItems: "center", gap: 6 } satisfies CSSProperties,
+  controlLabel: { fontSize: 12.5, color: "var(--text-secondary)" } satisfies CSSProperties,
+  select: {
+    height: 30,
+    padding: "0 8px",
+    fontSize: 13,
+    color: "var(--text-primary)",
+    background: "var(--bg-elevated)",
+    border: "1px solid var(--border)",
+    borderRadius: 7,
+  } satisfies CSSProperties,
   status: { display: "inline-flex", alignItems: "center", gap: 8 } satisfies CSSProperties,
   progress: {
     display: "inline-flex",

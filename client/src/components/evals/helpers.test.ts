@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { EvalCaseResult, EvalExpectation, EvalRun } from "@devdigest/shared/contracts/eval";
 import { ApiError } from "../../lib/api";
 import {
+  activeRun,
   canCompare,
   caseChangeView,
   caseOutcome,
@@ -20,6 +21,7 @@ import {
   formatRate,
   formatRunCost,
   formatStartTime,
+  metricChange,
   passedLabel,
   passedText,
   promoteButton,
@@ -27,11 +29,14 @@ import {
   promoteFailure,
   promptDiff,
   rateDeltas,
+  runBlocker,
+  runEvalAvailability,
   runProgress,
   runRates,
   skillChangeView,
   toggleSelection,
   trialCounts,
+  trialResultView,
   versionLabel,
 } from "./helpers";
 
@@ -205,6 +210,47 @@ describe("rate changes (AC-49)", () => {
     expect(
       rateDeltas({ base: run({ status: older }), head: run({ status: newer }), deltas }),
     ).toEqual({ recall: null, precision: null, grounding: null });
+  });
+});
+
+describe("metricChange (AC-67)", () => {
+  const recall = (metrics: EvalRun["metrics"]) => metrics.recall;
+  const latest = run({ id: "run-2" });
+  const previous = run({ metrics: { ...latest.metrics, recall: 0.78 } });
+
+  it("is New case set without a previous run", () => {
+    // AC-67: with no previous comparable run, no change is shown.
+    expect(metricChange(latest, null, recall)).toEqual({ kind: "new" });
+  });
+
+  it.each([
+    ["dataset number", { dataset_version: { number: 2, fingerprint: "1a2b3c4d5e" } }],
+    ["dataset fingerprint", { dataset_version: { number: 3, fingerprint: "ffeedd0011" } }],
+    ["scoring rule version", { scoring_rule_version: "file-line-overlap/0" }],
+  ])("is New case set when the previous run has another %s", (_name, overrides) => {
+    // AC-67: a change is computed only against a run with the same dataset and scoring rule.
+    expect(metricChange(latest, { ...previous, ...overrides }, recall)).toEqual({ kind: "new" });
+  });
+
+  it.each([
+    [0.78, { kind: "delta", text: "+4 pts", tone: "good" }],
+    [0.84, { kind: "delta", text: "−2 pts", tone: "bad" }],
+    [0.82, { kind: "delta", text: "0 pts", tone: "neutral" }],
+    [null, { kind: "delta", text: "—", tone: "neutral" }],
+  ])("against a previous value of %s is %o", (before, expected) => {
+    const earlier = run({ metrics: { ...latest.metrics, recall: before } });
+    // AC-67: the change in whole points; a higher rate is good, an unknown one is "—".
+    expect(metricChange(latest, earlier, recall)).toEqual(expected);
+  });
+
+  it("is a dash when the latest value is unknown", () => {
+    const unknown = run({ id: "run-2", metrics: { ...latest.metrics, recall: null } });
+    // AC-37: a rate whose denominator is 0 has no change either.
+    expect(metricChange(unknown, previous, recall)).toEqual({
+      kind: "delta",
+      text: "—",
+      tone: "neutral",
+    });
   });
 });
 
@@ -484,6 +530,63 @@ describe("run progress (AC-35)", () => {
 
 // ---- Run confirmation (AC-22) ----
 
+// ---- Starting a run (AC-28, AC-29, AC-35) ----
+
+describe("activeRun", () => {
+  it.each(["queued", "running"] as const)("finds the agent's %s run", (status) => {
+    const active = run({ id: "run-3", status, progress: { done: 3, total: 8 } });
+    // AC-29, AC-35: a queued or running run is the agent's active run.
+    expect(activeRun([active, run({ id: "run-2" }), run()])).toBe(active);
+  });
+
+  it.each([
+    ["only finished runs", [run({ id: "run-2" }), run({ id: "run-0", status: "failed" })]],
+    ["no runs", []],
+    ["runs still loading", undefined],
+  ])("finds none with %s", (_name, runs) => {
+    // AC-29: without a queued or running run, nothing blocks a new run.
+    expect(activeRun(runs)).toBeNull();
+  });
+});
+
+describe("runBlocker", () => {
+  const ACTIVE = run({ id: "run-3", status: "running" });
+
+  it.each([
+    ["no cases", 0, null, "no_cases"],
+    ["an active run", 2, ACTIVE, "run_active"],
+    ["no cases and an active run", 0, ACTIVE, "no_cases"],
+    ["cases and no active run", 1, null, null],
+  ] as const)("decides whether %s block a new run", (_name, caseCount, active, blocker) => {
+    // AC-28: no cases disables Run ("Add an eval case first"); AC-29: an active run blocks a new one.
+    expect(runBlocker(caseCount, active)).toBe(blocker);
+  });
+});
+
+describe("runEvalAvailability", () => {
+  const ACTIVE = run({ id: "run-3", status: "running" });
+  const FINISHED = [run()];
+
+  it.each([
+    ["cases and runs still load", undefined, undefined, { ready: false, blocker: null }],
+    ["the runs still load", 2, undefined, { ready: false, blocker: null }],
+    [
+      "the cases still load beside an active run",
+      undefined,
+      [ACTIVE],
+      { ready: false, blocker: "run_active" },
+    ],
+    ["no cases", 0, FINISHED, { ready: true, blocker: "no_cases" }],
+    ["no cases while the runs load", 0, undefined, { ready: false, blocker: "no_cases" }],
+    ["an active run", 2, [ACTIVE, ...FINISHED], { ready: true, blocker: "run_active" }],
+    ["cases and no active run", 2, FINISHED, { ready: true, blocker: null }],
+  ] as const)("with %s", (_name, caseCount, runs, expected) => {
+    // AC-28, AC-29: Run is usable once the cases and runs are known; its reason shows as soon as
+    // one is known, and a case list still loading is not "no cases".
+    expect(runEvalAvailability(caseCount, runs)).toEqual(expected);
+  });
+});
+
 describe("estimateCost", () => {
   it("shows the estimated cost of the run", () => {
     const estimate = { trials: 3, reviews: 24, estimated_cost_usd: 0.12, estimate_partial: false };
@@ -587,6 +690,75 @@ describe("trialCounts", () => {
   it("expects nothing for a case that expects no findings", () => {
     // A case without expectations expects 0 findings.
     expect(trialCounts(result({}))).toEqual({ expected: 0, got: 0 });
+  });
+});
+
+describe("trialResultView (AC-20, AC-21)", () => {
+  function trial(overrides: Partial<EvalCaseResult> = {}): EvalCaseResult {
+    const finding = {
+      id: "f1",
+      severity: "CRITICAL" as const,
+      category: "security" as const,
+      title: "Key",
+      file: "src/config.ts",
+      start_line: 11,
+      end_line: 11,
+      rationale: "r",
+      confidence: 0.9,
+    };
+    return {
+      case_id: "case-1",
+      case_name: "stripe-key-leak",
+      case_deleted: false,
+      trial: 1,
+      status: "scored",
+      error: null,
+      expectations: [{ ...expectation(), outcome: "found" }],
+      kept_findings: [finding, { ...finding, id: "f2" }],
+      dropped_findings: [],
+      pass: true,
+      cost_usd: 0.0004,
+      duration_ms: 1800,
+      ...overrides,
+    };
+  }
+
+  it("shows a passed trial as expected N, got M with its duration and cost", () => {
+    // AC-20, AC-21, plan A3: N counts must_find expectations, M counts kept findings.
+    expect(trialResultView(trial())).toEqual({
+      outcome: "passed",
+      counts: { expected: 1, got: 2 },
+      duration: "1.8s",
+      cost: "$0.0004",
+      error: null,
+    });
+  });
+
+  it("shows a failed trial", () => {
+    // AC-20, AC-21: the result says whether the trial passed or failed.
+    expect(trialResultView(trial({ pass: false })).outcome).toBe("failed");
+  });
+
+  it("shows an errored trial with its reason and without counts", () => {
+    const view = trialResultView(
+      trial({
+        status: "errored",
+        pass: null,
+        error: "Timed out after 5 minutes",
+        expectations: [],
+        kept_findings: [],
+        cost_usd: null,
+      }),
+    );
+    // AC-32: an errored trial keeps its reason and scored nothing, so it has no "expected N, got
+    // M"; an unknown cost is "—".
+    expect(view).toEqual({
+      outcome: "errored",
+      counts: null,
+      duration: "1.8s",
+      cost: "—",
+      error: "Timed out after 5 minutes",
+    });
   });
 });
 

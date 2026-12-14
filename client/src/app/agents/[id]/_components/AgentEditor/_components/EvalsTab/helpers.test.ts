@@ -1,14 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { EvalCaseListItem, EvalCaseResult, EvalRun } from "@devdigest/shared/contracts/eval";
-import {
-  activeRun,
-  caseChip,
-  expectationCounts,
-  metricCards,
-  passingCount,
-  runBlocker,
-  trialRowView,
-} from "./helpers";
+import type { EvalCaseListItem, EvalRun } from "@devdigest/shared/contracts/eval";
+import { caseChip, expectationCounts, metricCards, passingCount } from "./helpers";
 
 // ---- Fixtures ----
 
@@ -201,105 +193,5 @@ describe("passingCount", () => {
     ];
     // Design-05: "3 / 5 passing" counts passed cases out of all cases.
     expect(passingCount(cases)).toEqual({ passed: 2, total: 5 });
-  });
-});
-
-// ---- Starting a run (AC-28, AC-29, AC-35) ----
-
-describe("activeRun", () => {
-  it.each(["queued", "running"] as const)("finds the agent's %s run", (status) => {
-    const active = run("run-3", { status, progress: { done: 3, total: 8 } });
-    // AC-29, AC-35: a queued or running run is the agent's active run.
-    expect(activeRun([active, LATEST, PREVIOUS])).toBe(active);
-  });
-
-  it.each([
-    ["only finished runs", [LATEST, run("run-0", { status: "failed" })]],
-    ["no runs", []],
-    ["runs still loading", undefined],
-  ])("finds none with %s", (_name, runs) => {
-    // AC-29: without a queued or running run, nothing blocks a new run.
-    expect(activeRun(runs)).toBeNull();
-  });
-});
-
-describe("runBlocker", () => {
-  const ACTIVE = run("run-3", { status: "running" });
-
-  it.each([
-    ["no cases", 0, null, "no_cases"],
-    ["an active run", 2, ACTIVE, "run_active"],
-    ["no cases and an active run", 0, ACTIVE, "no_cases"],
-    ["cases and no active run", 1, null, null],
-  ] as const)("decides whether %s block a new run", (_name, caseCount, active, blocker) => {
-    // AC-28: no cases disables Run ("Add an eval case first"); AC-29: an active run blocks a new one.
-    expect(runBlocker(caseCount, active)).toBe(blocker);
-  });
-});
-
-// ---- Row trial run (AC-21) ----
-
-function trial(overrides: Partial<EvalCaseResult> = {}): EvalCaseResult {
-  return {
-    case_id: "case-1",
-    case_name: "stripe-key-leak",
-    case_deleted: false,
-    trial: 1,
-    status: "scored",
-    error: null,
-    expectations: [
-      { ...FIND, outcome: "found" },
-      { ...DONT_FLAG, outcome: "not_hit" },
-    ],
-    kept_findings: [],
-    dropped_findings: [],
-    pass: true,
-    cost_usd: 0.0004,
-    duration_ms: 1800,
-    ...overrides,
-  };
-}
-
-const KEPT = {
-  id: "f1",
-  severity: "CRITICAL" as const,
-  category: "security" as const,
-  title: "Hardcoded key",
-  file: "src/config.ts",
-  start_line: 11,
-  end_line: 11,
-  rationale: "A key is committed.",
-  confidence: 0.9,
-};
-
-describe("trialRowView", () => {
-  it("shows a passed trial as expected N, got M with duration and cost", () => {
-    const view = trialRowView(trial({ kept_findings: [KEPT, { ...KEPT, id: "f2" }] }));
-    // AC-21, plan A3: N counts must_find expectations, M counts kept findings.
-    expect(view).toEqual({
-      outcome: "passed",
-      expected: 1,
-      got: 2,
-      duration: "1.8s",
-      cost: "$0.0004",
-      error: null,
-    });
-  });
-
-  it("shows a failed trial", () => {
-    // AC-21: the row shows whether the trial passed or failed.
-    expect(trialRowView(trial({ pass: false })).outcome).toBe("failed");
-  });
-
-  it("shows an errored trial with its reason", () => {
-    const view = trialRowView(
-      trial({ status: "errored", pass: null, error: "Timed out after 5 minutes", cost_usd: null }),
-    );
-    // AC-32: an errored case-trial keeps its reason; an unknown cost is "—".
-    expect(view).toMatchObject({
-      outcome: "errored",
-      error: "Timed out after 5 minutes",
-      cost: "—",
-    });
   });
 });

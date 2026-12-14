@@ -55,6 +55,7 @@
     "runEval": "Run eval",
     "runEvalTitle": "Run eval?",
     "runActive": "A run of this agent is already in progress",
+    "noCases": "Add an eval case first",
     "started": "Eval run started with {trials, plural, one {# trial} other {# trials}}",
     "loading": "Loading the agent dashboard…",
     "error": "Couldn’t load this agent’s dashboard",
@@ -70,6 +71,7 @@
       "grounding": "Citation accuracy"
     },
     "newCaseSet": "New case set",
+    "errored": "{count} errored",
     "noFinishedRun": "No finished run yet. Run evals to see metrics.",
     "trend": {
       "heading": "Metric trend",
@@ -159,16 +161,7 @@
       "errored": "Trial run errored",
       "label": "trial",
       "summary": "expected {expected}, got {got} · {duration} · {cost}",
-      "expectations": "Expectations",
-      "keptFindings": "Kept findings",
-      "droppedFindings": "Dropped findings",
-      "none": "None",
-      "outcomes": {
-        "found": "found",
-        "missed": "missed",
-        "hit": "hit",
-        "not_hit": "not hit"
-      }
+      "summaryErrored": "{duration} · {cost}"
     },
     "stored": {
       "label": "Latest stored run",
@@ -196,6 +189,7 @@
       "passed": "Passed case-trials"
     },
     "newCaseSet": "New case set",
+    "errored": "{count} errored",
     "noFinishedRun": "No finished run yet. Run evals to see metrics.",
     "loadingMetrics": "Loading eval metrics…",
     "metricsError": "Couldn’t load the eval metrics.",
@@ -223,7 +217,6 @@
       "not_run": "not run"
     },
     "edit": "Edit {name}",
-    "trials": "Trials",
     "runEvals": "Run evals",
     "blocked": {
       "no_cases": "Add an eval case first",
@@ -243,7 +236,8 @@
       "passed": "passed",
       "failed": "failed",
       "errored": "errored",
-      "summary": "expected {expected}, got {got} · {duration} · {cost}"
+      "summary": "expected {expected}, got {got} · {duration} · {cost}",
+      "summaryErrored": "{duration} · {cost}"
     },
     "delete": "Delete {name}",
     "deleteConfirm": "Delete the eval case “{name}”? Runs that used it keep their results."

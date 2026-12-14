@@ -26,6 +26,7 @@ function point(id: string, overrides: Partial<EvalTrendPoint> = {}): EvalTrendPo
     agent_version: 7,
     skills_changed_since_same_version: false,
     cost_usd: 0.23,
+    cost_partial: false,
     trials: 1,
     ...overrides,
   };
@@ -282,5 +283,13 @@ describe("trendPointFacts", () => {
     );
     // AC-47, AC-65: the asterisk applies in the tooltip too; an unknown cost is "—".
     expect(facts).toMatchObject({ version: "v7*", skillsChanged: true, cost: "—" });
+  });
+
+  it.each([
+    [true, "$0.23 (partial)"],
+    [false, "$0.23"],
+  ])("marks the cost as partial when cost_partial is %s", (partial, cost) => {
+    // AC-43: a run with a case-trial of unknown cost shows its cost as "(partial)".
+    expect(trendPointFacts(point("run-1", { cost_partial: partial }), "UTC").cost).toBe(cost);
   });
 });

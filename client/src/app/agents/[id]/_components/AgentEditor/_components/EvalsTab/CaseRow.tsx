@@ -5,10 +5,11 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 import type { EvalCaseListItem } from "@devdigest/shared/contracts/eval";
 import { Icon } from "@devdigest/ui";
-import { useDeleteEvalCase, useTrialSavedEvalCase } from "@/lib/hooks/evals";
+import { useDeleteEvalCase } from "@/lib/hooks/evals";
 import { caseChip, expectationCounts } from "./helpers";
 import { s } from "./styles";
 import { TrialLine } from "./TrialLine";
+import type { CaseTrials } from "./useCaseTrials";
 
 const RESULT_ICON = {
   passed: Icon.CheckCircle,
@@ -18,21 +19,22 @@ const RESULT_ICON = {
 } as const;
 
 /** AC-57: a case's name, expectation summary, severity · category chip and result in the latest
-    finished run, with play (AC-21), edit and delete (AC-19). The row keeps its trial result while
-    the tab is open. All case text is plain text (EP Untrusted inputs). */
-export function CaseRow({ agentId, item }: { agentId: string; item: EvalCaseListItem }) {
+    finished run, with play (AC-21), edit and delete (AC-19). Its trial result comes from `trials`,
+    which the agent editor keeps until the user leaves the page. All case text is plain text (EP
+    Untrusted inputs). */
+export function CaseRow({
+  agentId,
+  item,
+  trials,
+}: {
+  agentId: string;
+  item: EvalCaseListItem;
+  trials: CaseTrials;
+}) {
   const t = useTranslations("eval.evalsTab");
   const ResultIcon = RESULT_ICON[item.latest_result];
   const latest = t("latest.label", { result: t(`latest.${item.latest_result}`) });
-  const trial = useTrialSavedEvalCase();
-  // `isPending` reaches the button a tick late; a second click must not start a second trial.
-  const trialSent = useRef(false);
-
-  function runTrial() {
-    if (trialSent.current) return;
-    trialSent.current = true;
-    trial.mutate(item.id, { onSettled: () => (trialSent.current = false) });
-  }
+  const trialRunning = trials.running.has(item.id);
 
   return (
     <li aria-label={item.name} style={s.row}>
@@ -44,14 +46,14 @@ export function CaseRow({ agentId, item }: { agentId: string; item: EvalCaseList
         <span style={s.rowMeta}>
           <ExpectationSummary item={item} /> · {latest}
         </span>
-        <TrialLine running={trial.isPending} result={trial.data} />
+        <TrialLine running={trialRunning} result={trials.results.get(item.id)} />
       </div>
       <CaseChip item={item} />
       <CaseActions
         agentId={agentId}
         item={item}
-        trialRunning={trial.isPending}
-        onTrial={runTrial}
+        trialRunning={trialRunning}
+        onTrial={() => trials.run(item.id)}
       />
     </li>
   );
@@ -75,10 +77,18 @@ function CaseActions({
   const editLabel = t("edit", { name: item.name });
   const deleteLabel = t("delete", { name: item.name });
 
+  // `isPending` reaches the button a tick late; a second click must not send a second delete.
+  const deleting = useRef(false);
+
   function deleteCase() {
-    if (remove.isPending) return;
+    if (deleting.current) return;
     if (!window.confirm(t("deleteConfirm", { name: item.name }))) return;
-    remove.mutate(item.id);
+    deleting.current = true;
+    remove.mutate(item.id, {
+      onSettled: () => {
+        deleting.current = false;
+      },
+    });
   }
 
   return (

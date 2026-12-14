@@ -2,7 +2,11 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentListItem } from "@devdigest/shared";
-import type { EvalAgentDashboard, EvalTrendPoint } from "@devdigest/shared/contracts/eval";
+import type {
+  EvalAgentDashboard,
+  EvalCaseListItem,
+  EvalTrendPoint,
+} from "@devdigest/shared/contracts/eval";
 import evalMessages from "../../../../../messages/en/eval.json";
 import { evalRun, renderWithApp, stubApi } from "../test-support";
 import { AgentDashboard } from "./AgentDashboard";
@@ -74,6 +78,7 @@ function point(id: string, overrides: Partial<EvalTrendPoint> = {}): EvalTrendPo
     agent_version: 7,
     skills_changed_since_same_version: false,
     cost_usd: 0.23,
+    cost_partial: false,
     trials: 1,
     ...overrides,
   };
@@ -94,15 +99,34 @@ function dashboard(overrides: Partial<EvalAgentDashboard> = {}): EvalAgentDashbo
   };
 }
 
+const CASE: EvalCaseListItem = {
+  id: "case-1",
+  agent_id: "agent-1",
+  name: "stripe-key-leak",
+  input_diff: "diff --git a/x b/x",
+  pr_title: "",
+  pr_description: "",
+  expectations: [],
+  expect_no_findings: true,
+  notes: null,
+  source_finding_id: null,
+  source: null,
+  created_at: "2026-12-01T00:00:00.000Z",
+  updated_at: "2026-12-01T00:00:00.000Z",
+  latest_result: "passed",
+};
+
 const AGENTS_PATH = "GET /agents";
+const CASES_PATH = "GET /agents/agent-1/eval-cases";
 const DASHBOARD_PATH = "GET /agents/agent-1/eval-dashboard";
 const ESTIMATE_PATH = "GET /agents/agent-1/eval-runs/estimate";
 const START_PATH = "POST /agents/agent-1/eval-runs";
 
-function reads(board: EvalAgentDashboard = dashboard()) {
+function reads(board: EvalAgentDashboard = dashboard(), cases: EvalCaseListItem[] = [CASE]) {
   return {
     [AGENTS_PATH]: () => Response.json(AGENTS),
     [DASHBOARD_PATH]: () => Response.json(board),
+    [CASES_PATH]: () => Response.json(cases),
   };
 }
 
@@ -193,6 +217,17 @@ describe("agent dashboard", () => {
     // AC-67: no previous finished run with the same dataset and scoring rule versions.
     expect(await screen.findByRole("group", { name: "Recall" })).toHaveTextContent(
       "82%New case set",
+    );
+  });
+
+  it("shows the errored case-trials of the latest finished run with the metrics (AC-32)", async () => {
+    const latest = evalRun("run-2", { metrics: { ...LATEST.metrics, case_trials_errored: 2 } });
+    stubApi(reads(dashboard({ latest, runs: [latest, PREVIOUS] })));
+    renderDashboard();
+
+    // AC-32: errored case-trials are counted apart from the scored ones and shown with the run.
+    expect(await screen.findByRole("region", { name: "Latest results" })).toHaveTextContent(
+      "2 errored",
     );
   });
 
@@ -397,5 +432,19 @@ describe("Run eval", () => {
     const runEval = screen.getByRole("button", { name: "Run eval" });
     expect(runEval).toBeDisabled();
     expect(runEval).toHaveAccessibleDescription("A run of this agent is already in progress");
+  });
+
+  it("is disabled with its hint when the agent has no eval case (AC-28)", async () => {
+    const api = stubApi(reads(dashboard(), []));
+    renderDashboard();
+
+    await screen.findByRole("group", { name: "Recall" });
+    // AC-28: without cases, Run eval is disabled with "Add an eval case first".
+    const runEval = screen.getByRole("button", { name: "Run eval" });
+    await waitFor(() => expect(runEval).toHaveAccessibleDescription("Add an eval case first"));
+    expect(runEval).toBeDisabled();
+    // Nothing is started.
+    fireEvent.click(runEval);
+    expect(api.requests().filter((request) => !request.startsWith("GET"))).toEqual([]);
   });
 });

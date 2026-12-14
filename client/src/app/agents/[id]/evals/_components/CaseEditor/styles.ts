@@ -156,15 +156,6 @@ export const s = {
     fontSize: 13,
   }),
   resultHead: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 },
-  resultList: {
-    margin: 0,
-    paddingLeft: 18,
-    display: "flex",
-    flexDirection: "column",
-    gap: 4,
-    overflowWrap: "anywhere",
-  } satisfies CSSProperties,
-  sectionTitle: { fontSize: 12, fontWeight: 600, color: "var(--text-secondary)" },
   footer: {
     display: "flex",
     flexWrap: "wrap",

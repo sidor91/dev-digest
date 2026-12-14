@@ -54,6 +54,7 @@ export const s = {
     }) satisfies CSSProperties,
   bannerIcon: (tone: "warn" | "crit") =>
     ({ color: `var(--${tone})`, flex: "0 0 auto" }) satisfies CSSProperties,
+  metricsSection: { display: "flex", flexDirection: "column", gap: 8 } satisfies CSSProperties,
   cards: {
     display: "grid",
     gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",

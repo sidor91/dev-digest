@@ -1,5 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Agent } from "@devdigest/shared";
@@ -186,7 +187,13 @@ function tabReads(cases: EvalCaseListItem[], board: EvalAgentDashboard = dashboa
   };
 }
 
-function renderTab() {
+/** The agent editor as the agent page uses it: the chosen tab is the page's state. */
+function EditorWithTabs() {
+  const [tab, setTab] = useState("evals");
+  return <AgentEditor agent={AGENT} tab={tab} onTab={setTab} />;
+}
+
+function renderTab(ui = <AgentEditor agent={AGENT} tab="evals" onTab={() => {}} />) {
   const client = createAppQueryClient();
   client.setDefaultOptions({ queries: { retry: false } });
   return render(
@@ -196,9 +203,7 @@ function renderTab() {
         timeZone="UTC"
         messages={{ agents: agentsMessages, eval: evalMessages }}
       >
-        <ToastProvider>
-          <AgentEditor agent={AGENT} tab="evals" onTab={() => {}} />
-        </ToastProvider>
+        <ToastProvider>{ui}</ToastProvider>
       </NextIntlClientProvider>
     </QueryClientProvider>,
   );
@@ -274,6 +279,17 @@ describe("Evals tab", () => {
       "82%New case set",
     );
     expect(card("Passed case-trials")).toHaveTextContent("17/20New case set");
+  });
+
+  it("shows the errored case-trials of the latest finished run on its card (AC-32)", async () => {
+    const latest = run("run-2", { metrics: { ...LATEST.metrics, case_trials_errored: 2 } });
+    stubApi(tabReads([STRIPE], dashboard({ latest, runs: [latest, PREVIOUS] })));
+    renderTab();
+
+    // AC-32: errored case-trials are counted apart from the scored ones and shown with the run.
+    expect(await screen.findByRole("group", { name: "Passed case-trials" })).toHaveTextContent(
+      "2 errored",
+    );
   });
 
   it("asks to run evals when the agent has no finished run", async () => {
@@ -515,6 +531,57 @@ describe("the row play icon", () => {
     // AC-21: only the trial request is sent; nothing is stored in runs.
     expect(api.requests().filter((request) => !request.startsWith("GET"))).toEqual([TRIAL_PATH]);
   });
+
+  it("keeps the trial result after a switch to another editor tab and back (AC-21)", async () => {
+    stubApi({
+      ...tabReads([STRIPE, CLEAN]),
+      [`GET /providers/${AGENT.provider}/models`]: () => Response.json([]),
+      [TRIAL_PATH]: () => Response.json(TRIAL),
+    });
+    renderTab(<EditorWithTabs />);
+
+    const row = await screen.findByRole("listitem", { name: STRIPE.name });
+    fireEvent.click(within(row).getByRole("button", { name: `Run ${STRIPE.name} as a trial` }));
+    await within(row).findByRole("status", { name: "Trial result" });
+    fireEvent.click(screen.getByRole("button", { name: "Config" }));
+    fireEvent.click(screen.getByRole("button", { name: "Evals" }));
+
+    // AC-21: the trial result stays in the row until the user leaves the page.
+    const back = await screen.findByRole("listitem", { name: STRIPE.name });
+    expect(within(back).getByRole("status", { name: "Trial result" })).toHaveTextContent(
+      "expected 1, got 1 · 1.8s · $0.0004",
+    );
+  });
+});
+
+describe("an errored row trial", () => {
+  it("shows its reason, duration and cost without expected and got counts (AC-21, AC-32)", async () => {
+    stubApi({
+      ...tabReads([STRIPE]),
+      [TRIAL_PATH]: () =>
+        Response.json({
+          ...TRIAL,
+          status: "errored",
+          error: "No API key for openrouter",
+          expectations: [],
+          kept_findings: [],
+          pass: null,
+          cost_usd: null,
+        }),
+    });
+    renderTab();
+
+    const row = await screen.findByRole("listitem", { name: STRIPE.name });
+    fireEvent.click(within(row).getByRole("button", { name: `Run ${STRIPE.name} as a trial` }));
+
+    const result = await within(row).findByRole("status", { name: "Trial result" });
+    // AC-32: an errored trial says so and gives its reason.
+    expect(result).toHaveTextContent("errored");
+    expect(result).toHaveTextContent("No API key for openrouter");
+    // It scored nothing, so it shows the duration and cost but no "expected N, got M".
+    expect(result).toHaveTextContent("1.8s · —");
+    expect(result).not.toHaveTextContent("expected");
+  });
 });
 
 // ---- AC-19: delete a case ----
@@ -548,6 +615,24 @@ describe("deleting a case", () => {
     );
     expect(caseRow(CLEAN.name)).toBeInTheDocument();
     expect(api.requests()).toContain(DELETE_PATH);
+  });
+
+  it("sends one delete for a double click", async () => {
+    const api = stubApi({
+      ...tabReads([STRIPE, CLEAN]),
+      [DELETE_PATH]: () => Response.json({ ok: true }),
+    });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    renderTab();
+
+    const row = await screen.findByRole("listitem", { name: STRIPE.name });
+    const remove = within(row).getByRole("button", { name: `Delete ${STRIPE.name}` });
+    fireEvent.click(remove);
+    fireEvent.click(remove);
+
+    // A second click before the button disables must not send a second delete.
+    await waitFor(() => expect(api.requests()).toContain(DELETE_PATH));
+    expect(api.requests().filter((request) => request === DELETE_PATH)).toHaveLength(1);
   });
 
   it("keeps the case when the user cancels (AC-19)", async () => {

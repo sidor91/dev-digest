@@ -8,17 +8,20 @@ import { RunHistory } from "@/components/evals";
 import { useAgentEvalDashboard, useEvalCases } from "@/lib/hooks/evals";
 import { CaseRow } from "./CaseRow";
 import { ActiveRun } from "./ActiveRun";
-import { activeRun, passingCount, runBlocker } from "./helpers";
+import { activeRun } from "@/components/evals/helpers";
+import { passingCount } from "./helpers";
 import { MetricsSection } from "./MetricCards";
 import { RunControls } from "./RunControls";
 import { s } from "./styles";
+import type { CaseTrials } from "./useCaseTrials";
 
 /** The Evals tab shows the history of the last 30 days (plan A5). */
 const HISTORY_DAYS = 30;
 
 /** Agent editor tab (EP AC-57): the latest finished run's metrics, the agent's eval cases with
-    their actions, "Run evals", and the run history with comparison. */
-export function EvalsTab({ agentId }: { agentId: string }) {
+    their actions, "Run evals", and the run history with comparison. `trials` holds the row trials
+    (`useCaseTrials`) above the editor's tabs, so they outlive a tab switch (AC-21). */
+export function EvalsTab({ agentId, trials }: { agentId: string; trials: CaseTrials }) {
   const cases = useEvalCases(agentId);
   const board = useAgentEvalDashboard(agentId, HISTORY_DAYS);
   const active = activeRun(board.data?.runs);
@@ -27,7 +30,7 @@ export function EvalsTab({ agentId }: { agentId: string }) {
     <div style={s.tab}>
       <MetricsSection agentId={agentId} board={board} />
       {active && <ActiveRun run={active} />}
-      <CasesSection agentId={agentId} cases={cases} active={active} />
+      <CasesSection agentId={agentId} cases={cases} runs={board.data?.runs} trials={trials} />
       <RunHistory runs={board.data?.runs} />
     </div>
   );
@@ -43,16 +46,17 @@ interface CasesState {
 function CasesSection({
   agentId,
   cases,
-  active,
+  runs,
+  trials,
 }: {
   agentId: string;
   cases: CasesState;
-  active: EvalRun | null;
+  runs: readonly EvalRun[] | undefined;
+  trials: CaseTrials;
 }) {
   const t = useTranslations("eval.evalsTab");
   const passing = cases.data && cases.data.length > 0 ? passingCount(cases.data) : null;
   const newCaseHref = `/agents/${encodeURIComponent(agentId)}/evals/new`;
-  const blocker = runBlocker(cases.data?.length ?? 0, active);
 
   return (
     <section aria-label={t("casesRegion")} style={s.section}>
@@ -60,19 +64,27 @@ function CasesSection({
         <h2 style={s.heading}>{t("casesHeading")}</h2>
         {passing && <span style={s.passing}>{t("passing", passing)}</span>}
         <div style={s.actions}>
-          <RunControls agentId={agentId} ready={cases.data !== undefined} blocker={blocker} />
+          <RunControls agentId={agentId} caseCount={cases.data?.length} runs={runs} />
           <Link href={newCaseHref} style={s.primaryLink}>
             <Icon.Plus size={14} aria-hidden />
             {t("newCase")}
           </Link>
         </div>
       </div>
-      <CasesBody agentId={agentId} cases={cases} />
+      <CasesBody agentId={agentId} cases={cases} trials={trials} />
     </section>
   );
 }
 
-function CasesBody({ agentId, cases }: { agentId: string; cases: CasesState }) {
+function CasesBody({
+  agentId,
+  cases,
+  trials,
+}: {
+  agentId: string;
+  cases: CasesState;
+  trials: CaseTrials;
+}) {
   const t = useTranslations("eval.evalsTab");
   if (cases.isError) {
     return (
@@ -96,7 +108,7 @@ function CasesBody({ agentId, cases }: { agentId: string; cases: CasesState }) {
   return (
     <ul aria-label={t("casesRegion")} style={s.list}>
       {cases.data.map((item) => (
-        <CaseRow key={item.id} agentId={agentId} item={item} />
+        <CaseRow key={item.id} agentId={agentId} item={item} trials={trials} />
       ))}
     </ul>
   );

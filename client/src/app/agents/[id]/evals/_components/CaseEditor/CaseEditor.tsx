@@ -102,7 +102,13 @@ export function CaseEditor({
 
   function handleRun() {
     if (!blockers.canRun || sending.current) return;
-    trial.mutate(caseInputOf(form), { onError: showRejection });
+    sending.current = true;
+    trial.mutate(caseInputOf(form), {
+      onError: showRejection,
+      onSettled: () => {
+        sending.current = false;
+      },
+    });
   }
 
   return (

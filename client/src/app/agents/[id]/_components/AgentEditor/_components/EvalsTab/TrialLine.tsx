@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import type { EvalCaseResult } from "@devdigest/shared/contracts/eval";
-import { trialRowView } from "./helpers";
+import { trialResultView } from "@/components/evals/helpers";
 import { s } from "./styles";
 
 /** AC-21: a row's trial: "Running…" while it runs, then the result with the "trial" label. The
@@ -17,20 +17,17 @@ export function TrialLine({
   const t = useTranslations("eval.evalsTab.trial");
   if (running) return <span style={s.trialLine}>{t("running")}</span>;
   if (!result) return null;
-  const view = trialRowView(result);
+  const view = trialResultView(result);
+  const { duration, cost } = view;
+  const summary = view.counts
+    ? t("summary", { ...view.counts, duration, cost })
+    : t("summaryErrored", { duration, cost });
 
   return (
     <span role="status" aria-label={t("region")} style={s.trialLine}>
       <span style={s.trialLabel}>{t("label")}</span>
       <strong style={s.trialOutcome(view.outcome)}>{t(view.outcome)}</strong>
-      <span>
-        {t("summary", {
-          expected: view.expected,
-          got: view.got,
-          duration: view.duration,
-          cost: view.cost,
-        })}
-      </span>
+      <span>{summary}</span>
       {view.error && <span style={s.trialError}>{view.error}</span>}
     </span>
   );

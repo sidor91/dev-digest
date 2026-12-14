@@ -3,10 +3,13 @@
 export { CompareRunsDialog } from "./CompareRunsDialog";
 export { PromoteConfirm } from "./PromoteConfirm";
 export { RunDetailDialog } from "./RunDetailDialog";
+export { RunEvalButton, type RunEvalTexts } from "./RunEvalButton";
 export { RunEvalsConfirm, type RunEvalsConfirmProps } from "./RunEvalsConfirm";
 export { RunHistory } from "./RunHistory";
 export { RunStatusBadge } from "./RunStatusBadge";
 export { RunVersion } from "./RunVersion";
+export { TrialsSelect } from "./TrialsSelect";
+export { useStartRunConfirm } from "./useStartRunConfirm";
 export {
   datasetLabel,
   estimateCost,

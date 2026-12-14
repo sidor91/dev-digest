@@ -7,7 +7,8 @@ import { s } from "./styles";
 /** EP AC-22: the trial counts a run can use; the default is 1. */
 const TRIAL_COUNTS = [1, 2, 3, 4, 5] as const;
 
-/** The trial count chosen before "Run eval" or "Run all agents"; the confirmation shows it. */
+/** The trial count chosen before "Run evals", "Run eval" or "Run all agents"; the confirmation
+    shows it. */
 export function TrialsSelect({
   value,
   onChange,

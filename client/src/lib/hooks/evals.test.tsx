@@ -186,6 +186,7 @@ function overview(overrides: Partial<EvalDashboardOverview> = {}): EvalDashboard
         model: "openai/gpt-4.1-mini",
         enabled: true,
         latest: run(),
+        latest_finished: run(),
         recall_trend: [0.5],
       },
     ],

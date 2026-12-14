@@ -9,13 +9,12 @@ import type {
 } from "@devdigest/shared/contracts/eval";
 import {
   datasetLabel,
-  deltaTone,
-  formatCost,
-  formatPointsDelta,
   formatRate,
+  formatRunCost,
   formatStartTime,
+  metricChange,
   versionLabel,
-  type DeltaTone,
+  type MetricChange,
 } from "@/components/evals/helpers";
 import { DEFAULT_EVAL_PERIOD_DAYS, type EvalPeriodDays } from "@/lib/hooks/evals";
 import { sparklineValues } from "../helpers";
@@ -40,8 +39,6 @@ export function dashboardHref(agentId: string, search: URLSearchParams, days: nu
 
 // ---- Metric cards (AC-61, AC-67) ----
 
-export type MetricChange = { kind: "new" } | { kind: "delta"; text: string; tone: DeltaTone };
-
 export interface MetricCardView {
   key: DashboardMetric;
   value: string;
@@ -64,11 +61,6 @@ const METRICS: {
   },
 ];
 
-function change(latest: number | null, previous: number | null): MetricChange {
-  const delta = latest === null || previous === null ? null : latest - previous;
-  return { kind: "delta", text: formatPointsDelta(delta), tone: deltaTone(delta, true) };
-}
-
 /** AC-61, AC-67: the latest finished run's recall, precision and grounding pass rate, each with
     its change in whole points against the previous run with the same dataset and scoring rule
     versions (the server's `previous_comparable`), or "New case set" without one; null without a
@@ -79,7 +71,7 @@ export function metricCardViews(board: EvalAgentDashboard): MetricCardView[] | n
   return METRICS.map(({ key, ofRun, ofPoint }) => ({
     key,
     value: formatRate(ofRun(latest.metrics)),
-    change: previous ? change(ofRun(latest.metrics), ofRun(previous.metrics)) : { kind: "new" },
+    change: metricChange(latest, previous, ofRun),
     trend: sparklineValues(trend.map(ofPoint)),
   }));
 }
@@ -177,7 +169,7 @@ export interface TrendPointFacts {
 }
 
 /** AC-65: what the tooltip of a point shows: start time, model, agent version (with the asterisk
-    of AC-47), dataset version label, cost and trial count. */
+    of AC-47), dataset version label, cost ("(partial)" per AC-43) and trial count. */
 export function trendPointFacts(point: EvalTrendPoint, timeZone?: string): TrendPointFacts {
   const skillsChanged = point.skills_changed_since_same_version;
   return {
@@ -189,7 +181,7 @@ export function trendPointFacts(point: EvalTrendPoint, timeZone?: string): Trend
     }),
     skillsChanged,
     dataset: datasetLabel(point.dataset_version),
-    cost: formatCost(point.cost_usd),
+    cost: formatRunCost(point),
     trials: point.trials,
   };
 }

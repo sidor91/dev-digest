@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 import type { EvalAgentDashboard } from "@devdigest/shared/contracts/eval";
 import { ErrorState, Icon, Skeleton } from "@devdigest/ui";
+import { erroredCount } from "@/components/evals/helpers";
 import { metricCards, type MetricCardView } from "./helpers";
 import { s } from "./styles";
 
@@ -52,16 +53,23 @@ function MetricsBody({ board }: { board: DashboardState }) {
   }
   const { latest, previous_comparable: previous } = board.data;
   if (!latest) return <p style={s.muted}>{t("noFinishedRun")}</p>;
+  // AC-32: the errored case-trials are shown on the passed case-trials card.
+  const errored = erroredCount(latest.metrics);
+  const erroredNote = errored === null ? undefined : t("errored", { count: errored });
   return (
     <div style={s.cards}>
       {metricCards(latest, previous).map((view) => (
-        <MetricCard key={view.key} view={view} />
+        <MetricCard
+          key={view.key}
+          view={view}
+          note={view.key === "passed" ? erroredNote : undefined}
+        />
       ))}
     </div>
   );
 }
 
-function MetricCard({ view }: { view: MetricCardView }) {
+function MetricCard({ view, note }: { view: MetricCardView; note?: string }) {
   const t = useTranslations("eval.evalsTab");
   const label = t(`metrics.${view.key}`);
   return (
@@ -79,6 +87,7 @@ function MetricCard({ view }: { view: MetricCardView }) {
           </span>
         )}
       </div>
+      {note && <span style={s.newCaseSet}>{note}</span>}
     </div>
   );
 }
