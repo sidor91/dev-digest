@@ -41,7 +41,9 @@ vi.mock("vitest", async (importOriginal) => {
   };
 });
 
-const JUDGE_PASS = JSON.stringify({ results: [{ practice: "p", passed: true, evidence: "quote" }] });
+/** A judge reply that passes every practice of the case; a practice without a verdict fails. */
+const judgePass = (c: QualityCase) =>
+  JSON.stringify({ results: (c.practices ?? []).map((practice) => ({ practice, passed: true, evidence: "quote" })) });
 
 /** The case-trial body that runSkillCases registers for one case. */
 function caseTrial(c: QualityCase): () => Promise<void> {
@@ -65,7 +67,7 @@ describe("runSkillCases grounding gate", () => {
     async (_name, c) => {
       // The answer names every grounding substring except the last one.
       const answer = (c.grounding ?? []).slice(0, -1).join("\n");
-      sdk.replies.push(answer, JUDGE_PASS);
+      sdk.replies.push(answer, judgePass(c));
       // The case has a grounding gate and this answer does not pass it.
       expect(patternMatch(answer, c.grounding ?? [])).toBeLessThan(1);
 
@@ -80,7 +82,7 @@ describe("runSkillCases grounding gate", () => {
 
   it("calls the judge with the case's practices once the answer names every grounding substring", async () => {
     const c = cases[0]!;
-    sdk.replies.push((c.grounding ?? []).join("\n"), JUDGE_PASS);
+    sdk.replies.push((c.grounding ?? []).join("\n"), judgePass(c));
 
     const trial = caseTrial(c);
 

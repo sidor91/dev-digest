@@ -64,7 +64,8 @@ the artifact → measured lift). All three read the same persisted `results/reco
   cheap first tier: don't pay the judge for what a substring settles. When a case has a `grounding`
   gate it runs first and must equal `1.0`; the judge is skipped if it fails (cheap-tier economy).
 - `llmJudge(output, practices)` — one structured `query()` → strict JSON, binary PASS/FAIL per
-  practice, PASS only with a verbatim evidence quote (the LLM Message Pattern). The judge defaults
+  practice, PASS only with a verbatim evidence quote (the LLM Message Pattern). The score is the
+  passed share of the case's practices; a practice the judge left out counts as FAIL. The judge defaults
   to a **stronger family** (`EVAL_JUDGE_MODEL=claude-sonnet-5`) than the task (`claude-haiku-4-5`)
   to soften single-model self-preference. On a shared subscription families still overlap — the
   real mitigations are *blind + binary + verbatim evidence*.
@@ -91,7 +92,7 @@ asserts on. So under `openrouter`:
   `ANTHROPIC_BASE_URL`. This works out-of-the-box only with `anthropic/*` slugs (the Skin). Cheap
   **non-Anthropic** models here need a LiteLLM translating proxy — **now bundled** under
   `evals/proxy/`. Start it (`pnpm proxy:up`) and point `OPENROUTER_BASE_URL` at it
-  (`http://localhost:4000`). See [Running tool tiers on cheap models](#running-tool-tiers-on-cheap-models-litellm-proxy).
+  (`http://localhost:4000`). See [The OpenRouter engine](#the-openrouter-engine--running-every-tier-incl-tool-tiers-on-cheap-models).
 
 The default (`subscription`) path is untouched — the dispatcher only diverges when
 `EVAL_BACKEND=openrouter`.
@@ -279,7 +280,7 @@ src/
   records/
     record.ts           # record() → results/records.jsonl + full output to results/outputs/<run>/<slug>.md
     stats.ts            # pure: calcStats(), loadRecords(), aggregate(), byConfig(), computeFlags()
-    stats.test.ts       # the only non-model unit tests — the statistics math
+    stats.test.ts       # unit test of the statistics math (no model)
     benchmark.ts        # eval:benchmark CLI (with vs without artifact)
   trend-reporter.ts     # vitest reporter: pass/fail rows → results/history.jsonl
   compare.ts            # eval:compare — run-flip view over history.jsonl
@@ -295,12 +296,12 @@ src/
 
 ## Case layout — where your tests, prompts, and fixtures live
 
-> The package ships with **one real case set**, `skills/onion-architecture/` (see
-> [Onion-architecture skill cases](#onion-architecture-skill-cases)); `agents/` and `workflow/` are
-> yours to fill. The other names below (`architecture-reviewer`, …) are **illustrations of the
-> format only**, not files in the repo. Create your own with `pnpm eval:scaffold`.
+> The package ships these case sets: `skills/onion-architecture/` (see
+> [Onion-architecture skill cases](#onion-architecture-skill-cases)), `skills/unit-testing/`,
+> `agents/architecture-reviewer/`, `agents/test-writer/`, and `workflow/` (the review-workflow
+> cases). Add your own with `pnpm eval:scaffold`.
 
-You bring your own skills/agents, so **you scaffold cases, not hand-copy files**:
+Scaffold new cases instead of hand-copying files:
 
 ```bash
 pnpm eval:scaffold                 # list every skill/agent in .claude and whether it has evals
@@ -477,7 +478,7 @@ pnpm eval:skills         # just skills/
 pnpm eval:agents         # just agents/
 pnpm eval:workflow       # just workflow/
 pnpm vitest run skills/onion-architecture       # one artifact
-pnpm vitest run src/records/stats.test.ts       # the only non-model unit test (stats math)
+pnpm vitest run src/records/stats.test.ts       # one offline unit test (stats math); `pnpm exec vitest run src` runs all of them
 ```
 
 ### `eval:repeat` — stability of one thing
@@ -510,7 +511,7 @@ improved, red = regressed, dim = unchanged. A practice on one side only renders 
 
 ```bash
 pnpm eval:benchmark <vitest pattern> [-n runs=5]
-pnpm eval:benchmark skills/engineering-insights -n 5    # a skill
+pnpm eval:benchmark skills/onion-architecture -n 5      # a skill
 pnpm eval:benchmark agents/architecture-reviewer -n 5   # an agent
 ```
 
@@ -609,7 +610,8 @@ Statistics semantics:
 - **Practice identity is the practice text.** Reword a practice and you start a new statistics
   series by design (a practice is a prompt; a reworded prompt is a different measurement). The
   record stores the case's own text even when the judge paraphrases it in its reply, as long as
-  the judge returns one verdict per practice.
+  the judge returns one verdict per practice. When the count differs, verdicts are matched by
+  exact practice text only, and a practice without a verdict is recorded as FAIL.
 - **A multi-run command counts only its own runs.** `eval:repeat` and `eval:benchmark` tag their
   runs with a `batch_id` (env `EVAL_BATCH`) and read back only records with that tag, so another
   session running evals at the same time does not leak into the summary. A plain `vitest run`

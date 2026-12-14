@@ -1,5 +1,6 @@
 /**
- * The only non-model tests in the package — pure statistics math on fixed arrays.
+ * Non-model test of the statistics math, on fixed arrays. Other offline unit tests sit beside the
+ * code they cover (`pnpm exec vitest run src` runs them all).
  *   pnpm vitest run src/records/stats.test.ts
  */
 

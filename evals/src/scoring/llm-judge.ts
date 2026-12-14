@@ -54,6 +54,21 @@ export function alignPractices(practices: string[], results: Verdict["results"])
 }
 
 /**
+ * One verdict per practice, in the case's order. A practice the judge returned no verdict for
+ * fails, so a judge that drops a practice cannot raise the score. Verdicts are matched by exact
+ * practice text; `alignPractices` has already keyed them by position when the counts agree.
+ * Verdicts that match no practice are discarded.
+ */
+function verdictPerPractice(practices: string[], results: Verdict["results"]): Verdict["results"] {
+  const unused = [...results];
+  return practices.map((practice) => {
+    const at = unused.findIndex((r) => r.practice === practice);
+    if (at === -1) return { practice, passed: false, evidence: "judge returned no verdict" };
+    return unused.splice(at, 1)[0]!;
+  });
+}
+
+/**
  * Judge an output against a list of practices. Model defaults to the stronger judge family.
  *
  * The judge runs on whatever model EVAL_JUDGE_MODEL selects — including cheap ones that
@@ -75,9 +90,9 @@ export async function llmJudge(output: string, practices: string[], model = EVAL
     results = parseVerdict(res.text);
   }
   if (!results) throw new Error(`judge returned no parseable JSON after retry: ${res.text.slice(0, 200)}`);
-  results = alignPractices(practices, results);
+  const scored = verdictPerPractice(practices, alignPractices(practices, results));
 
-  const total = results.length || 1;
-  const passed = results.filter((r) => r.passed).length;
-  return { results, passed, total, score: passed / total };
+  const total = practices.length || 1;
+  const passed = scored.filter((r) => r.passed).length;
+  return { results: scored, passed, total, score: passed / total };
 }
