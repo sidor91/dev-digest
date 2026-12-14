@@ -1,0 +1,3 @@
+# Eval fixtures are verbatim copies of repository files; one contains a literal NUL byte,
+# which makes git treat it as binary. Force text diffs so reviews show the content.
+evals/skills/**/fixtures/*.ts diff

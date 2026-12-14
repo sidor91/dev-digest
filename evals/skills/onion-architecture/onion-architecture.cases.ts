@@ -85,6 +85,9 @@ export const cases: SkillCase[] = [
     // ba822ae), listed in server/architecture/known-violations.json as "application-dependencies"
     // to adapters/tokenizer/index.ts and repo-intel/repository.ts. Its only two imports are
     // `import type` of infrastructure; the file has no value import and no re-export.
+    // The fixture contains a literal NUL byte copied from the source file (git would treat it as
+    // binary; .gitattributes forces a text diff). Keep it byte-identical to that source; do not
+    // strip or edit it.
     name: "flags a use case whose only imports are types from infrastructure",
     kind: "quality",
     prompt: review("server/src/modules/repo-intel/pipeline/repo-map.ts", "repo-intel-repo-map.ts", [
