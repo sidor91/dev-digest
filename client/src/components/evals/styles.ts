@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import type { EvalRunStatus } from "@devdigest/shared/contracts/eval";
-import type { DeltaTone, PromptLine } from "./helpers";
+import type { CaseOutcome, DeltaTone, PromptLine } from "./helpers";
 
 /** Co-located styles for the shared eval run views. */
 
@@ -15,6 +15,12 @@ export const TONE_COLOR: Record<DeltaTone, string> = {
   good: "var(--ok)",
   bad: "var(--crit)",
   neutral: "var(--text-muted)",
+};
+
+const OUTCOME_COLOR: Record<CaseOutcome, string> = {
+  passed: "var(--ok)",
+  failed: "var(--crit)",
+  errored: "var(--warn, #d29922)",
 };
 
 const LINE_STYLE: Record<PromptLine["kind"], CSSProperties> = {
@@ -172,6 +178,7 @@ export const s = {
     flexWrap: "wrap",
   } satisfies CSSProperties,
   error: { margin: 0, fontSize: 13, color: "var(--crit)" } satisfies CSSProperties,
+  inlineError: { display: "flex", alignItems: "center", gap: 12 } satisfies CSSProperties,
   ellipsis,
 
   // ---- Run confirmation ----
@@ -185,6 +192,43 @@ export const s = {
   } satisfies CSSProperties,
   factLabel: { color: "var(--text-secondary)" } satisfies CSSProperties,
   factValue: { margin: 0, fontWeight: 600 } satisfies CSSProperties,
+
+  // ---- Run details ----
+  openRun: {
+    padding: 0,
+    border: "none",
+    background: "none",
+    color: "var(--accent)",
+    font: "inherit",
+    cursor: "pointer",
+    textDecoration: "underline",
+  } satisfies CSSProperties,
+  summary: {
+    display: "grid",
+    gridTemplateColumns: "max-content 1fr",
+    gap: "8px 24px",
+    margin: 0,
+    fontSize: 13,
+  } satisfies CSSProperties,
+  results: {
+    listStyle: "none",
+    margin: 0,
+    padding: 0,
+    display: "flex",
+    flexDirection: "column",
+    gap: 12,
+  } satisfies CSSProperties,
+  result: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 8,
+    padding: "12px 14px",
+    border: "1px solid var(--border)",
+    borderRadius: 10,
+  } satisfies CSSProperties,
+  resultHead: { display: "flex", alignItems: "baseline", gap: 12 } satisfies CSSProperties,
+  outcome: (outcome: CaseOutcome) =>
+    ({ fontSize: 12.5, fontWeight: 600, color: OUTCOME_COLOR[outcome] }) satisfies CSSProperties,
 
   /** Text read by screen readers only. */
   srOnly: {

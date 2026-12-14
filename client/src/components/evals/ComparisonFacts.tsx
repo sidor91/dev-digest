@@ -7,60 +7,54 @@ import {
   comparisonWarnings,
   datasetLabel,
   deltaTone,
-  formatCost,
   formatCostDelta,
   formatCountDelta,
   formatPointsDelta,
   formatRate,
+  formatRunCost,
+  rateDeltas,
+  runRates,
+  type RunRates,
 } from "./helpers";
 import { RunVersion } from "./RunVersion";
 import { s } from "./styles";
 
-type Deltas = EvalComparison["deltas"];
-
 interface MetricRow {
   key: "recall" | "precision" | "grounding" | "invalidCitations" | "cost";
   value: (run: EvalRun) => string;
-  delta: (deltas: Deltas) => string;
+  delta: (comparison: EvalComparison) => string;
   /** The raw change, for its colour; a rate rise is good, more citations or cost is bad. */
-  raw: (deltas: Deltas) => number | null;
+  raw: (comparison: EvalComparison) => number | null;
   higherIsBetter: boolean;
 }
 
+/** A rate row: values and changes come from succeeded runs only (`runRates`, `rateDeltas`). */
+function rateRow(key: keyof RunRates): MetricRow {
+  return {
+    key,
+    value: (run) => formatRate(runRates(run)[key]),
+    delta: (comparison) => formatPointsDelta(rateDeltas(comparison)[key]),
+    raw: (comparison) => rateDeltas(comparison)[key],
+    higherIsBetter: true,
+  };
+}
+
 const METRICS: readonly MetricRow[] = [
-  {
-    key: "recall",
-    value: (run) => formatRate(run.metrics.recall),
-    delta: (d) => formatPointsDelta(d.recall),
-    raw: (d) => d.recall,
-    higherIsBetter: true,
-  },
-  {
-    key: "precision",
-    value: (run) => formatRate(run.metrics.precision),
-    delta: (d) => formatPointsDelta(d.precision),
-    raw: (d) => d.precision,
-    higherIsBetter: true,
-  },
-  {
-    key: "grounding",
-    value: (run) => formatRate(run.metrics.grounding_pass_rate),
-    delta: (d) => formatPointsDelta(d.grounding_pass_rate),
-    raw: (d) => d.grounding_pass_rate,
-    higherIsBetter: true,
-  },
+  rateRow("recall"),
+  rateRow("precision"),
+  rateRow("grounding"),
   {
     key: "invalidCitations",
     value: (run) => String(run.metrics.invalid_citations),
-    delta: (d) => formatCountDelta(d.invalid_citations),
-    raw: (d) => d.invalid_citations,
+    delta: ({ deltas }) => formatCountDelta(deltas.invalid_citations),
+    raw: ({ deltas }) => deltas.invalid_citations,
     higherIsBetter: false,
   },
   {
     key: "cost",
-    value: (run) => formatCost(run.cost_usd),
-    delta: (d) => formatCostDelta(d.cost_usd),
-    raw: (d) => d.cost_usd,
+    value: (run) => formatRunCost(run),
+    delta: ({ deltas }) => formatCostDelta(deltas.cost_usd),
+    raw: ({ deltas }) => deltas.cost_usd,
     higherIsBetter: false,
   },
 ];
@@ -87,8 +81,8 @@ export function MetricDeltas({ comparison }: { comparison: EvalComparison }) {
             <span style={s.metricOlder}>{metric.value(comparison.base)}</span>
             {" → "}
             <span style={s.metricNewer}>{metric.value(comparison.head)}</span>{" "}
-            <span style={s.delta(deltaTone(metric.raw(comparison.deltas), metric.higherIsBetter))}>
-              {metric.delta(comparison.deltas)}
+            <span style={s.delta(deltaTone(metric.raw(comparison), metric.higherIsBetter))}>
+              {metric.delta(comparison)}
             </span>
           </span>
         </div>
@@ -106,6 +100,7 @@ export function RunFacts({ comparison }: { comparison: EvalComparison }) {
     { key: "dataset", cell: (run) => datasetLabel(run.dataset_version) },
     { key: "scoringRule", cell: (run) => run.scoring_rule_version },
     { key: "trials", cell: (run) => String(run.trials) },
+    { key: "errored", cell: (run) => String(run.metrics.case_trials_errored) },
   ];
 
   return (

@@ -331,14 +331,6 @@ export function isLineHighlighted(row: DiffRow, selected: EvalExpectation | null
   return row.newLine >= selected.start_line && row.newLine <= selected.end_line;
 }
 
-// ---- Trial result (AC-20) ----
-
-/** A cost in US dollars; a cost under one cent keeps four decimals, an unknown cost is "—". */
-export function formatCost(usd: number | null): string {
-  if (usd === null) return "—";
-  return `$${usd > 0 && usd < 0.01 ? usd.toFixed(4) : usd.toFixed(2)}`;
-}
-
 // ---- Form content ----
 
 /** Content the editor opens with: a draft's case (its diff may be empty) or a saved case. */
@@ -375,10 +367,4 @@ export function caseFormOf(content: CaseContent): CaseForm {
 /** The body of a save or trial run; blank notes are sent as no notes. */
 export function caseInputOf(form: CaseForm): EvalCaseInput {
   return { ...form, notes: form.notes.trim() === "" ? null : form.notes };
-}
-
-/** "line 12" or "lines 12–14"; a missing or malformed number is "?". */
-export function formatLines(start: number, end: number): string {
-  const shown = (line: number) => (Number.isFinite(line) ? String(line) : "?");
-  return start === end ? `line ${shown(start)}` : `lines ${shown(start)}–${shown(end)}`;
 }

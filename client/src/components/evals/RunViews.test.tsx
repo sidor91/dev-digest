@@ -2,7 +2,13 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { EvalComparison, EvalRun } from "@devdigest/shared/contracts/eval";
+import type {
+  EvalCaseResult,
+  EvalComparison,
+  EvalFinding,
+  EvalRun,
+  EvalRunDetail,
+} from "@devdigest/shared/contracts/eval";
 import messages from "../../../messages/en/eval.json";
 import { createAppQueryClient } from "../../lib/providers";
 import { ToastProvider } from "../../lib/toast";
@@ -152,6 +158,66 @@ const SKILLS = [
   { id: "s3", name: "Logging", enabled: false, version: 1 },
 ];
 
+function finding(title: string, file: string, line: number): EvalFinding {
+  return {
+    id: title,
+    severity: "WARNING",
+    category: "security",
+    title,
+    file,
+    start_line: line,
+    end_line: line,
+    rationale: "",
+    confidence: 0.9,
+  };
+}
+
+function caseResult(overrides: Partial<EvalCaseResult> = {}): EvalCaseResult {
+  return {
+    case_id: "c1",
+    case_name: "stripe-key-leak",
+    case_deleted: false,
+    trial: 1,
+    status: "scored",
+    error: null,
+    expectations: [
+      { kind: "must_find", file: "src/config.ts", start_line: 11, end_line: 11, outcome: "found" },
+      { kind: "must_not_flag", file: "src/util.ts", start_line: 2, end_line: 4, outcome: "hit" },
+    ],
+    kept_findings: [finding("Hard-coded Stripe key", "src/config.ts", 11)],
+    dropped_findings: [
+      {
+        finding: finding("<i>Unused import</i>", "src/util.ts", 90),
+        reason: "Lines outside the diff",
+      },
+    ],
+    pass: true,
+    cost_usd: 0.01,
+    duration_ms: 1200,
+    ...overrides,
+  };
+}
+
+const DETAIL: EvalRunDetail = {
+  ...NEWER,
+  metrics: { ...NEWER.metrics, case_trials_errored: 1 },
+  results: [
+    caseResult({ case_deleted: true }),
+    caseResult({
+      case_id: "c2",
+      case_name: "<b>sql-injection</b>",
+      status: "errored",
+      error: "Timed out after 5 minutes",
+      expectations: [],
+      kept_findings: [],
+      dropped_findings: [],
+      pass: null,
+      cost_usd: null,
+    }),
+    caseResult({ case_id: "c3", case_name: "logging", trial: 2, pass: false }),
+  ],
+};
+
 // ---- Harness ----
 
 type Handler = (url: URL, init: RequestInit | undefined) => Response | Promise<Response>;
@@ -287,6 +353,39 @@ describe("RunHistory", () => {
     );
   });
 
+  it("marks a cost with an unknown case-trial cost as partial (AC-43)", () => {
+    stubApi({});
+    renderView(<RunHistory runs={[run("run-p", { cost_partial: true })]} />);
+    const [, row] = within(screen.getByRole("table", { name: "Run history" })).getAllByRole("row");
+
+    // AC-43: the cost carries its "partial" flag.
+    expect(cellsOf(row!)).toContain("$0.23 (partial)");
+  });
+
+  it("shows the number of errored case-trials next to the passed ones (AC-32)", () => {
+    stubApi({});
+    renderView(
+      <RunHistory
+        runs={[run("run-e", { metrics: { ...NEWER.metrics, case_trials_errored: 2 } })]}
+      />,
+    );
+    const [, row] = within(screen.getByRole("table", { name: "Run history" })).getAllByRole("row");
+
+    // AC-32: the run shows how many case-trials errored.
+    expect(cellsOf(row!)).toContain("17/20 · 2 errored");
+  });
+
+  it("shows no rates or passed case-trials for a run that did not succeed", () => {
+    stubApi({});
+    renderView(
+      <RunHistory runs={[run("run-f", { status: "failed", failure_reason: "Interrupted" })]} />,
+    );
+    const [, row] = within(screen.getByRole("table", { name: "Run history" })).getAllByRole("row");
+
+    // Metrics come from succeeded runs only: recall, precision, grounding and passed are "—".
+    expect(cellsOf(row!).slice(4, 8)).toEqual(["—", "—", "—", "—"]);
+  });
+
   it("enables Compare only with exactly two selected runs (AC-48)", () => {
     stubApi({});
     renderView(<RunHistory runs={[NEWER, OLDER, THIRD]} />);
@@ -325,6 +424,84 @@ describe("RunHistory", () => {
   });
 });
 
+// ---- Run details (AC-19, AC-32, AC-44, Edge cases) ----
+
+describe("RunDetailDialog", () => {
+  /** Opens the details of NEWER from the history. */
+  async function openDetails(detail: Response | (() => Response) = () => Response.json(DETAIL)) {
+    const api = stubApi({
+      "GET /eval-runs/run-b": typeof detail === "function" ? detail : () => detail,
+    });
+    renderView(<RunHistory runs={[NEWER, OLDER]} />);
+    fireEvent.click(button("Open the run started 2026-05-29 09:14"));
+    return api;
+  }
+
+  it("opens a run's stored results from its row and notes a deleted case (AC-19, Edge cases)", async () => {
+    const api = await openDetails();
+
+    // Edge cases: a case deleted after the run keeps its stored result, named with "(deleted)".
+    expect(await screen.findByText("stripe-key-leak (deleted)")).toBeVisible();
+    // The row reads that one run's stored results.
+    expect(api.requests()).toEqual(["GET /eval-runs/run-b"]);
+  });
+
+  it("shows each case-trial's outcome, expectation outcomes, kept and dropped findings (AC-44)", async () => {
+    await openDetails();
+    const results = await screen.findByRole("list", { name: "Case results" });
+    const item = (name: string) => within(results).getByRole("listitem", { name });
+
+    // AC-44: the pass result, each expectation's outcome, and the kept and dropped findings with
+    // their reasons, as plain text.
+    const deleted = item("stripe-key-leak (deleted)");
+    expect(within(deleted).getByText("Passed")).toBeVisible();
+    expect(within(deleted).getByText("must_find · src/config.ts · line 11 · found")).toBeVisible();
+    expect(
+      within(deleted).getByText("must_not_flag · src/util.ts · lines 2–4 · hit"),
+    ).toBeVisible();
+    expect(
+      within(deleted).getByText("WARNING · Hard-coded Stripe key · src/config.ts · line 11"),
+    ).toBeVisible();
+    expect(
+      within(deleted).getByText(
+        "<i>Unused import</i> · src/util.ts · line 90 · Lines outside the diff",
+      ),
+    ).toBeVisible();
+    // A later trial of a case names its trial number.
+    expect(within(item("logging · trial 2")).getByText("Failed")).toBeVisible();
+  });
+
+  it("shows an errored case-trial with its reason and the run's errored count (AC-32)", async () => {
+    await openDetails();
+    const results = await screen.findByRole("list", { name: "Case results" });
+    const errored = within(results).getByRole("listitem", { name: "<b>sql-injection</b>" });
+
+    // AC-32: the case-trial is errored with its reason; the name is plain text.
+    expect(within(errored).getByText("Errored")).toBeVisible();
+    expect(within(errored).getByText("Timed out after 5 minutes")).toBeVisible();
+    // AC-32: the run shows its number of errored case-trials.
+    expect(screen.getByText("1 errored")).toBeVisible();
+  });
+
+  it("shows an inline error when the run cannot be loaded", async () => {
+    await openDetails(() => apiError(404, "not_found", "Not found"));
+
+    // The window stays open with a message instead of results.
+    expect(await screen.findByText("Couldn’t load this run. Try again.")).toBeVisible();
+  });
+
+  it("closes with Close and keeps the history", async () => {
+    await openDetails();
+    await screen.findByRole("list", { name: "Case results" });
+    // The footer's Close; the window header has an icon button with the same name.
+    fireEvent.click(screen.getAllByRole("button", { name: "Close" }).at(-1)!);
+
+    // The window is gone and the history stays.
+    expect(screen.queryByRole("list", { name: "Case results" })).not.toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "Run history" })).toBeVisible();
+  });
+});
+
 // ---- Comparison window (AC-49..AC-54) ----
 
 describe("CompareRunsDialog", () => {
@@ -353,6 +530,19 @@ describe("CompareRunsDialog", () => {
     expect(metric("Cost")).toContain("$0.21 → $0.23 +$0.02");
   });
 
+  it("marks a partial cost in the comparison (AC-43)", async () => {
+    await openComparison({
+      "GET /eval-runs/compare": () =>
+        Response.json({ ...COMPARISON, base: { ...OLDER, cost_partial: true } }),
+    });
+    const metrics = screen.getByRole("group", { name: "Metric changes" });
+
+    // AC-43: the older run's cost carries its "partial" flag.
+    expect(within(metrics).getByRole("group", { name: "Cost" }).textContent).toContain(
+      "$0.21 (partial) → $0.23",
+    );
+  });
+
   it("shows each run's model, version, case set, scoring rule and trials (AC-49, AC-47)", async () => {
     await openComparison();
     const facts = screen.getByRole("table", { name: "Run details" });
@@ -374,6 +564,39 @@ describe("CompareRunsDialog", () => {
       "title",
       "Skills changed since the previous run of v7",
     );
+  });
+
+  it("shows no rates or rate changes for a compared run that did not succeed", async () => {
+    await openComparison({
+      "GET /eval-runs/compare": () =>
+        Response.json({ ...COMPARISON, base: { ...OLDER, status: "failed" } }),
+    });
+    const metrics = screen.getByRole("group", { name: "Metric changes" });
+    const metric = (name: string) =>
+      within(metrics).getByRole("group", { name }).textContent?.replace(/\s+/g, " ");
+
+    // Metrics come from succeeded runs only: the failed run's rates and the changes are "—".
+    expect(metric("Recall")).toContain("— → 82% —");
+    expect(metric("Precision")).toContain("— → 91% —");
+    expect(metric("Grounding pass rate")).toContain("— → 95% —");
+  });
+
+  it("shows each run's errored case-trials (AC-32)", async () => {
+    await openComparison({
+      "GET /eval-runs/compare": () =>
+        Response.json({
+          ...COMPARISON,
+          head: { ...NEWER, metrics: { ...NEWER.metrics, case_trials_errored: 2 } },
+        }),
+    });
+    const facts = screen.getByRole("table", { name: "Run details" });
+
+    // AC-32: the number of errored case-trials of the older run, then the newer one.
+    expect(cellsOf(within(facts).getByRole("row", { name: /^Errored case-trials/ }))).toEqual([
+      "Errored case-trials",
+      "0",
+      "2",
+    ]);
   });
 
   it("shows a line diff of the prompts, the skill changes and the changed cases (AC-49, AC-50)", async () => {
@@ -539,6 +762,32 @@ describe("PromoteConfirm", () => {
     ).toBeVisible();
     // It is shown once: the global error toast skips it.
     expect(screen.getAllByText("These skills no longer exist: Injection, Logging")).toHaveLength(1);
+  });
+
+  it("blocks Confirm with an inline error and a retry when the skills cannot be loaded (AC-55)", async () => {
+    let skillsFail = true;
+    await openComparison({
+      "GET /skills": () =>
+        skillsFail ? apiError(500, "internal_error", "Server error") : Response.json(SKILLS),
+    });
+    fireEvent.click(button("Make v6 current"));
+    const confirm = dialog("Make v6 current?");
+    const confirmButton = () => within(confirm).getByRole("button", { name: "Make v6 current" });
+
+    // AC-55: without the skills the lists cannot be shown, so the error says so and Confirm is off.
+    expect(
+      await within(confirm).findByText(
+        "Couldn’t load the skills to check this run against. Try again.",
+      ),
+    ).toBeVisible();
+    expect(confirmButton()).toBeDisabled();
+
+    skillsFail = false;
+    fireEvent.click(within(confirm).getByRole("button", { name: "Retry" }));
+
+    // A successful retry shows the lists and enables Confirm.
+    expect(await within(confirm).findByText(/Logging is disabled/)).toBeVisible();
+    expect(confirmButton()).toBeEnabled();
   });
 
   it("closes the confirmation with Cancel without promoting", async () => {

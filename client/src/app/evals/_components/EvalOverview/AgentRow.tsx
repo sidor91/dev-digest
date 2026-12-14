@@ -5,7 +5,8 @@ import { useTimeZone, useTranslations } from "next-intl";
 import type { EvalDashboardOverview, EvalRun } from "@devdigest/shared/contracts/eval";
 import { Badge, Icon, Sparkline } from "@devdigest/ui";
 import { formatRate, formatStartTime, RunStatusBadge, versionLabel } from "@/components/evals";
-import { passedText, runMetrics, sparklineValues } from "../helpers";
+import { passedText } from "@/components/evals/helpers";
+import { runMetrics, sparklineValues } from "../helpers";
 import { METRIC_COLOR, type DashboardMetric } from "../metricColors";
 import { s } from "./styles";
 

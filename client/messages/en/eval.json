@@ -275,6 +275,8 @@
       "loading": "Loading runs…",
       "empty": "No runs yet. Run evals to see metrics.",
       "select": "Select the run started {time}",
+      "errored": "{count} errored",
+      "open": "Open the run started {time}",
       "columns": {
         "select": "Select",
         "startedAt": "Started",
@@ -286,6 +288,38 @@
         "passed": "Passed",
         "cost": "Cost",
         "status": "Status"
+      }
+    },
+    "detail": {
+      "titleLoading": "Run details",
+      "title": "Run {version} · {time}",
+      "loading": "Loading the run…",
+      "error": "Couldn’t load this run. Try again.",
+      "close": "Close",
+      "status": "Status",
+      "failureReason": "Reason",
+      "passed": "Passed",
+      "errored": "Errored",
+      "erroredCount": "{count} errored",
+      "cost": "Cost",
+      "results": "Case results",
+      "noResults": "This run has no case results.",
+      "deletedName": "{name} (deleted)",
+      "trialName": "{name} · trial {trial}",
+      "outcomes": {
+        "passed": "Passed",
+        "failed": "Failed",
+        "errored": "Errored"
+      },
+      "expectations": "Expectations",
+      "keptFindings": "Kept findings",
+      "droppedFindings": "Dropped findings",
+      "none": "None",
+      "expectationOutcomes": {
+        "found": "found",
+        "missed": "missed",
+        "hit": "hit",
+        "not_hit": "not hit"
       }
     },
     "compare": {
@@ -311,7 +345,8 @@
         "version": "Agent version",
         "dataset": "Case set",
         "scoringRule": "Scoring rule",
-        "trials": "Trials"
+        "trials": "Trials",
+        "errored": "Errored case-trials"
       },
       "warnings": {
         "dataset": "These runs used different case sets, so their metrics are not directly comparable.",
@@ -353,6 +388,8 @@
       "disabled": "{name} is disabled. It will not be used until it is enabled.",
       "confirm": "Make {version} current",
       "cancel": "Cancel",
+      "skillsError": "Couldn’t load the skills to check this run against. Try again.",
+      "retry": "Retry",
       "done": "{version} is now the agent’s configuration",
       "errors": {
         "skill_missing": "These skills no longer exist: {names}",

@@ -11,8 +11,6 @@ import {
   diffStatus,
   editorBlockers,
   expectationsJson,
-  formatCost,
-  formatLines,
   isLineHighlighted,
   newExpectation,
   parseCaseDiff,
@@ -387,32 +385,6 @@ describe("isLineHighlighted", () => {
   it("highlights nothing when no row is selected", () => {
     // AC-16: highlighting follows a selection.
     expect(isLineHighlighted(added, null)).toBe(false);
-  });
-});
-
-describe("formatCost", () => {
-  it.each([
-    [null, "—"],
-    [0, "$0.00"],
-    [0.0004, "$0.0004"],
-    [0.01, "$0.01"],
-    [0.0234, "$0.02"],
-    [1.5, "$1.50"],
-  ])("formats %s as %s", (usd, text) => {
-    // AC-20: an unknown cost is a dash, and a cost under a cent keeps four decimals.
-    expect(formatCost(usd)).toBe(text);
-  });
-});
-
-describe("formatLines", () => {
-  it.each([
-    [12, 12, "line 12"],
-    [12, 14, "lines 12–14"],
-    [Number.NaN, 14, "lines ?–14"],
-    [12, Number.NaN, "lines 12–?"],
-  ])("formats %s..%s as %s", (start, end, text) => {
-    // AC-6: a warning names the lines; a missing number is a question mark.
-    expect(formatLines(start, end)).toBe(text);
   });
 });
 

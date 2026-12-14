@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EvalRun } from "@devdigest/shared/contracts/eval";
-import { passedText, runMetrics, runRates, sparklineValues } from "./helpers";
+import { runMetrics, sparklineValues } from "./helpers";
 
 function run(overrides: Partial<EvalRun> = {}): EvalRun {
   return {
@@ -70,33 +70,6 @@ describe("runMetrics", () => {
   it("shows dashes for an agent without a run", () => {
     // An agent with cases but no run has no metrics yet.
     expect(runMetrics(null)).toEqual({ recall: "—", precision: "—", grounding: "—" });
-  });
-});
-
-describe("runRates", () => {
-  it("gives the rates of a succeeded run", () => {
-    // EP AC-59: the recent runs draw a bar for each rate of a succeeded run.
-    expect(runRates(run())).toEqual({ recall: 0.82, precision: 0.91, grounding: 0.95 });
-  });
-
-  it.each(["queued", "running", "failed"] as const)(
-    "gives no rates while a run is %s",
-    (status) => {
-      // Results come from succeeded runs only, so the bars stay empty.
-      expect(runRates(run({ status }))).toEqual({ recall: null, precision: null, grounding: null });
-    },
-  );
-});
-
-describe("passedText", () => {
-  it("shows the passed case-trials of a succeeded run", () => {
-    // EP AC-46, AC-59: passed case-trials out of the scored ones.
-    expect(passedText(run())).toBe("17/20");
-  });
-
-  it.each(["queued", "running", "failed"] as const)("shows a dash while a run is %s", (status) => {
-    // Results come from succeeded runs only.
-    expect(passedText(run({ status }))).toBe("—");
   });
 });
 

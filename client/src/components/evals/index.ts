@@ -2,6 +2,7 @@
    (SPEC-2026-12-13-eval-pipeline, AC-20..AC-22, AC-35, AC-46..AC-56). */
 export { CompareRunsDialog } from "./CompareRunsDialog";
 export { PromoteConfirm } from "./PromoteConfirm";
+export { RunDetailDialog } from "./RunDetailDialog";
 export { RunEvalsConfirm, type RunEvalsConfirmProps } from "./RunEvalsConfirm";
 export { RunHistory } from "./RunHistory";
 export { RunStatusBadge } from "./RunStatusBadge";

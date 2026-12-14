@@ -4,7 +4,8 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@devdigest/ui";
 import type { EvalExpectation } from "@devdigest/shared/contracts/eval";
-import { formatLines, type CaseIssue, type RowWarning } from "./helpers";
+import { formatLines } from "@/components/evals/helpers";
+import { type CaseIssue, type RowWarning } from "./helpers";
 import { s } from "./styles";
 
 const KINDS: readonly EvalExpectation["kind"][] = ["must_find", "must_not_flag"];

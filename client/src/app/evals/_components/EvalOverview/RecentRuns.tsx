@@ -4,9 +4,9 @@ import Link from "next/link";
 import { useTimeZone, useTranslations } from "next-intl";
 import type { EvalRun } from "@devdigest/shared/contracts/eval";
 import { formatStartTime, RunStatusBadge, RunVersion } from "@/components/evals";
+import { passedText, runRates } from "@/components/evals/helpers";
 import { s as table } from "@/components/evals/styles";
 import { METRIC_COLOR } from "../metricColors";
-import { passedText, runRates } from "../helpers";
 import { RateBar } from "./RateBar";
 import { s } from "./styles";
 

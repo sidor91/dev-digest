@@ -53,9 +53,50 @@ export function formatCost(usd: number | null): string {
   return `$${usd > 0 && usd < 0.01 ? usd.toFixed(4) : usd.toFixed(2)}`;
 }
 
+/** AC-43: a run's cost, marked "(partial)" when a case-trial's cost is unknown. */
+export function formatRunCost(run: Pick<EvalRun, "cost_usd" | "cost_partial">): string {
+  const cost = formatCost(run.cost_usd);
+  return run.cost_usd !== null && run.cost_partial ? `${cost} (partial)` : cost;
+}
+
 /** AC-46: passed case-trials out of the scored ones, for example 17/20. */
 export function passedLabel(metrics: EvalRunMetrics): string {
   return `${metrics.case_trials_passed}/${metrics.case_trials_scored}`;
+}
+
+// ---- Metrics of succeeded runs (EP AC-59, AC-62..AC-64) ----
+
+export interface RunRates {
+  recall: number | null;
+  precision: number | null;
+  grounding: number | null;
+}
+
+const NO_RATES: RunRates = { recall: null, precision: null, grounding: null };
+
+/** Metrics come from succeeded runs only: a queued, running or failed run measured nothing to show
+    (EP AC-62..AC-64, user decision for T18). */
+export function isSucceeded(run: Pick<EvalRun, "status"> | null): boolean {
+  return run?.status === "succeeded";
+}
+
+/** EP AC-46, AC-59: a run's recall, precision and grounding pass rate; null for a run that has not
+    succeeded, or for no run. */
+export function runRates(run: EvalRun | null): RunRates {
+  if (run === null || !isSucceeded(run)) return NO_RATES;
+  const { recall, precision, grounding_pass_rate: grounding } = run.metrics;
+  return { recall, precision, grounding };
+}
+
+/** EP AC-46, AC-59: the passed case-trials of a succeeded run, for example 17/20; a dash for a
+    run that has not succeeded. */
+export function passedText(run: EvalRun): string {
+  return isSucceeded(run) ? passedLabel(run.metrics) : "—";
+}
+
+/** AC-32: the number of errored case-trials a run shows; null when none errored. */
+export function erroredCount(metrics: Pick<EvalRunMetrics, "case_trials_errored">): number | null {
+  return metrics.case_trials_errored > 0 ? metrics.case_trials_errored : null;
 }
 
 /** AC-46: the start time as "YYYY-MM-DD HH:mm" in `timeZone` (the browser's when omitted). */
@@ -110,6 +151,14 @@ export function formatCountDelta(delta: number): string {
 export function formatCostDelta(delta: number | null): string {
   if (delta === null) return "—";
   return signed(formatCost(Math.abs(delta)), delta < 0, delta === 0);
+}
+
+/** AC-49: the rate changes between the compared runs; unknown unless both runs succeeded, because
+    metrics come from succeeded runs only. */
+export function rateDeltas(comparison: Pick<EvalComparison, "base" | "head" | "deltas">): RunRates {
+  if (!isSucceeded(comparison.base) || !isSucceeded(comparison.head)) return NO_RATES;
+  const { recall, precision, grounding_pass_rate: grounding } = comparison.deltas;
+  return { recall, precision, grounding };
 }
 
 export type DeltaTone = "good" | "bad" | "neutral";
@@ -317,7 +366,21 @@ export function estimateCost(estimate: EvalRunEstimate): EstimateCost {
   return { kind: "cost", text: formatCost(usd), partial: estimate.estimate_partial };
 }
 
-// ---- Trial result (AC-20, AC-21) ----
+// ---- Case-trial results (AC-20, AC-21, AC-32, AC-44) ----
+
+export type CaseOutcome = "passed" | "failed" | "errored";
+
+/** AC-32, AC-44: an errored case-trial is errored; a scored one passed or failed. */
+export function caseOutcome(result: Pick<EvalCaseResult, "status" | "pass">): CaseOutcome {
+  if (result.status === "errored") return "errored";
+  return result.pass ? "passed" : "failed";
+}
+
+/** "line 12" or "lines 12–14"; a missing or malformed number is "?". */
+export function formatLines(start: number, end: number): string {
+  const shown = (line: number) => (Number.isFinite(line) ? String(line) : "?");
+  return start === end ? `line ${shown(start)}` : `lines ${shown(start)}–${shown(end)}`;
+}
 
 /** "expected N, got M": N is the number of `must_find` expectations, M the number of kept
     findings (plan A3). */

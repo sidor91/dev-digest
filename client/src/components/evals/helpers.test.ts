@@ -4,24 +4,31 @@ import { ApiError } from "../../lib/api";
 import {
   canCompare,
   caseChangeView,
+  caseOutcome,
   caseTallyLabel,
   comparisonWarnings,
   datasetLabel,
   deltaTone,
+  erroredCount,
   estimateCost,
   formatCost,
   formatCostDelta,
   formatCountDelta,
   formatDuration,
+  formatLines,
   formatPointsDelta,
   formatRate,
+  formatRunCost,
   formatStartTime,
   passedLabel,
+  passedText,
   promoteButton,
   promoteConfirmLists,
   promoteFailure,
   promptDiff,
+  rateDeltas,
   runProgress,
+  runRates,
   skillChangeView,
   toggleSelection,
   trialCounts,
@@ -95,6 +102,8 @@ describe("run labels (AC-46, AC-47)", () => {
     [0.23, "$0.23"],
     [0.0004, "$0.0004"],
     [0.01, "$0.01"],
+    [0.0234, "$0.02"],
+    [1.5, "$1.50"],
     [0, "$0.00"],
     [null, "—"],
   ])("formats the cost %s as %s", (usd, label) => {
@@ -113,6 +122,89 @@ describe("run labels (AC-46, AC-47)", () => {
     // Midnight stays 00, not 24.
     expect(formatStartTime("2026-05-29T00:05:00.000Z", "UTC")).toBe("2026-05-29 00:05");
     expect(formatStartTime("2026-05-29T23:30:00.000Z", "Europe/Kyiv")).toBe("2026-05-30 02:30");
+  });
+});
+
+describe("run cost (AC-43)", () => {
+  it.each([
+    [0.23, false, "$0.23"],
+    [0.23, true, "$0.23 (partial)"],
+    [0.0004, true, "$0.0004 (partial)"],
+    [null, false, "—"],
+    [null, true, "—"],
+  ])("shows the cost %s with partial %s as %s", (cost_usd, cost_partial, label) => {
+    // AC-43: a run's cost is marked "partial" when a case-trial's cost is unknown; a cost that is
+    // not known at all is "—".
+    expect(formatRunCost(run({ cost_usd, cost_partial }))).toBe(label);
+  });
+});
+
+describe("errored case-trials (AC-32)", () => {
+  it.each([
+    [2, 2],
+    [1, 1],
+    [0, null],
+  ])("shows %s errored case-trials as %s", (errored, shown) => {
+    // AC-32: a run shows its number of errored case-trials; a run without one shows nothing.
+    expect(erroredCount({ ...run().metrics, case_trials_errored: errored })).toBe(shown);
+  });
+});
+
+describe("runRates", () => {
+  it("gives the rates of a succeeded run", () => {
+    // EP AC-59: the recent runs draw a bar for each rate of a succeeded run.
+    expect(runRates(run())).toEqual({ recall: 0.82, precision: 0.91, grounding: 0.95 });
+  });
+
+  it.each(["queued", "running", "failed"] as const)(
+    "gives no rates while a run is %s",
+    (status) => {
+      // Results come from succeeded runs only, so the bars stay empty.
+      expect(runRates(run({ status }))).toEqual({ recall: null, precision: null, grounding: null });
+    },
+  );
+});
+
+describe("passedText", () => {
+  it("shows the passed case-trials of a succeeded run", () => {
+    // EP AC-46, AC-59: passed case-trials out of the scored ones.
+    expect(passedText(run())).toBe("17/20");
+  });
+
+  it.each(["queued", "running", "failed"] as const)("shows a dash while a run is %s", (status) => {
+    // Results come from succeeded runs only.
+    expect(passedText(run({ status }))).toBe("—");
+  });
+});
+
+describe("rate changes (AC-49)", () => {
+  const deltas = {
+    recall: 0.04,
+    precision: -0.02,
+    grounding_pass_rate: null,
+    invalid_citations: 2,
+    cost_usd: 0.02,
+  };
+
+  it("gives the rate changes of two succeeded runs", () => {
+    // AC-49: the difference of each rate between the older and the newer run.
+    expect(rateDeltas({ base: run(), head: run(), deltas })).toEqual({
+      recall: 0.04,
+      precision: -0.02,
+      grounding: null,
+    });
+  });
+
+  it.each([
+    ["queued", "succeeded"],
+    ["succeeded", "running"],
+    ["failed", "succeeded"],
+    ["succeeded", "failed"],
+  ] as const)("gives no rate changes when the runs are %s and %s", (older, newer) => {
+    // Metrics come from succeeded runs only, so a change against another run is unknown.
+    expect(
+      rateDeltas({ base: run({ status: older }), head: run({ status: newer }), deltas }),
+    ).toEqual({ recall: null, precision: null, grounding: null });
   });
 });
 
@@ -417,6 +509,34 @@ describe("estimateCost", () => {
 function expectation(overrides: Partial<EvalExpectation> = {}): EvalExpectation {
   return { kind: "must_find", file: "src/config.ts", start_line: 11, end_line: 11, ...overrides };
 }
+
+describe("caseOutcome (AC-44)", () => {
+  const result = (status: "scored" | "errored", pass: boolean | null) =>
+    ({ status, pass }) as Pick<EvalCaseResult, "status" | "pass">;
+
+  it.each([
+    ["scored", true, "passed"],
+    ["scored", false, "failed"],
+    ["errored", null, "errored"],
+    ["errored", false, "errored"],
+  ] as const)("shows a %s case-trial with pass %s as %s", (status, pass, outcome) => {
+    // AC-32, AC-44: an errored case-trial is errored whatever its pass value; a scored one passed
+    // or failed.
+    expect(caseOutcome(result(status, pass))).toBe(outcome);
+  });
+});
+
+describe("formatLines", () => {
+  it.each([
+    [12, 12, "line 12"],
+    [12, 14, "lines 12–14"],
+    [Number.NaN, 14, "lines ?–14"],
+    [12, Number.NaN, "lines 12–?"],
+  ])("formats %s..%s as %s", (start, end, text) => {
+    // AC-6: a warning names the lines; a missing number is a question mark.
+    expect(formatLines(start, end)).toBe(text);
+  });
+});
 
 describe("trialCounts", () => {
   function result(overrides: Partial<EvalCaseResult>): EvalCaseResult {
