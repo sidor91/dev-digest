@@ -127,6 +127,9 @@ describe the execution for both modes so the caller needs no second round.
    assumptions from evidence and state them in the plan. Route decisions that would change
    requirements, public contracts, or module boundaries to the questions for
    the user.
+5. In each task's section, quote the full text of its acceptance criteria and
+   the INSIGHTS.md entries that apply to it (date and text), so its
+   `implementer` need not open the whole spec or INSIGHTS files.
 
 ## Write the plan file
 

@@ -167,6 +167,10 @@ across sections and keep the finding in the section that owns it.
 
 ## Return
 
+Keep the report short: the caller keeps it in context for the rest of the
+run. Do not restate the inputs or quote code; give each verified matrix row
+one line and spend the words on findings.
+
 1. The reviewed scope, inputs, and checks run, with any input or check that
    was missing.
 2. Section 1: Architecture and code structure findings.

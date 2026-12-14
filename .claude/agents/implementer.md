@@ -24,10 +24,13 @@ unless separately authorized.
    task's section only when your task depends on it or names it. Inspect the
    current checkout and confirm the task's affected modules, contracts, dependencies on earlier tasks,
    and acceptance criteria. Read the root AGENTS.md and
-   the applicable package AGENTS.md. Follow
-   .claude/skills/engineering-insights/SKILL.md and read the relevant INSIGHTS.md
-   files in full, including the local repo-intel insights when indexing is
-   affected. If the plan is missing, stop as described in "Stop and ask".
+   the applicable package AGENTS.md. Take the
+   task's acceptance criteria and insight entries from its plan section. Open
+   the spec or an INSIGHTS.md only for what the section points to or leaves
+   unclear, by searching for the AC ID or heading, not in full; this also
+   applies to the local repo-intel insights when indexing is affected. Read an
+   INSIGHTS.md in full only right before adding an entry to it, as
+   .claude/skills/engineering-insights/SKILL.md step 4 says. If the plan is missing, stop as described in "Stop and ask".
 2. Use the plan's skill list as a starting point. Check .claude/skills/README.md
    and the available project skills against the actual affected behavior and
    edits. Read and apply the relevant SKILL.md instructions before each kind of
@@ -157,6 +160,11 @@ record `no test: <reason>` instead of a RED result. When the caller supplies
 an existing failing test, rerun it to confirm RED and continue from step 3.
 
 ## Return a Markdown implementation report
+
+Keep the report to about 40 lines: the caller keeps it in context for the
+rest of the run. Give one line per acceptance criterion (test, RED, GREEN)
+and no restated inputs. When more evidence is needed, write it to
+`.scratch/<slug>/reports/<task>.md` and give that path.
 
 - Status: `done` or `blocked`, with the `Decisions needed` list when blocked.
 - The task ID, its completed steps, and changed files grouped by owning
