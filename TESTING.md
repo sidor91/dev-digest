@@ -59,7 +59,7 @@ and a `run` with a stubbed model → grounded findings. No DB / GitHub / FS.
 
 **e2e web** — see `e2e/README.md`. Deterministic agent-browser flows over the
 main journeys (boot → PR list → PR detail; agents; skills; Project Context;
-Onboarding Tour, seeded tour only; PR Brief, seeded brief only) against
+Onboarding Tour, seeded tour only; PR Brief, seeded brief only; Evals tab and Eval Dashboard, with no model call) against
 a real seeded stack. The Project Context flows read a throwaway local copy built by
 `e2e/fixtures/create-context-checkout.sh` (see
 [e2e/README.md](e2e/README.md#fixture-checkout-for-flows-10-and-11)). No `chat`, no model key.
@@ -167,9 +167,10 @@ Docker.
   (`vitest run --exclude '**/*.it.test.ts'`); the integration lane selects only
   it (`vitest run .it.test`). A DB-backed test that imports `test/helpers/pg.ts`
   must use the `.it.test.ts` suffix.
-- **`server/package.json` is `skip-worktree`** (a local variant diverges from the
-  committed file). CI therefore invokes the split with
-  `pnpm exec vitest run …` rather than relying on committed `test:unit` /
+- **`server/package.json` is a normal tracked file** (`git ls-files -v` prints
+  `H`, not the skip-worktree flag `S`, in the main checkout and in worktrees), and
+  it holds the `verify:l06` and `verify:evals` scripts. CI still invokes the unit
+  and integration split with `pnpm exec vitest run …` rather than `test:unit` /
   `test:integration` scripts.
 - **Hermetic by default.** Reach for `src/adapters/mocks.ts` (MockLLMProvider,
   MockGitClient) rather than real network/keys.
@@ -184,6 +185,59 @@ Docker.
   `e2e/specs/` holds test flows and stays in the filter.
 - **`server/clones/**` is runtime data** (git-ignored) and never collected by
   any suite.
+
+## Eval pipeline checks
+
+The product eval pipeline ([spec](docs/specs/2026-12-13-eval-pipeline/spec.md),
+[ADR-0001](docs/adr/0001-mechanical-eval-scoring.md)) has a model-free check
+command, `verify:l06` (`verify:evals` is an alias), run from `server/`:
+
+```sh
+cd server && pnpm verify:l06
+```
+
+It runs seven test files (see the `verify:l06` script in `server/package.json`):
+
+| File | What it checks |
+|------|----------------|
+| `eval-scoring.test.ts` | The ADR-0001 match rule (same file, overlapping inclusive lines) and recall, precision, grounding pass rate and case passing computed from it. |
+| `eval-dataset-version.test.ts` | The dataset version: the content fingerprint of a case set. |
+| `eval-contracts.test.ts` | The server and client copies of the eval contracts are byte-identical, and the contract schemas accept and reject the documented shapes. |
+| `eval-seed-cases.test.ts` | The content of the seeded Security Reviewer case set: at least 8 cases with a `must_find`, a `must_not_flag` and an "Expect no findings" case, unique names and seed keys, valid under the case rules, and no real provider key format in a seeded diff. |
+| `eval-estimate.test.ts` | The cost-estimate rule: reviews (`cases × trials`) times the mean cost of a scored case-trial; "unavailable" and partial totals. |
+| `eval-snapshot.test.ts` | The frozen snapshot: a run copies its cases, configuration and scoring rule version at its start and is scored only from those copies. |
+| `eval-pipeline.it.test.ts` | A Docker smoke test: a fresh Postgres gets every migration and the default seed, then the case and run routes run through `buildApp` with a mock provider. It skips (is reported skipped) without Docker. |
+
+It makes no model call and needs no key. The other eval tests of `server/`
+(`eval-*.test.ts` unit, `eval-*.it.test.ts` integration) run in the ordinary
+server lanes; the manual sensitivity check of the spec (manual step M1) is not
+part of the command.
+
+The `evals/` package has its own non-model test of the skill-case grounding gate,
+`cd evals && pnpm exec vitest run src/dsl/case.test.ts` (a failed grounding
+substring fails the case-trial and the judge is never called). See
+[evals/README.md](evals/README.md#onion-architecture-skill-cases).
+
+## Push test gate
+
+[Push test gate](README.md#push-test-gate) tests need no dependencies and are part
+of the hook tests (`node --test .claude/hooks/*.test.mjs`, see
+[Agent configuration checks](#agent-configuration-checks)):
+`.claude/hooks/push-test-gate.test.mjs` covers the command scanner
+(compound commands, quoting, substitutions, wrappers such as `env`, `sudo`,
+`timeout`, `nice`, `xargs`), the choice of the checkout, the refusal reasons
+and the pre-push mode. `.githooks/pre-push` is checked through that file, for
+example that a push from a worktree or subdirectory passes no `GIT_DIR`.
+
+## Browser key guard
+
+`scripts/e2e.sh` starts the hermetic API with a temporary `HOME` and without the
+provider key variables, then runs `node scripts/e2e-key-guard.mjs <api-base-url>`.
+The guard asks `GET /settings/secrets-status` and stops the run when OpenAI,
+Anthropic or OpenRouter shows as configured, or the answer cannot be read.
+Its test, `scripts/e2e-key-guard.test.mjs`, runs with
+`node --test scripts/*.test.mjs` (no CI workflow). See
+[e2e/README.md](e2e/README.md#env-knobs).
 
 ## Onion Architecture
 

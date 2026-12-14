@@ -57,6 +57,17 @@ flowchart LR
   SSE and `/health*` are exempt.
 - Modules are registered statically in `src/modules/index.ts` (one import + one
   `app.register` each); the engine reaps orphaned `running` runs on boot.
+- **The eval module** (`modules/eval/composition.ts`) wires its three route
+  plugins (`case-routes`, `run-routes`, `report-routes`) from services built over
+  the container's database, Git client and LLM factory. It reads agents through
+  the agents module's repository and promotes through
+  `agents/infrastructure/promote-store.ts`. An eval run starts with `void` from its
+  route, not through `container.jobs`, so `jobs.onIdle()` does not wait for it.
+  On boot it marks runs left `queued` or `running` by a stopped API as
+  interrupted (skipped under `NODE_ENV=test` unless `evalInterruptedSweep` is
+  on), and a `preClose` hook stops runs before their next model call and waits up
+  to 5 s for the call in flight (`preClose`, not `onClose`, because the pool-close
+  hook runs first; see [INSIGHTS.md](INSIGHTS.md), 2026-12-08).
 
 ## API map (starter)
 
@@ -74,6 +85,7 @@ flowchart TB
   end
   subgraph Agents["Agents"]
     agents["agents<br/>/agents · /agents/:id"]
+    evalMod["eval<br/>/agents/:id/eval-cases · /eval-cases/:id · /eval-runs · /eval-dashboard<br/>/findings/:id/eval-case-draft"]
   end
   subgraph Context["Project context"]
     projectContext["project-context<br/>/repos/:id/context(/refresh|/document)<br/>/agents/:id/context · /skills/:id/context"]
@@ -265,6 +277,52 @@ generic `internal_error` code, so check the HTTP status.
   has no tokens or cost.
 - **Seed:** `pnpm db:seed` writes one `pr_brief` row for PR #482
   (`src/db/seed-brief.ts`) and never overwrites a generated brief.
+
+## Eval pipeline
+
+`modules/eval/` stores eval cases of a reviewer agent, runs the agent on a frozen
+copy of them, scores the answers without a model call, and reports history,
+comparison and dashboards. Specs and decisions:
+[eval pipeline spec](../docs/specs/2026-12-13-eval-pipeline/spec.md) (its API table
+and contracts) and [ADR-0001](../docs/adr/0001-mechanical-eval-scoring.md) (a
+finding matches an expectation by file and overlapping line range, scoring rule
+version `file-line-overlap/1`). Layers: `domain/` (`scoring.ts`, `case-rules.ts`,
+`dataset-version.ts`, `estimate.ts`, `history.ts`, `comparison.ts`),
+`application/` (`cases`, `draft`, `trial`, `runs`, `run-plan`, `reports`,
+`promote`, ports), `infrastructure/` (Drizzle stores, finding source, review
+engine adapter), `http/` (`case-routes.ts`, `run-routes.ts`, `report-routes.ts`).
+Schema: migrations `0023_eval_pipeline.sql` and `0024_eval_case_seeds.sql`
+(`src/db/schema/eval.ts`); contracts in `src/vendor/shared/contracts/eval.ts`
+(byte-identical with the client copy). Every route is workspace-scoped; a record
+of another workspace answers `404`.
+
+| Endpoint | Behavior |
+|----------|----------|
+| `GET /findings/:id/eval-case-draft` | Editor content built from a decided finding; nothing is saved. `409 finding_undecided` until the finding is accepted or dismissed, `409 agent_missing` when its agent was deleted. |
+| `GET /agents/:id/eval-cases` | The agent's cases, each with its result in the latest finished run (`latest_result`). |
+| `POST /agents/:id/eval-cases` | Creates a case (`201`). `422` with per-row reasons from the case rules, `409 name_taken` for a duplicate name. |
+| `GET\|PUT\|DELETE /eval-cases/:id` | Reads, replaces or deletes one case. `PUT` has the same `422` and `409` as create. |
+| `POST /agents/:id/eval-cases/trial`, `POST /eval-cases/:id/trial` | Trial run of the editor content or a saved case with the agent's current configuration; the result is returned and never stored. 20 per minute. |
+| `GET /agents/:id/eval-runs/estimate?trials=`, `GET /eval-runs/all/estimate?trials=` | Reviews (`cases × trials`) and estimated cost before a start. The cost is the mean cost of a scored case-trial of the agent's latest finished run with a known cost; without one the estimate is unavailable, and the "all agents" total is partial. |
+| `POST /agents/:id/eval-runs` | Starts a run with 1 to 5 trials (`{ trials? }`, no body means the default). Answers `202` with the queued run and executes in the background. `409 run_active` while the agent has one. |
+| `POST /eval-runs/all` | One run per enabled agent that has cases and no active run; `202 { started, skipped }` where `skipped[].reason` is `disabled`, `no_cases` or `run_active`. |
+| `GET /eval-runs/:id` | The run with its configuration copy and case-trial results. |
+| `GET /agents/:id/eval-runs?days=7\|30\|90` | The agent's runs of the period, newest first (run history). |
+| `GET /eval-runs/compare?base=&head=` | Comparison of two runs of the same agent; the older run is the base whatever the query order. `422 different_agents`. |
+| `GET /eval-dashboard?days=`, `GET /agents/:id/eval-dashboard?days=` | Overview of every agent with cases or runs, and one agent's latest results, alert banner, trend and runs. |
+| `POST /eval-runs/:id/promote` | Makes the run's configuration the agent's current one in one transaction and returns the agent. `409 already_current`, `409 skill_missing` (with `missing_skills`). 10 per minute. |
+
+Starts (`POST /agents/:id/eval-runs`, `POST /eval-runs/all`) are limited to 10 per
+minute and the trial routes to 20, each route with its own counter; the global
+limit is off under `NODE_ENV=test`. A run copies its cases, the agent
+configuration and the scoring rule version when it starts, and is executed and
+scored only from those copies (dataset version = content fingerprint plus a
+per-agent number). The provider is resolved per run from the copied
+configuration, so a run on a machine without that provider's key ends `failed`
+before any case runs. `pnpm db:seed` adds 8 demo cases to the Security Reviewer
+once, recorded in `eval_case_seeds`, so a deleted case stays deleted
+(`src/db/seed-evals.ts`). Tests and the `verify:l06` check:
+[TESTING.md](../TESTING.md#eval-pipeline-checks).
 
 ## Testing
 

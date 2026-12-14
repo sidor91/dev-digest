@@ -295,9 +295,10 @@ src/
 
 ## Case layout — where your tests, prompts, and fixtures live
 
-> The package ships with **no example cases** — `skills/`, `agents/`, and `workflow/` are yours to
-> fill. The names below (`onion-architecture`, `architecture-reviewer`, …) are **illustrations of
-> the format only**, not files in the repo. Create your own with `pnpm eval:scaffold`.
+> The package ships with **one real case set**, `skills/onion-architecture/` (see
+> [Onion-architecture skill cases](#onion-architecture-skill-cases)); `agents/` and `workflow/` are
+> yours to fill. The other names below (`architecture-reviewer`, …) are **illustrations of the
+> format only**, not files in the repo. Create your own with `pnpm eval:scaffold`.
 
 You bring your own skills/agents, so **you scaffold cases, not hand-copy files**:
 
@@ -410,6 +411,57 @@ How each `kind` asserts:
 
 Workflow records carry an empty `practices[]` (no judge) but a full trace; `contrast` writes two
 records — `<label>:treatment` and `<label>:control`.
+
+## Onion-architecture skill cases
+
+`skills/onion-architecture/` tests whether the skill `.claude/skills/onion-architecture/SKILL.md`
+changes what a model reports (spec:
+[SPEC-2026-12-13-onion-architecture-skill-eval](../docs/specs/2026-12-13-onion-architecture-skill-eval/spec.md)).
+Four cases, each reviewing one real file of this repository copied verbatim into `fixtures/` from
+the commit its comment in `onion-architecture.cases.ts` names:
+
+| Case | Source file | What it needs |
+|------|-------------|---------------|
+| flags a domain file that imports a type from the shared barrel | `server/src/modules/pulls/status.ts` | the `import type` sentence of the skill |
+| flags a use case whose only imports are types from infrastructure | `server/src/modules/repo-intel/pipeline/repo-map.ts` | the same sentence (the fixture holds a literal NUL byte, kept byte-identical; `.gitattributes` forces a text diff) |
+| flags an HTTP route that queries the database through the container | `server/src/modules/workspace/routes.ts` | a layer rule stated in the skill (HTTP code must not reach infrastructure) |
+| near-miss: reports no violation for a use case port typed with the shared adapter contracts | `server/src/modules/reviews/application/project-context.ts` | the code follows the rules (`@devdigest/shared/adapters` is allowed in the application layer), so the answer must report no violation |
+
+The prompt inlines the file and lists the layer of each file it imports, but never says whether an
+import is allowed; the answer has to come from the skill. Fixtures live in `evals/`, never in the
+skill folder, so they do not become part of the skill text under test.
+
+**Grounding before the judge.** Each case has `grounding` substrings (file, symbol, import specifier
+and layer names the answer must quote from the code). `runSkillCases` checks them first, ignoring
+case, and a case-trial that misses one fails **without calling the judge**
+(`pnpm exec vitest run src/dsl/case.test.ts` checks this with a mocked model). The substrings do not
+depend on whether the answer flags an import, so a wrong verdict still reaches the judge and shows
+in the per-practice rates. The judge scores only the semantic practices: whether the import is
+reported as a violation, the direction of the dependency, and the proposed fix.
+
+**Thresholds.** The three violation cases have three practices and threshold `0.66`: a case-trial
+passes when 2 of 3 practices pass (with threshold 1 the per-practice noise compounds). The near-miss
+case has two practices and keeps threshold 1. Read the drop of the `import type` practice per
+practice in `eval:delta`, because the lower case threshold alone could hide it.
+
+**The remove-a-rule experiment (manual step M2, not yet run).** It proves the cases discriminate.
+Use the same model for all three series, and change only the skill text; restore it before any
+commit:
+
+```bash
+cd evals
+export EVAL_MODEL=claude-sonnet-5-5
+pnpm eval:repeat skills/onion-architecture -n 5 --label baseline   # unchanged skill
+#   remove "Apply the same dependency direction to `import type` and re-exports."
+pnpm eval:repeat skills/onion-architecture -n 5 --label removed
+pnpm eval:delta baseline removed                                    # expect a drop of at least 2 of 5 trials
+#   restore the sentence (git checkout -- .claude/skills/onion-architecture/SKILL.md)
+pnpm eval:repeat skills/onion-architecture -n 5 --label restored
+pnpm eval:delta baseline restored                                   # expect no drop
+```
+
+Each case should pass at least 4 of 5 trials in the baseline and again after the restore; the
+experiment's record belongs in the spec's verification note, which is written after the run.
 
 ## Commands & parameters
 
