@@ -11,6 +11,13 @@
 # Postgres (no persistent volume → empty every run, so the seeded demo repo
 # acme/payments-api is the ONLY repo and the home redirect lands on it).
 #
+# The API runs with a temporary HOME (so it never reads ~/.devdigest/secrets.json)
+# and without OPENAI_API_KEY, ANTHROPIC_API_KEY and OPENROUTER_API_KEY, so a flow
+# that starts a review or an eval run cannot call a paid model.
+# scripts/e2e-key-guard.mjs stops the run before the flows if the API still
+# reports a provider key. E2E_API_HOME picks that HOME instead of a fresh temp
+# directory (it is then not removed).
+#
 # Exits with the e2e run's status. On success, failure, or Ctrl-C it tears down
 # the API/web child processes AND removes the isolated Postgres container.
 #
@@ -55,6 +62,8 @@ command -v agent-browser >/dev/null || \
 SERVER_PID=""
 WEB_PID=""
 CLONE_DIR=""
+API_HOME=""
+API_HOME_CREATED=0
 # Recursively kill a process and all its descendants. `pnpm exec tsx` / `next dev`
 # spawn the real listener as a GRANDCHILD, so a plain `kill $PID` + `pkill -P`
 # leaves it orphaned (port stays bound). Walk the tree leaves-first instead.
@@ -80,6 +89,8 @@ cleanup() {
   docker rm -f "$PG_CONTAINER" >/dev/null 2>&1 || true
   # Only the temp dir this run created by mktemp; never a real clone dir.
   if [ -n "$CLONE_DIR" ]; then rm -rf "$CLONE_DIR" || true; fi
+  # Only the temp HOME this run created; never a directory given by E2E_API_HOME.
+  if [ "$API_HOME_CREATED" -eq 1 ]; then rm -rf "$API_HOME" || true; fi
   exit "$code"
 }
 trap cleanup EXIT INT TERM
@@ -142,9 +153,21 @@ bash e2e/fixtures/create-context-checkout.sh "$CLONE_DIR"
 
 # --- API on :$API_PORT -------------------------------------------------------
 # tsx directly (not `pnpm start`, which needs a build; not `tsx watch`, to avoid
-# a mid-suite watcher restart).
-log "starting API on :$API_PORT"
-(cd server && pnpm exec tsx src/server.ts) &
+# a mid-suite watcher restart). The binary is called by path because pnpm itself
+# would run with the temporary HOME. The API gets no provider key: a temporary
+# HOME hides ~/.devdigest/secrets.json, and the key variables are removed.
+if [ -n "${E2E_API_HOME:-}" ]; then
+  case "$E2E_API_HOME" in
+    /*) API_HOME="$E2E_API_HOME" ;;
+    *) echo "E2E_API_HOME must be an absolute path ($E2E_API_HOME)"; exit 1 ;;
+  esac
+else
+  API_HOME="$(mktemp -d "${TMP_ROOT%/}/devdigest-e2e-home.XXXXXX")"
+  API_HOME_CREATED=1
+fi
+log "starting API on :$API_PORT (HOME=$API_HOME, no provider key variables)"
+(cd server && env -u OPENAI_API_KEY -u ANTHROPIC_API_KEY -u OPENROUTER_API_KEY \
+  HOME="$API_HOME" ./node_modules/.bin/tsx src/server.ts) &
 SERVER_PID=$!
 log "waiting for API /health"
 api_up=0
@@ -155,6 +178,10 @@ for _ in $(seq 1 60); do
 done
 [ "$api_up" -eq 1 ] || { echo "API never became healthy on :$API_PORT"; exit 1; }
 log "API healthy"
+
+# --- no provider key may reach the flows --------------------------------------
+log "checking that the API sees no provider key"
+node scripts/e2e-key-guard.mjs "http://localhost:${API_PORT}"
 
 # --- web on :$WEB_PORT (next dev → reads NEXT_PUBLIC_API_BASE from env) -------
 log "starting web on :$WEB_PORT"
