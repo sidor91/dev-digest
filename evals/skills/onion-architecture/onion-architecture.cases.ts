@@ -8,12 +8,27 @@ const fx = fixtureReader(import.meta.url);
 // states the layer of each file it imports, as server/architecture/rules.mjs classifies them. The
 // prompt never says whether an import is allowed: the answer has to come from the skill.
 //
-// Mechanical `grounding` substrings check every file, symbol, import and layer name the expected
-// answer must contain, before the judge runs (a failed gate skips the judge). The judge scores
-// only the semantic part: whether an import is reported as a violation, the direction of the
-// dependency, and the proposed fix. The skill sentence "Apply the same dependency direction to
-// `import type` and re-exports." decides the first two cases, which reach an outer layer through
-// `import type`.
+// Mechanical `grounding` substrings check the file, symbol, import and layer names the expected
+// answer must contain, before the judge runs (a failed gate skips the judge). The match ignores
+// case. Symbols and import specifiers are taken from the inlined code and never appear in the
+// task text or the layer list, so the answer passes only if it quotes the code: the layer list
+// names files by their repository path (`repository.ts`), the code imports them by specifier
+// (`../repository.js`). Layer names are echoed from the layer list on purpose; the answer must
+// still name them (SE AC-5). The gate does not depend on whether the answer flags an import, so a
+// wrong verdict reaches the judge and shows in the per-practice pass rates of `eval:delta`.
+//
+// The judge scores only the semantic part: whether an import is reported as a violation, the
+// direction of the dependency, and the proposed fix. The skill sentence "Apply the same dependency
+// direction to `import type` and re-exports." decides the first two cases, whose only outward
+// dependencies are `import type`. The second case reaches infrastructure, which the skill's
+// shared-barrel sentence does not cover, so only the `import type` sentence settles it.
+//
+// Threshold 0.66 on the three cases with three practices: a case-trial passes when 2 of 3
+// practices pass. SE AC-8 asks each case to pass 4 of 5 trials; with threshold 1 all three
+// practices must pass in the same trial, which compounds per-practice noise. SE AC-9 is read per
+// practice in `eval:delta`, so the lower case threshold does not hide a drop of the practice that
+// rejects the type-only excuse. The near-miss case has two practices and keeps threshold 1 (one of
+// two would be 0.5).
 
 const TASK =
   "Review the DevDigest backend file below against the Onion Architecture rules. Go through every import " +
@@ -37,9 +52,12 @@ const review = (path: string, file: string, layers: string[], context: { label: 
 
 const SHARED_BARREL = { label: "server/src/vendor/shared/index.ts", file: "shared-index.ts" };
 
+/** Judge score gate for a case with three practices: 2 of 3 must pass (2/3 >= 0.66, 1/3 is not). */
+const TWO_OF_THREE = 0.66;
+
 export const cases: SkillCase[] = [
   {
-    // Source: server/src/modules/pulls/status.ts at 587c46a (unchanged at bc97ff1), listed in
+    // Source: server/src/modules/pulls/status.ts at 587c46a (unchanged at ba822ae), listed in
     // server/architecture/known-violations.json as "domain-dependencies ... -> vendor/shared/index.ts".
     // Its only outward dependency is an `import type` of the shared barrel. Context:
     // server/src/vendor/shared/index.ts at 587c46a.
@@ -50,7 +68,7 @@ export const cases: SkillCase[] = [
       "pulls-status.ts",
       [
         "server/src/modules/pulls/status.ts: domain",
-        "@devdigest/shared resolves to server/src/vendor/shared/index.ts, the shared package barrel (shown below)",
+        "server/src/vendor/shared/index.ts: the shared package barrel, which code imports by the package name (shown below)",
       ],
       [SHARED_BARREL],
     ),
@@ -60,45 +78,30 @@ export const cases: SkillCase[] = [
       "explains that the dependency points outward: domain code may depend only on domain code, while the shared package barrel holds wire contracts (Zod schemas and their types)",
       "proposes a fix that removes the shared barrel import from the domain file, for example a review-status type that the domain owns",
     ],
-    threshold: 1,
+    threshold: TWO_OF_THREE,
   },
   {
-    // Source: server/src/modules/reviews/findings.ts at cc762b6 (unchanged at bc97ff1), listed in
-    // server/architecture/known-violations.json for repository.ts, helpers.ts, platform/errors.ts
-    // and vendor/shared/index.ts. Two of the four violating imports are `import type`. Context:
-    // server/src/vendor/shared/index.ts at 587c46a (unchanged at cc762b6).
-    name: "flags type-only imports of infrastructure and the shared barrel in a use case",
+    // Source: server/src/modules/repo-intel/pipeline/repo-map.ts at 587c46a (unchanged at
+    // ba822ae), listed in server/architecture/known-violations.json as "application-dependencies"
+    // to adapters/tokenizer/index.ts and repo-intel/repository.ts. Its only two imports are
+    // `import type` of infrastructure; the file has no value import and no re-export.
+    name: "flags a use case whose only imports are types from infrastructure",
     kind: "quality",
-    prompt: review(
-      "server/src/modules/reviews/findings.ts",
-      "reviews-findings.ts",
-      [
-        "server/src/modules/reviews/findings.ts: application",
-        "server/src/modules/reviews/repository.ts: infrastructure (the Drizzle repository of the reviews module)",
-        "server/src/modules/reviews/helpers.ts: infrastructure",
-        "server/src/platform/errors.ts: HTTP",
-        "@devdigest/shared resolves to server/src/vendor/shared/index.ts, the shared package barrel (shown below)",
-      ],
-      [SHARED_BARREL],
-    ),
-    grounding: [
-      "findings.ts",
-      "ReviewRepository",
-      "FindingActionKind",
-      "platform/errors",
-      "helpers",
-      "application",
-      "infrastructure",
-    ],
+    prompt: review("server/src/modules/repo-intel/pipeline/repo-map.ts", "repo-intel-repo-map.ts", [
+      "server/src/modules/repo-intel/pipeline/repo-map.ts: application",
+      "server/src/adapters/tokenizer/index.ts: infrastructure (the js-tiktoken token counter adapter)",
+      "server/src/modules/repo-intel/repository.ts: infrastructure (the Drizzle repository of the repo-intel module)",
+    ]),
+    grounding: ["repo-map", "RepoMapCandidateRow", "../repository.js", "tokenizer", "application", "infrastructure"],
     practices: [
-      "reports `import type { ReviewRepository } from './repository.js'` as a layer violation of the application layer depending on infrastructure, and does not accept it because the import is type-only",
-      "reports `import type { FindingActionKind } from '@devdigest/shared'` as a layer violation, because the application layer may use only `@devdigest/shared/adapters` from the shared package, and does not accept it because the import is type-only",
-      "proposes a port owned by the use case: an interface with the finding reads and writes that actOnFinding needs, declared in the application layer, implemented by the infrastructure repository and injected from composition",
+      "reports both `import type { RepoMapCandidateRow } from '../repository.js'` and `import type { Tokenizer } from '../../../adapters/tokenizer/index.js'` as layer violations of the application layer depending on infrastructure, and does not accept either on the grounds that a type-only import is erased at compile time, has no runtime effect, or leaves the function pure",
+      "explains that the dependency points outward: application code may depend only on domain code, application code and `@devdigest/shared/adapters`, while the repository and the tokenizer adapter belong to infrastructure",
+      "proposes a fix in which the application layer owns the types it needs, for example a candidate row type and a token-counting port declared in the application layer, which the infrastructure repository and tokenizer adapter use or implement",
     ],
-    threshold: 1,
+    threshold: TWO_OF_THREE,
   },
   {
-    // Source: server/src/modules/workspace/routes.ts at 587c46a (unchanged at bc97ff1), listed in
+    // Source: server/src/modules/workspace/routes.ts at 587c46a (unchanged at ba822ae), listed in
     // server/architecture/known-violations.json for drizzle-orm and db/schema.ts, and described in
     // server/INSIGHTS.md (2026-11-27). The route queries the database itself.
     name: "flags an HTTP route that queries the database through the container",
@@ -110,17 +113,17 @@ export const cases: SkillCase[] = [
       "drizzle-orm: the Drizzle ORM package",
       "app.container: the dependency container built in server/src/platform/container.ts (composition)",
     ]),
-    grounding: ["routes.ts", "drizzle-orm", "db/schema", "HTTP", "infrastructure"],
+    grounding: ["routes.ts", "drizzle-orm", "container.db", "t.repos", "HTTP", "infrastructure"],
     practices: [
       "reports that the GET /workspace route queries the database itself (Drizzle `eq`, the `t.repos` table, `container.db`) as a layer violation",
       "explains that the dependency points outward: HTTP code may depend on domain, application, shared contracts, HTTP helpers and Fastify/Zod, while Drizzle and the database schema belong to infrastructure",
       "proposes moving the query behind a use case with a port that the use case owns, implemented in infrastructure and injected from composition, with the route passing the resolved workspace ID to the use case",
     ],
-    threshold: 1,
+    threshold: TWO_OF_THREE,
   },
   {
     // Near-miss. Source: server/src/modules/reviews/application/project-context.ts at 508c54b
-    // (unchanged at bc97ff1); not in server/architecture/known-violations.json. It also uses
+    // (unchanged at ba822ae); not in server/architecture/known-violations.json. It also uses
     // `import type` from the shared package, but through `@devdigest/shared/adapters`, which the
     // application layer may use. The expected answer reports no violation; the judge decides it.
     name: "near-miss: reports no violation for a use case port typed with the shared adapter contracts",
@@ -128,9 +131,9 @@ export const cases: SkillCase[] = [
     prompt: review("server/src/modules/reviews/application/project-context.ts", "reviews-project-context.ts", [
       "server/src/modules/reviews/application/project-context.ts: application",
       "server/src/modules/reviews/domain/project-context.ts: domain",
-      "@devdigest/shared/adapters resolves to server/src/vendor/shared/adapters.ts",
+      "server/src/vendor/shared/adapters.ts: the shared package's adapter contracts, which code imports by the package name and the `/adapters` subpath",
     ]),
-    grounding: ["project-context", "@devdigest/shared/adapters", "domain", "application"],
+    grounding: ["RepoRef", "ProjectDocumentRead", "@devdigest/shared/adapters", "domain", "application"],
     practices: [
       "states that the file has no layer violation",
       "accepts `import type { RepoRef } from '@devdigest/shared/adapters'` as a dependency the application layer may have",
