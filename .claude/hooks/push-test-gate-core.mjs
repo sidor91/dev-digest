@@ -352,17 +352,46 @@ function changeDirectory(words, base) {
   return step(base, target);
 }
 
-// The index of the command name: after assignments, leading words and an
-// `env` wrapper with its options and assignments.
+// Wrapper commands that run the command after their own options: for each,
+// the short options that take a separate argument, the long options that do
+// and how many positional words come before the command (timeout's duration).
+const WRAPPERS = {
+  env: { short: 'uC', long: ['--unset', '--chdir'], positional: 0 },
+  sudo: { short: 'ughpCDRTUrt', long: ['--user', '--group', '--host', '--prompt', '--chdir', '--chroot', '--close-from', '--role', '--type', '--other-user', '--command-timeout'], positional: 0 },
+  nohup: { short: '', long: [], positional: 0 },
+  timeout: { short: 'ks', long: ['--kill-after', '--signal'], positional: 1 },
+  xargs: { short: 'adEIiLlnPs', long: ['--arg-file', '--delimiter', '--eof', '--replace', '--max-lines', '--max-args', '--max-procs', '--max-chars'], positional: 0 },
+};
+
+// The index after a wrapper command's options, assignments and positional
+// words, where the wrapped command starts. `at` is the wrapper's own index.
+function skipWrapper(words, at) {
+  const { short, long, positional } = WRAPPERS[baseName(words[at])];
+  let i = at + 1;
+  while (i < words.length) {
+    const word = words[i];
+    if (word === '--') {
+      i += 1;
+      break;
+    }
+    if (ASSIGNMENT.test(word)) i += 1;
+    else if (/^--[^=]/.test(word)) i += long.includes(word) ? 2 : 1;
+    else if (/^-[^-]/.test(word)) i += /^-[A-Za-z]+$/.test(word) && short.includes(word.at(-1)) ? 2 : 1;
+    else break;
+  }
+  return Math.min(i + positional, words.length);
+}
+
+// The index of the command name: after assignments, leading words and
+// wrapper commands (env, sudo, nohup, timeout, xargs) with their options.
 function commandPosition(words) {
   let at = 0;
-  const skipped = (word) => LEADING_WORDS.has(word) || ASSIGNMENT.test(word);
-  while (skipped(words[at] ?? '')) at += 1;
-  if (words[at] === 'env') {
-    at += 1;
-    while (/^-/.test(words[at] ?? '') || ASSIGNMENT.test(words[at] ?? '')) at += 1;
+  for (;;) {
+    const word = words[at] ?? '';
+    if (LEADING_WORDS.has(word) || ASSIGNMENT.test(word)) at += 1;
+    else if (Object.hasOwn(WRAPPERS, baseName(word))) at = skipWrapper(words, at);
+    else return at;
   }
-  return at;
 }
 
 const DECLARATIONS = new Set(['export', 'declare', 'typeset', 'readonly']);

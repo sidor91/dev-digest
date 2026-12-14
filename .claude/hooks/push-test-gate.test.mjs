@@ -296,6 +296,14 @@ describe('AC-9: every form of a git push invocation runs the tests', () => {
     ['with a subcommand from a variable', 'sub=push; git $sub'],
     ['with a command name from a variable', 'g=git; $g push'],
     ['with a command name from a substitution', '$(which git) push'],
+    ['after sudo with a command name from a variable', 'g=git; sudo $g push'],
+    ['after sudo with options and a command name from a variable', 'g=git; sudo -u root -E $g push'],
+    ['after sudo with combined options and a command name from a variable', 'g=git; sudo -Eu root $g push'],
+    ['after timeout with a duration and a command name from a variable', 'g=git; timeout 600 $g push'],
+    ['after timeout with options, a duration and a command name from a variable', 'g=git; timeout -k 5s --signal=INT 10m $g push'],
+    ['after nohup', 'nohup git push'],
+    ['after nohup with a command name from a variable', 'g=git; nohup $g push'],
+    ['after xargs with a command name from a variable', 'g=git; echo origin | xargs -n1 $g push'],
     ['in sh -c with a script from a variable', 'CMD=\'git push\'; sh -c "$CMD"'],
   ];
   for (const [name, command] of forms) {
@@ -600,6 +608,11 @@ describe('AC-8: a command without a git push runs without tests', () => {
     'g=git; $g status',
     'sh -c "$CMD"',
     'git commit -m "$MSG"',
+    'sudo ls',
+    'g=git; sudo $g status',
+    'g=git; timeout 600 $g status',
+    'nohup ls',
+    'echo a | xargs echo',
   ];
   for (const command of commands) {
     test(`allows ${JSON.stringify(command)}`, (context) => {
