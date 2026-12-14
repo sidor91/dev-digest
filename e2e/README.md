@@ -29,6 +29,11 @@ A spec lives in `specs/NN-name.flow.json`:
   (they time out and exit non-zero if the condition never holds).
 - Optional `"assert": { "stdoutIncludes": "…" }` adds a substring check on the
   command's stdout.
+- A flow that can start a model call (flow 15 presses "Start run") sets
+  `"needsKeylessApi": true` at the top level. Before it opens the page, the runner
+  asks the API's `GET /settings/secrets-status` and fails that flow with the reason
+  when a provider key is visible or the status cannot be read (see
+  [No provider key](#no-provider-key-reaches-a-flow-that-can-start-a-model-call)).
 - Locators are deterministic only (`--url`, `--text`, `find role|text|label`).
   We never use the AI `chat` command, so runs are stable and key-free.
 
@@ -36,7 +41,8 @@ Flows target **read-only seeded data** (the demo repo `acme/payments-api`, PR
 #482, the seeded agents), so nothing triggers a model call.
 Flows 14 and 15 are the exception to read-only: 14 edits the notes of one seeded
 eval case and 15 starts an eval run that fails at once (no key), so run them
-against a freshly seeded database, as the hermetic runner provides.
+against a freshly seeded database, as the hermetic runner provides. Flow 15 is
+marked `needsKeylessApi`, so the runner refuses it when the API has a key.
 
 > **Precondition: a freshly-seeded DB.** Flow `02` follows the home redirect to
 > the *first* repo, so it assumes the seeded demo repo is the only one. CI
@@ -84,23 +90,36 @@ cd e2e && npm install && npm test
 Env knobs:
 
 - Runner: `E2E_BASE_URL`, `AGENT_BROWSER_BIN` (default `agent-browser`),
-  `E2E_STEP_TIMEOUT` (ms, default 60000).
+  `E2E_STEP_TIMEOUT` (ms, default 60000), `E2E_API_URL` (the API the web app talks
+  to, used by the key check below; default `NEXT_PUBLIC_API_BASE`, then
+  `http://localhost:3001`).
 - Hermetic stack (`scripts/e2e.sh`): `E2E_PG_PORT` (5433), `E2E_API_PORT` (3101),
   `E2E_WEB_PORT` (3100), `E2E_PG_CONTAINER` (`devdigest-e2e-postgres`),
   `E2E_PG_IMAGE` (`pgvector/pgvector:pg16`), `E2E_API_HOME` (an absolute path used
   as the API's `HOME` instead of a fresh temporary directory; it is not removed
   at the end, and a relative path stops the script).
 
-**No provider key reaches the hermetic API.** `scripts/e2e.sh` starts it with a
-temporary `HOME`, so `~/.devdigest/secrets.json` is hidden, and without
-`OPENAI_API_KEY`, `ANTHROPIC_API_KEY` and `OPENROUTER_API_KEY`. A flow that
-starts a review, a trial or an eval run therefore fails for lack of a key
-instead of calling a paid model (flow 15 relies on this). Before the flows,
+### No provider key reaches a flow that can start a model call
+
+**The hermetic API has no key.** `scripts/e2e.sh` starts it with a temporary
+`HOME`, so `~/.devdigest/secrets.json` is hidden, and without `OPENAI_API_KEY`,
+`ANTHROPIC_API_KEY` and `OPENROUTER_API_KEY`. A flow that starts a review, a trial
+or an eval run therefore fails for lack of a key instead of calling a paid model
+(flow 15 relies on this). Before the web server and the flows,
 `node scripts/e2e-key-guard.mjs <api-base-url>` asks `GET /settings/secrets-status`
-and stops the run (exit 1) when any of the three providers shows as configured
-or the answer cannot be read; a GitHub token is not checked. Its test is
-`scripts/e2e-key-guard.test.mjs`. This applies to `./scripts/e2e.sh` only: against
-your own stack the API reads your keys, so keep to the read-only flows.
+and stops the run (exit 1) when any of the three providers shows as configured or
+the answer cannot be read; a GitHub token is not checked.
+
+**The runner checks it too.** `run.ts` calls the same check (`guardFlow` in
+`scripts/e2e-key-guard.mjs`) before every flow marked `"needsKeylessApi": true`,
+against `E2E_API_URL`. If a provider key is visible or the status cannot be read,
+that flow fails with `refused: ...` without opening the page, and the other flows
+still run. This protects `npm test` run directly against your own stack, whose API
+reads your keys: flow 15 is refused there, the read-only flows run. To run flow 15
+against your own stack, start its API without a key (a temporary `HOME` and no key
+variables, as `scripts/e2e.sh` does). Set `E2E_API_URL` when the API is not on
+`http://localhost:3001`. CI starts an API without a key, so the check passes.
+The tests are in `scripts/e2e-key-guard.test.mjs`.
 
 Failure screenshots are written to `e2e/test-results/` (git-ignored; uploaded as
 a CI artifact by `.github/workflows/e2e-web.yml`).

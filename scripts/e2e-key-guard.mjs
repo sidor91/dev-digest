@@ -9,6 +9,9 @@
 // GET /settings/secrets-status (booleans only, never the values) and exits 1
 // when OpenAI, Anthropic or OpenRouter shows as configured, or when the answer
 // cannot be read. A GitHub token is not checked: it costs nothing.
+// e2e/run.ts reuses checkApi through guardFlow: before a flow marked
+// "needsKeylessApi" it asks the same endpoint, so running the runner directly
+// against a stack with a key cannot start a paid run.
 // Exit codes: 0 no provider key visible, 1 key visible or check failed,
 // 2 usage error.
 import { pathToFileURL } from 'node:url';
@@ -46,6 +49,17 @@ export async function checkApi(apiBase, fetchImpl = fetch) {
   } catch (error) {
     return { ok: false, message: error.message };
   }
+}
+
+/**
+ * Says whether one browser flow may run against the API at `apiBase`. A flow
+ * marked `needsKeylessApi` can start a model call (it presses "Start run"), so
+ * it is refused when the API sees a provider key or its status cannot be read.
+ * Any other flow is allowed without asking the API.
+ */
+export async function guardFlow(flow, apiBase, fetchImpl = fetch) {
+  if (flow.needsKeylessApi !== true) return { ok: true, message: '' };
+  return checkApi(apiBase, fetchImpl);
 }
 
 async function main(args) {

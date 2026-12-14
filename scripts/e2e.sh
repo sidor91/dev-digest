@@ -15,7 +15,8 @@
 # and without OPENAI_API_KEY, ANTHROPIC_API_KEY and OPENROUTER_API_KEY, so a flow
 # that starts a review or an eval run cannot call a paid model.
 # scripts/e2e-key-guard.mjs stops the run before the flows if the API still
-# reports a provider key. E2E_API_HOME picks that HOME instead of a fresh temp
+# reports a provider key (e2e/run.ts repeats the check, against E2E_API_URL,
+# before each flow marked needsKeylessApi). E2E_API_HOME picks that HOME instead of a fresh temp
 # directory (it is then not removed).
 #
 # Exits with the e2e run's status. On success, failure, or Ctrl-C it tears down
@@ -48,6 +49,7 @@ export DATABASE_URL="postgres://${PG_USER}:${PG_PASS}@127.0.0.1:${PG_PORT}/${PG_
 export API_PORT WEB_PORT
 export NEXT_PUBLIC_API_BASE="http://localhost:${API_PORT}"
 export E2E_BASE_URL="http://localhost:${WEB_PORT}"
+export E2E_API_URL="http://localhost:${API_PORT}"
 
 log()  { printf '\033[1;36m▸ %s\033[0m\n' "$*"; }
 warn() { printf '\033[1;33m! %s\033[0m\n' "$*"; }

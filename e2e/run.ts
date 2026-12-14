@@ -12,15 +12,22 @@
  *   E2E_BASE_URL       web app origin (default http://localhost:3000)
  *   AGENT_BROWSER_BIN  binary name/path (default "agent-browser")
  *   E2E_STEP_TIMEOUT   per-command timeout in ms (default 60000)
+ *   E2E_API_URL        API origin the web app talks to (default
+ *                      NEXT_PUBLIC_API_BASE, then http://localhost:3001)
  *
- * Specs target read-only seeded data, so nothing here triggers an LLM call or
- * needs an API key. Run order is the lexical order of the spec filenames.
+ * Most specs read seeded data and call no model. A spec that can start one
+ * (flow 15 presses "Start run") is marked `"needsKeylessApi": true`: before it
+ * opens the page the runner asks the API's /settings/secrets-status and fails
+ * that flow, with the reason, when a provider key is visible or the status
+ * cannot be read. ./scripts/e2e.sh and CI start an API without a key, so the
+ * check passes there. Run order is the lexical order of the spec filenames.
  */
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { readdirSync, readFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { guardFlow } from "../scripts/e2e-key-guard.mjs";
 import {
   resolveArgs,
   stdoutContains,
@@ -37,6 +44,7 @@ const SPECS_DIR = join(HERE, "specs");
 const RESULTS_DIR = join(HERE, "test-results");
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:3000";
+const API_URL = process.env.E2E_API_URL ?? process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:3001";
 const BIN = process.env.AGENT_BROWSER_BIN ?? "agent-browser";
 const STEP_TIMEOUT = Number(process.env.E2E_STEP_TIMEOUT ?? 60_000);
 
@@ -64,6 +72,13 @@ async function runFlow(file: string, flow: Flow): Promise<FlowResult> {
   const id = file.replace(/\.flow\.json$/, "");
   console.log(`\n▶ ${flow.name}  (${file})`);
   const steps: StepResult[] = [];
+
+  const guard = await guardFlow(flow, API_URL);
+  if (!guard.ok) {
+    const label = "no provider key may reach this flow";
+    console.log(`   ✗ ${label} — refused: ${guard.message}`);
+    return { name: flow.name, ok: false, steps: [{ label, ok: false, detail: `refused: ${guard.message}` }] };
+  }
 
   for (const step of flow.steps) {
     const args = resolveArgs(step.cmd, BASE);

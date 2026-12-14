@@ -236,8 +236,10 @@ provider key variables, then runs `node scripts/e2e-key-guard.mjs <api-base-url>
 The guard asks `GET /settings/secrets-status` and stops the run when OpenAI,
 Anthropic or OpenRouter shows as configured, or the answer cannot be read.
 Its test, `scripts/e2e-key-guard.test.mjs`, runs with
-`node --test scripts/*.test.mjs` (no CI workflow). See
-[e2e/README.md](e2e/README.md#env-knobs).
+`node --test scripts/*.test.mjs` (no CI workflow). The runner `e2e/run.ts` repeats
+the check before each flow marked `needsKeylessApi` (flow 15 presses Start run),
+so running the flows directly against a stack with a key refuses that flow. See
+[e2e/README.md](e2e/README.md#against-your-own-running-stack).
 
 ## Onion Architecture
 

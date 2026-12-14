@@ -18,6 +18,12 @@ export interface Step {
 export interface Flow {
   name: string;
   description?: string;
+  /**
+   * Set on a flow that can start a model call (it presses "Start run"). The
+   * runner refuses it, before opening the page, unless the API reports no
+   * provider key.
+   */
+  needsKeylessApi?: boolean;
   steps: Step[];
 }
 

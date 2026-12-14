@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { checkApi, visibleProviderKeys } from './e2e-key-guard.mjs';
+import { checkApi, guardFlow, visibleProviderKeys } from './e2e-key-guard.mjs';
 
 const script = fileURLToPath(new URL('e2e-key-guard.mjs', import.meta.url));
 const NONE = { openai: false, anthropic: false, openrouter: false, github: false };
@@ -85,6 +85,36 @@ describe('checkApi', () => {
     const result = await checkApi('http://api.test', reply(200, { openai: false }));
     assert.equal(result.ok, false);
     assert.match(result.message, /unexpected secrets status/);
+  });
+});
+
+describe('guardFlow', () => {
+  const reply = (body, status = 200) => async () => new Response(JSON.stringify(body), { status });
+  const failing = async () => {
+    throw new Error('the API must not be asked');
+  };
+
+  test('lets a flow that starts no model call run without asking the API', async () => {
+    assert.deepEqual(await guardFlow({ name: 'read only' }, 'http://api.test', failing), { ok: true, message: '' });
+  });
+
+  test('lets a flow that needs a keyless API run when the API sees no key', async () => {
+    const flow = { name: 'run', needsKeylessApi: true };
+    assert.deepEqual(await guardFlow(flow, 'http://api.test', reply(NONE)), { ok: true, message: '' });
+  });
+
+  test('refuses a flow that needs a keyless API when a provider key is visible', async () => {
+    const flow = { name: 'run', needsKeylessApi: true };
+    const result = await guardFlow(flow, 'http://api.test', reply({ ...NONE, openrouter: true }));
+    assert.equal(result.ok, false);
+    assert.match(result.message, /provider keys visible to the e2e API: openrouter/);
+  });
+
+  test('refuses a flow that needs a keyless API when the status cannot be read', async () => {
+    const flow = { name: 'run', needsKeylessApi: true };
+    const result = await guardFlow(flow, 'http://api.test', failing);
+    assert.equal(result.ok, false);
+    assert.match(result.message, /could not read secrets-status/);
   });
 });
 

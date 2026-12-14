@@ -1,5 +1,6 @@
 {
   "name": "Eval Dashboard and agent dashboard, then a run that fails with no provider key",
+  "needsKeylessApi": true,
   "description": "From the sidebar item 'Eval Dashboard', checks the overview with no run yet: the seeded Security Reviewer is the only agent with eval cases, shows 'No runs yet', and the recent runs list is empty (SPEC-2026-12-13-eval-pipeline AC-59 at structure level). Opens the agent's dashboard from its row and checks the agent picker, the 30-day default period, 'Run eval', and the empty metrics, trend and run history (AC-61 at structure level). Then starts a run with one trial: the isolated stack has no provider key, so the run ends failed before any case runs (AC-31), the dashboard shows the failure banner with the reason (AC-63), and the run history row shows the Failed status carrying the reason (AC-46 row). The Eval Dashboard then lists the failed run. No model call can happen: the provider cannot be resolved. Screens with numbers (finished runs, comparison, trends) are covered by component tests (plan Q1 → A). Runs after flow 14, which expects no run yet.",
   "steps": [
     { "cmd": ["open", "{BASE}/"], "label": "load the studio" },
