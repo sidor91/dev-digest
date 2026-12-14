@@ -15,8 +15,8 @@ export interface RunEvalTexts {
   /** The confirmation's title; "Run evals?" when omitted. */
   confirmTitle?: string;
   blocked: Record<RunBlocker, string>;
-  /** The reason when the agent's cases fail to load; the button stays disabled without one. */
-  casesFailed?: string;
+  /** The reason shown when the agent's cases fail to load. */
+  casesFailed: string;
   started: (trials: number) => string;
 }
 
@@ -27,7 +27,7 @@ export interface RunEvalTexts {
 export function RunEvalButton({
   agentId,
   caseCount,
-  casesFailed = false,
+  casesFailed,
   runs,
   kind,
   texts,
@@ -36,7 +36,7 @@ export function RunEvalButton({
   /** Undefined while the cases load. */
   caseCount: number | undefined;
   /** The case list failed to load: the button stays disabled and says so. */
-  casesFailed?: boolean;
+  casesFailed: boolean;
   /** Undefined while the runs load. */
   runs: readonly EvalRun[] | undefined;
   kind: "primary" | "secondary";
@@ -82,8 +82,8 @@ export function RunEvalButton({
   );
 }
 
-function blockerText(blocker: RunAvailabilityBlocker, texts: RunEvalTexts): string | null {
-  return blocker === "cases_failed" ? (texts.casesFailed ?? null) : texts.blocked[blocker];
+function blockerText(blocker: RunAvailabilityBlocker, texts: RunEvalTexts): string {
+  return blocker === "cases_failed" ? texts.casesFailed : texts.blocked[blocker];
 }
 
 function RunConfirm({
