@@ -15,6 +15,7 @@ import type {
   StoredRun,
   StoredRunDetail,
 } from '../../src/modules/eval/application/ports.js';
+import { failedRunCost, type RunCost } from '../../src/modules/eval/domain/run-outcome.js';
 import type { RunLog } from '../../src/modules/eval/application/runs.js';
 
 /**
@@ -182,10 +183,22 @@ export class MemoryRunStore implements EvalRunStore {
     let count = 0;
     for (const run of this.runs.values()) {
       if (run.status !== 'queued' && run.status !== 'running') continue;
-      Object.assign(run, { status: 'failed', failure_reason: reason, finished_at: at });
+      Object.assign(run, { status: 'failed', failure_reason: reason, finished_at: at, ...this.storedCost(run) });
       count += 1;
     }
     return count;
+  }
+
+  async storedRunCost(runId: string): Promise<RunCost | undefined> {
+    const run = this.runs.get(runId);
+    return run ? this.storedCost(run) : undefined;
+  }
+
+  private storedCost(run: StoredRunDetail): RunCost {
+    return failedRunCost(
+      run.results.map((result) => result.cost_usd),
+      run.progress.total,
+    );
   }
 
   async get(workspaceId: string, runId: string): Promise<StoredRunDetail | undefined> {

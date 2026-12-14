@@ -1,6 +1,7 @@
 import type { DraftFinding, PullDiff } from '../domain/case-draft.js';
 import type { CaseExpectation, ParsedDiff } from '../domain/case-rules.js';
 import type { AssignedDatasetVersion, DatasetVersion } from '../domain/dataset-version.js';
+import type { RunCost } from '../domain/run-outcome.js';
 import type { ExpectationOutcome, RunMetrics } from '../domain/scoring.js';
 
 /** The editable content of an eval case: what a save sends (`EvalCaseInput` without its source). */
@@ -241,7 +242,16 @@ export interface EvalRunStore {
   saveResult(runId: string, result: CaseTrialResult): Promise<boolean>;
   /** Ends a queued or running run; a run that is gone or already ended is left alone. */
   finish(runId: string, finish: RunFinish): Promise<void>;
-  /** Ends every queued or running run as failed with the reason (AC-34); returns how many. */
+  /**
+   * The cost of the case-trials already stored for the run (AC-43), partial
+   * when one has no cost or the run did not store them all; undefined when
+   * the run is gone.
+   */
+  storedRunCost(runId: string): Promise<RunCost | undefined>;
+  /**
+   * Ends every queued or running run as failed with the reason (AC-34) and
+   * the cost of its stored case-trials (AC-43); returns how many.
+   */
   failActive(reason: string, at: Date): Promise<number>;
   /** The run with its results, or undefined when it is not in the workspace. */
   get(workspaceId: string, runId: string): Promise<StoredRunDetail | undefined>;

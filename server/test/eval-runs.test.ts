@@ -288,6 +288,43 @@ describe('eval run execution', () => {
     vi.restoreAllMocks();
   });
 
+  it('keeps the cost of the stored case-trials, marked partial, when the store fails mid-run (AC-43)', async () => {
+    const store = new MemoryRunStore({ cases: twoCases() });
+    const save = store.saveResult.bind(store);
+    // The first case-trial is stored; saving the second fails.
+    vi.spyOn(store, 'saveResult').mockImplementationOnce(save).mockRejectedValue(new Error('connection lost'));
+    const { runs } = service(store, new ScriptedEngine([found(0.002), found(0.003)]));
+
+    const runId = await startAndWait(runs);
+
+    // The run failed after spending 0.002 on the stored case-trial; the second case-trial is not stored, so the cost is partial.
+    expect(store.detail(runId)).toMatchObject({
+      status: 'failed',
+      failure_reason: INTERNAL_ERROR_REASON,
+      cost_usd: 0.002,
+      cost_partial: true,
+    });
+    vi.restoreAllMocks();
+  });
+
+  it('fails the run without a cost when the stored cost cannot be read after an internal error', async () => {
+    const store = new MemoryRunStore();
+    vi.spyOn(store, 'saveResult').mockRejectedValue(new Error('connection lost'));
+    vi.spyOn(store, 'storedRunCost').mockRejectedValue(new Error('connection lost'));
+    const { runs } = service(store, new ScriptedEngine([found(0.002)]));
+
+    const runId = await startAndWait(runs);
+
+    // The run still ends failed, with no cost and no partial mark.
+    expect(store.detail(runId)).toMatchObject({
+      status: 'failed',
+      failure_reason: INTERNAL_ERROR_REASON,
+      cost_usd: null,
+      cost_partial: false,
+    });
+    vi.restoreAllMocks();
+  });
+
   it('logs a finished run with ids and counts only, never the case diff', async () => {
     const store = new MemoryRunStore();
     const { runs, log } = service(store, new ScriptedEngine([failing(`echo ${DIFF_A}`)]));

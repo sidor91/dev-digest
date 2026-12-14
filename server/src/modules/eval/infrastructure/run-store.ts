@@ -27,6 +27,7 @@ import type {
   ReportRun,
 } from '../application/reports.js';
 import type { CaseTrialOutcome } from '../domain/history.js';
+import { failedRunCost, type RunCost } from '../domain/run-outcome.js';
 import { readAgentRunConfig } from './agent-config-reader.js';
 
 const UNIQUE_VIOLATION = '23505';
@@ -289,19 +290,48 @@ export class DrizzleEvalRunStore implements EvalRunStore {
       .where(and(eq(evalRuns.id, runId), inArray(evalRuns.status, [...ACTIVE])));
   }
 
+  async storedRunCost(runId: string): Promise<RunCost | undefined> {
+    const [run] = await this.db
+      .select({ expected: evalRuns.progressTotal })
+      .from(evalRuns)
+      .where(eq(evalRuns.id, runId));
+    if (!run) return undefined;
+    return failedRunCost(await this.storedCosts(this.db, runId), run.expected);
+  }
+
   async failActive(reason: string, at: Date): Promise<number> {
     const finishedAt = at.toISOString();
-    const rows = await this.db
-      .update(evalRuns)
-      .set({
-        status: 'failed',
-        failureReason: reason,
-        finishedAt: at,
-        durationMs: sql`greatest(0, round(extract(epoch from (${finishedAt}::timestamptz - ${evalRuns.startedAt})) * 1000))::int`,
-      })
-      .where(inArray(evalRuns.status, [...ACTIVE]))
-      .returning({ id: evalRuns.id });
-    return rows.length;
+    return this.db.transaction(async (tx) => {
+      const active = await tx
+        .select({ id: evalRuns.id, expected: evalRuns.progressTotal })
+        .from(evalRuns)
+        .where(inArray(evalRuns.status, [...ACTIVE]))
+        .for('update');
+      let failed = 0;
+      for (const run of active) {
+        const cost = failedRunCost(await this.storedCosts(tx, run.id), run.expected);
+        const rows = await tx
+          .update(evalRuns)
+          .set({
+            status: 'failed',
+            failureReason: reason,
+            costUsd: cost.cost_usd,
+            costPartial: cost.cost_partial,
+            finishedAt: at,
+            durationMs: sql`greatest(0, round(extract(epoch from (${finishedAt}::timestamptz - ${evalRuns.startedAt})) * 1000))::int`,
+          })
+          .where(and(eq(evalRuns.id, run.id), inArray(evalRuns.status, [...ACTIVE])))
+          .returning({ id: evalRuns.id });
+        failed += rows.length;
+      }
+      return failed;
+    });
+  }
+
+  /** The cost of each stored case-trial of the run; null when the case-trial has no known cost. */
+  private async storedCosts(db: Pick<Db, 'select'>, runId: string): Promise<(number | null)[]> {
+    const rows = await db.select({ cost: evalRunResults.costUsd }).from(evalRunResults).where(eq(evalRunResults.runId, runId));
+    return rows.map((row) => row.cost);
   }
 
   async get(workspaceId: string, runId: string): Promise<StoredRunDetail | undefined> {

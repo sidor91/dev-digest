@@ -1,5 +1,5 @@
 import { assignDatasetNumber, datasetFingerprint, type HashText } from '../domain/dataset-version.js';
-import { runCost, runEnd } from '../domain/run-outcome.js';
+import { runCost, runEnd, type RunCost } from '../domain/run-outcome.js';
 import { runMetrics, SCORING_RULE_VERSION, scoreCaseTrial, type CaseTrialRecord } from '../domain/scoring.js';
 import type {
   CaseReviewer,
@@ -151,8 +151,10 @@ export class EvalRunService {
     this.track(
       this.execute(run.id).catch(async (error: unknown) => {
         this.deps.log.warn({ runId: run.id, agentId: run.agent_id, error: errorName(error) }, 'eval run stopped by an internal error');
+        // AC-43: the case-trials stored before the fault were paid for; if they cannot be read, the run ends with no cost.
+        const cost = await this.deps.store.storedRunCost(run.id).catch(() => undefined);
         await this.deps.store
-          .finish(run.id, this.failedWithoutResults(INTERNAL_ERROR_REASON, run.started_at))
+          .finish(run.id, this.failedWithoutResults(INTERNAL_ERROR_REASON, run.started_at, cost))
           .catch(() => undefined);
       }),
     );
@@ -218,13 +220,14 @@ export class EvalRunService {
     };
   }
 
-  private failedWithoutResults(reason: string, startedAt: Date): RunFinish {
+  /** A failed run with no case metrics; `cost` is what its stored case-trials cost, none when it has no results (AC-31). */
+  private failedWithoutResults(reason: string, startedAt: Date, cost: RunCost = runCost([])): RunFinish {
     const finishedAt = this.deps.clock.now();
     return {
       status: 'failed',
       failure_reason: reason,
       metrics: NO_METRICS,
-      ...runCost([]),
+      ...cost,
       finished_at: finishedAt,
       duration_ms: Math.max(0, finishedAt.getTime() - startedAt.getTime()),
     };

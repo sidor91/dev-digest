@@ -19,6 +19,18 @@ export function runCost(costs: readonly (number | null)[]): RunCost {
   };
 }
 
+/**
+ * AC-43 for a run that ended without finishing every case-trial (interrupted,
+ * or stopped by an internal error): the cost of the case-trials that were
+ * stored, partial when one of them has no cost or when fewer than `expected`
+ * were stored. A run with no stored case-trial has no cost to report.
+ */
+export function failedRunCost(storedCosts: readonly (number | null)[], expected: number): RunCost {
+  const cost = runCost(storedCosts);
+  const unfinished = storedCosts.length > 0 && storedCosts.length < expected;
+  return { cost_usd: cost.cost_usd, cost_partial: cost.cost_partial || unfinished };
+}
+
 export type RunEnd = { status: 'succeeded'; failure_reason: null } | { status: 'failed'; failure_reason: string };
 
 /** AC-33: a run with case-trials succeeds when at least one was scored. */

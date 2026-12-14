@@ -573,6 +573,58 @@ suite('eval run routes', () => {
     expect(byId.get(done!.id)).toMatchObject({ status: 'succeeded', failureReason: null });
   });
 
+  it('keeps the cost of the stored case-trials, marked partial, on a run marked "Interrupted" (AC-34, AC-43)', async () => {
+    const agentId = await insertAgent();
+    const other = await insertAgent();
+    const another = await insertAgent();
+    const run = (agent: string, status: 'queued' | 'running', progressTotal: number) => ({
+      workspaceId,
+      agentId: agent,
+      status,
+      datasetNumber: 1,
+      datasetFingerprint: 'f',
+      caseCount: 1,
+      progressTotal,
+      scoringRuleVersion: 'file-line-overlap/1',
+      config: { agent_version: 1, provider: 'openrouter', model: 'm', system_prompt: 'p', strategy: 'single-pass', skills: [] },
+      cases: [],
+    });
+    const result = (runId: string, trial: number, costUsd: number | null) => ({
+      runId,
+      caseId: UNKNOWN_ID,
+      caseName: 'Hard-coded token',
+      trial,
+      status: 'scored' as const,
+      expectations: [],
+      keptFindings: [],
+      droppedFindings: [],
+      pass: true,
+      costUsd,
+      durationMs: 10,
+    });
+    // Two of two case-trials stored, one without a cost; one of two stored, with a cost; none stored.
+    const [unknownCost] = await db().insert(t.evalRuns).values(run(agentId, 'running', 2)).returning();
+    const [unfinished] = await db().insert(t.evalRuns).values(run(other, 'running', 2)).returning();
+    const [untouched] = await db().insert(t.evalRuns).values(run(another, 'queued', 2)).returning();
+    await db().insert(t.evalRunResults).values([
+      result(unknownCost!.id, 1, 0.01),
+      result(unknownCost!.id, 2, null),
+      result(unfinished!.id, 1, 0.02),
+    ]);
+
+    const restarted = await build({}, llm, { evalInterruptedSweep: true });
+    await restarted.close();
+
+    const rows = await db().select().from(t.evalRuns).where(eq(t.evalRuns.workspaceId, workspaceId));
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    // A stored cost of 0.01 and an unknown one: the run reports 0.01, marked partial.
+    expect(byId.get(unknownCost!.id)).toMatchObject({ status: 'failed', failureReason: 'Interrupted', costUsd: 0.01, costPartial: true });
+    // One of two case-trials stored with a cost of 0.02: the run reports 0.02, marked partial because the other never ran.
+    expect(byId.get(unfinished!.id)).toMatchObject({ status: 'failed', costUsd: 0.02, costPartial: true });
+    // A run with no stored case-trial has no cost to report.
+    expect(byId.get(untouched!.id)).toMatchObject({ status: 'failed', costUsd: null, costPartial: false });
+  });
+
   it('leaves a queued run queued when an app is built under NODE_ENV=test without opting in to the boot sweep', async () => {
     const agentId = await insertAgent();
     const [queued] = await db()
