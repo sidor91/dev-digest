@@ -127,19 +127,65 @@
   },
   "evalsTab": {
     "metricsTitle": "Eval metrics",
-    "metricsSubtitle": "Recall / Precision / Citation for this agent's eval cases",
+    "viewDashboard": "View full dashboard →",
+    "metrics": {
+      "recall": "Recall",
+      "precision": "Precision",
+      "grounding": "Citation accuracy",
+      "passed": "Passed case-trials"
+    },
+    "newCaseSet": "New case set",
+    "noFinishedRun": "No finished run yet. Run evals to see metrics.",
+    "loadingMetrics": "Loading eval metrics…",
+    "metricsError": "Couldn’t load the eval metrics.",
     "casesHeading": "Eval cases",
-    "newCase": "New case",
-    "loadingCases": "Loading cases…",
-    "emptyCases": "No eval cases yet. Create one to assert this agent's expected findings on a sample diff.",
-    "neverRun": "never run",
-    "passed": "passed",
-    "failed": "failed",
-    "recallSuffix": " · recall {recall}%",
-    "run": "Run",
-    "running": "Running…",
-    "edit": "Edit",
-    "delete": "Delete"
+    "casesRegion": "Eval cases",
+    "passing": "{passed} / {total} passing",
+    "newCase": "New eval case",
+    "loadingCases": "Loading eval cases…",
+    "casesError": "Couldn’t load the eval cases.",
+    "empty": {
+      "title": "No eval cases yet",
+      "body": "Create a case here, or turn an accepted or dismissed finding into a case: open the pull request and choose “Turn into eval case” on the finding."
+    },
+    "summary": {
+      "noFindings": "expects no findings",
+      "findings": "expects {count, plural, one {# finding} other {# findings}}",
+      "mustNotFlag": "{count, plural, one {# range} other {# ranges}} must not be flagged"
+    },
+    "chipNoFindings": "expect no findings",
+    "latest": {
+      "label": "Latest run: {result}",
+      "passed": "passed",
+      "failed": "failed",
+      "errored": "errored",
+      "not_run": "not run"
+    },
+    "edit": "Edit {name}",
+    "trials": "Trials",
+    "runEvals": "Run evals",
+    "blocked": {
+      "no_cases": "Add an eval case first",
+      "run_active": "A run of this agent is in progress. Wait until it finishes."
+    },
+    "activeRun": {
+      "region": "Active run",
+      "title": "Run in progress",
+      "details": "Started {time} · {trials, plural, one {# trial} other {# trials}} per case"
+    },
+    "started": "Eval run started with {trials, plural, one {# trial} other {# trials}} per case",
+    "trial": {
+      "play": "Run {name} as a trial",
+      "running": "Running…",
+      "region": "Trial result",
+      "label": "trial",
+      "passed": "passed",
+      "failed": "failed",
+      "errored": "errored",
+      "summary": "expected {expected}, got {got} · {duration} · {cost}"
+    },
+    "delete": "Delete {name}",
+    "deleteConfirm": "Delete the eval case “{name}”? Runs that used it keep their results."
   },
   "page": {
     "crumbSkillsLab": "Skills Lab",
@@ -254,5 +300,16 @@
         "unknown": "Promote failed. Try again."
       }
     }
+  },
+  "runConfirm": {
+    "title": "Run evals?",
+    "trials": "Trials",
+    "reviews": "Reviews",
+    "cost": "Estimated cost",
+    "estimating": "Estimating…",
+    "unavailable": "Estimate unavailable",
+    "partial": "{cost} (partial)",
+    "confirm": "Start run",
+    "cancel": "Cancel"
   }
 }
