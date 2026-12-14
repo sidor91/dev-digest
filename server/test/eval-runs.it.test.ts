@@ -14,7 +14,7 @@ import { buildApp } from '../src/app.js';
 import { MockGitClient, MockGitHubClient, MockSecretsProvider } from '../src/adapters/mocks.js';
 import * as t from '../src/db/schema.js';
 import { seed } from '../src/db/seed.js';
-import { loadConfig } from '../src/platform/config.js';
+import { loadConfig, type AppConfig } from '../src/platform/config.js';
 import { dockerAvailable, startPg, type PgFixture } from './helpers/pg.js';
 
 /**
@@ -107,9 +107,9 @@ suite('eval run routes', () => {
 
   const db = () => pg.handle.db;
 
-  const build = (env: Record<string, string> = {}, provider: LLMProvider = llm) =>
+  const build = (env: Record<string, string> = {}, provider: LLMProvider = llm, patch: Partial<AppConfig> = {}) =>
     buildApp({
-      config: loadConfig({ ...process.env, NODE_ENV: 'test', ...env } as NodeJS.ProcessEnv),
+      config: { ...loadConfig({ ...process.env, NODE_ENV: 'test', ...env } as NodeJS.ProcessEnv), ...patch },
       db: db(),
       overrides: {
         git: new MockGitClient(),
@@ -561,7 +561,8 @@ suite('eval run routes', () => {
     const [running] = await db().insert(t.evalRuns).values(values(other, 'running')).returning();
     const [done] = await db().insert(t.evalRuns).values(values(other, 'succeeded')).returning();
 
-    const restarted = await build();
+    // Tests build the app with NODE_ENV=test, so this one opts in to the boot sweep.
+    const restarted = await build({}, llm, { evalInterruptedSweep: true });
     await restarted.close();
 
     const rows = await db().select().from(t.evalRuns).where(eq(t.evalRuns.workspaceId, workspaceId));
@@ -570,6 +571,33 @@ suite('eval run routes', () => {
     expect(byId.get(queued!.id)).toMatchObject({ status: 'failed', failureReason: 'Interrupted', finishedAt: expect.any(Date) });
     expect(byId.get(running!.id)).toMatchObject({ status: 'failed', failureReason: 'Interrupted' });
     expect(byId.get(done!.id)).toMatchObject({ status: 'succeeded', failureReason: null });
+  });
+
+  it('leaves a queued run queued when an app is built under NODE_ENV=test without opting in to the boot sweep', async () => {
+    const agentId = await insertAgent();
+    const [queued] = await db()
+      .insert(t.evalRuns)
+      .values({
+        workspaceId,
+        agentId,
+        status: 'queued',
+        datasetNumber: 1,
+        datasetFingerprint: 'f',
+        caseCount: 1,
+        scoringRuleVersion: 'file-line-overlap/1',
+        config: { agent_version: 1, provider: 'openrouter', model: 'm', system_prompt: 'p', strategy: 'single-pass', skills: [] },
+        cases: [],
+      })
+      .returning();
+
+    // A test app, such as the no-database route smoke tests, built against a database that holds another API's run.
+    const testApp = await build();
+    await testApp.close();
+
+    const [row] = await db().select().from(t.evalRuns).where(eq(t.evalRuns.id, queued!.id));
+    // The run of the other API is not marked "Interrupted": it stays queued with no finish time.
+    expect(row).toMatchObject({ status: 'queued', failureReason: null, finishedAt: null });
+    await db().delete(t.evalRuns).where(eq(t.evalRuns.id, queued!.id));
   });
 
   it('rejects the eleventh run start within a minute with 429 (rate limit)', async () => {

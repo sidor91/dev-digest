@@ -1,7 +1,7 @@
 import { and, asc, eq } from 'drizzle-orm';
 import type { EvalCaseInput } from '@devdigest/shared';
 import type { Db } from './client.js';
-import { agents, evalCases } from './schema.js';
+import { agents, evalCases, evalRuns } from './schema.js';
 
 /**
  * The seeded Security Reviewer eval case set (SPEC-2026-12-13-eval-pipeline,
@@ -323,13 +323,13 @@ const AGENT_NAME = 'Security Reviewer';
  * Stores the case set for the workspace's Security Reviewer; a workspace
  * without that agent gets no cases.
  *
- * A case is inserted only when the agent has no case with its seed key and no
- * case with its name (names are unique without letter case, AC-15). So a
- * second seed adds no copy (AC-69), a user's edit of a seeded case is never
- * overwritten, and a user case that already holds a seeded name stays as it is
- * instead of failing the whole seed. The `ON CONFLICT DO NOTHING` has no
- * target, so it covers both unique indexes, the partial seed key index
- * included.
+ * The set is inserted only while the agent has no eval case and no eval run:
+ * on a fresh install, and on the first seed after the eval tables were
+ * created. `./scripts/dev.sh` seeds on every start, so once the user has the
+ * set, a case they delete stays deleted (AC-19), and a second seed adds no
+ * copy (AC-69). A user's edit of a seeded case is never overwritten. The
+ * `ON CONFLICT DO NOTHING` has no target, so two seeds at once add no copy
+ * through either unique index (seed key, or name without letter case).
  */
 export async function seedSecurityEvalCases(db: Pick<Db, 'select' | 'insert'>, workspaceId: string): Promise<void> {
   const [agent] = await db
@@ -339,11 +339,20 @@ export async function seedSecurityEvalCases(db: Pick<Db, 'select' | 'insert'>, w
     .orderBy(asc(agents.createdAt), asc(agents.id))
     .limit(1);
   if (!agent) return;
+  if (await hasEvalHistory(db, agent.id)) return;
 
   await db
     .insert(evalCases)
     .values(SECURITY_EVAL_CASES.map((seeded) => caseRow(workspaceId, agent.id, seeded)))
     .onConflictDoNothing();
+}
+
+/** True when the agent has an eval case or an eval run, so its case set is already the user's. */
+async function hasEvalHistory(db: Pick<Db, 'select'>, agentId: string): Promise<boolean> {
+  const [anyCase] = await db.select({ id: evalCases.id }).from(evalCases).where(eq(evalCases.agentId, agentId)).limit(1);
+  if (anyCase) return true;
+  const [anyRun] = await db.select({ id: evalRuns.id }).from(evalRuns).where(eq(evalRuns.agentId, agentId)).limit(1);
+  return anyRun !== undefined;
 }
 
 function caseRow(workspaceId: string, agentId: string, seeded: SeedEvalCase): typeof evalCases.$inferInsert {

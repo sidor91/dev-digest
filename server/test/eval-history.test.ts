@@ -147,6 +147,17 @@ describe('metricDrops: the drop of AC-62 in whole percentage points', () => {
     // Equal recall, a null precision and a 0.3-point grounding drop make no whole-point drop.
     expect(metricDrops(latest, previous)).toEqual([]);
   });
+
+  it.each([
+    { name: 'just under one point (0.8 to 0.794)', before: 0.8, now: 0.794, drops: [] },
+    { name: 'exactly one point (0.8 to 0.79)', before: 0.8, now: 0.79, drops: [{ metric: 'recall', points: 1 }] },
+    { name: 'exactly one point that floating point puts under 0.01 (0.3 to 0.29)', before: 0.3, now: 0.29, drops: [{ metric: 'recall', points: 1 }] },
+  ])('names a recall drop of $name only from one whole point', ({ before, now, drops }) => {
+    const previous = run('p', 1, { metrics: { recall: before, precision: 0.9, grounding_pass_rate: 0.9 } });
+    const latest = run('l', 2, { metrics: { recall: now, precision: 0.9, grounding_pass_rate: 0.9 } });
+    // A drop under one percentage point is not shown (user decision, review round 1 R-S5).
+    expect(metricDrops(latest, previous)).toEqual(drops);
+  });
 });
 
 describe('dashboardAlert: the banners of AC-62 and AC-63', () => {

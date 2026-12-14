@@ -264,6 +264,8 @@ export const EvalTrendPoint = z.object({
   agent_version: z.number().int(),
   skills_changed_since_same_version: z.boolean(),
   cost_usd: z.number().nullable(),
+  /** True when some case-trial cost of the run is unknown, so `cost_usd` is a lower bound (AC-43). */
+  cost_partial: z.boolean(),
   trials: trialCount,
 });
 export type EvalTrendPoint = z.infer<typeof EvalTrendPoint>;
@@ -299,7 +301,10 @@ export const EvalDashboardOverview = z.object({
       name: z.string(),
       model: z.string(),
       enabled: z.boolean(),
+      /** The newest run of any status; the row's status comes from it. */
       latest: EvalRun.nullable(),
+      /** The newest succeeded run; the row's metrics come from it. Null without one. */
+      latest_finished: EvalRun.nullable(),
       recall_trend: z.array(z.number().nullable()),
     }),
   ),

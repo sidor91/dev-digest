@@ -501,6 +501,23 @@ describe('review engine adapter', () => {
     });
   });
 
+  it('drops a model finding whose range ends at the largest safe integer within 100 ms', async () => {
+    // The model reports a range that starts one line after the hunk (10 to 12) and ends at Number.MAX_SAFE_INTEGER.
+    const llm = new MockLLMProvider('openai', {
+      structured: { ...REVIEW, findings: [finding(13, 9007199254740991)] },
+    });
+    const reviewer = await createReviewEngine(async () => llm).prepare('openrouter');
+
+    const startedAt = performance.now();
+    const outcome = await reviewer.review(request());
+    const elapsed = performance.now() - startedAt;
+
+    // Grounding drops the finding, since no diff line lies in its range.
+    expect(outcome).toMatchObject({ kept: [], dropped: [{ finding: { start_line: 13, end_line: 9007199254740991 } }] });
+    // The case-trial resolves within the 100 ms budget instead of walking the range line by line.
+    expect(elapsed).toBeLessThan(100);
+  });
+
   it('passes the provider of the run to the resolver and fails when it cannot be resolved (AC-31)', async () => {
     const resolve = vi.fn(async () => {
       throw new Error('ANTHROPIC_API_KEY is not configured');

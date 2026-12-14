@@ -2,6 +2,7 @@ import { and, asc, desc, eq, exists, getTableColumns, inArray, or, sql } from 'd
 import { z } from 'zod';
 import { EvalCaseResult, EvalExpectation, EvalRunConfig } from '@devdigest/shared';
 import type { Db } from '../../../db/client.js';
+import { pgErrorOf, withoutQueryParameters } from '../../../db/pg-error.js';
 import type { EvalCaseRow, EvalRunRow } from '../../../db/rows.js';
 import { agentSkills, agents, evalCases, evalDatasetVersions, evalRunResults, evalRuns, skills } from '../../../db/schema.js';
 import type {
@@ -58,23 +59,6 @@ const ResultShape = EvalCaseResult.shape;
 const StoredOutcomes = ResultShape.expectations;
 const StoredKept = ResultShape.kept_findings;
 const StoredDropped = ResultShape.dropped_findings;
-
-/** The PostgreSQL error Drizzle wraps in `cause` (server INSIGHTS 2026-12-04). */
-function pgError(error: unknown): { code?: unknown; constraint_name?: unknown } | undefined {
-  return (error as { cause?: { code?: unknown; constraint_name?: unknown } }).cause;
-}
-
-/**
- * A new error with only the SQLSTATE and constraint. Drizzle's message lists
- * the query parameters, which hold case diffs, PR text and findings, and the
- * API's error handler would send and log it (server INSIGHTS 2026-12-13).
- */
-function sanitized(action: string, error: unknown): Error {
-  const cause = pgError(error);
-  const code = typeof cause?.code === 'string' ? cause.code : 'unknown';
-  const constraint = typeof cause?.constraint_name === 'string' ? `, constraint ${cause.constraint_name}` : '';
-  return new Error(`${action} failed (SQLSTATE ${code}${constraint})`);
-}
 
 /** Parses a JSON column; a plain error, not the ZodError, since a bad row is a storage fault, not a 422. */
 function parsed<T>(schema: z.ZodType<T>, value: unknown, what: string): T {
@@ -209,12 +193,12 @@ export class DrizzleEvalRunStore implements EvalRunStore {
         return { kind: 'started', run: toStoredRun(row!, agent.name) };
       });
     } catch (error) {
-      const cause = pgError(error);
+      const { code, constraint } = pgErrorOf(error);
       // AC-29: the partial unique index allows one queued or running run per agent.
-      if (cause?.code === UNIQUE_VIOLATION && cause.constraint_name === ACTIVE_RUN_INDEX) return { kind: 'run_active' };
+      if (code === UNIQUE_VIOLATION && constraint === ACTIVE_RUN_INDEX) return { kind: 'run_active' };
       // The agent was deleted between the lock and the insert.
-      if (cause?.code === FOREIGN_KEY_VIOLATION) return { kind: 'not_found' };
-      throw sanitized('Starting the eval run', error);
+      if (code === FOREIGN_KEY_VIOLATION) return { kind: 'not_found' };
+      throw withoutQueryParameters('Starting the eval run', error);
     }
   }
 
@@ -278,8 +262,8 @@ export class DrizzleEvalRunStore implements EvalRunStore {
       });
     } catch (error) {
       // The run was deleted with its agent.
-      if (pgError(error)?.code === FOREIGN_KEY_VIOLATION) return false;
-      throw sanitized('Saving the eval case-trial result', error);
+      if (pgErrorOf(error).code === FOREIGN_KEY_VIOLATION) return false;
+      throw withoutQueryParameters('Saving the eval case-trial result', error);
     }
   }
 

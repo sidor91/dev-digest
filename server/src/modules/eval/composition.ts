@@ -79,11 +79,15 @@ export const evals: FastifyPluginAsync = async (app) => {
   // AC-34: a fresh process has no runs of its own yet, so every queued or
   // running run was left by a stopped API. Non-fatal like the review run
   // reaper in `buildApp`: the API still starts when the database is down.
-  try {
-    const interrupted = await runs.sweepInterrupted();
-    if (interrupted > 0) app.log.info({ interrupted }, 'marked interrupted eval runs on boot');
-  } catch (error) {
-    app.log.warn({ error: (error as Error).name }, 'marking interrupted eval runs failed (non-fatal)');
+  // Skipped under NODE_ENV=test unless the config opts in, so a test app
+  // pointed at the dev database does not end the dev API's runs.
+  if (container.config.evalInterruptedSweep) {
+    try {
+      const interrupted = await runs.sweepInterrupted();
+      if (interrupted > 0) app.log.info({ interrupted }, 'marked interrupted eval runs on boot');
+    } catch (error) {
+      app.log.warn({ error: (error as Error).name }, 'marking interrupted eval runs failed (non-fatal)');
+    }
   }
 
   // Stop runs and trial runs before their next model call and wait briefly

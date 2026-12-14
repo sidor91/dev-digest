@@ -1,5 +1,6 @@
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../../../db/client.js';
+import { withoutQueryParameters } from '../../../db/pg-error.js';
 import type { AgentRow } from '../../../db/rows.js';
 import { agents, agentSkills, agentVersions, skills } from '../../../db/schema.js';
 import type {
@@ -29,19 +30,6 @@ function toPromotedAgent(row: AgentRow): PromotedAgent {
 }
 
 /**
- * A Drizzle query error lists every query parameter, and the API answers an
- * unexpected error with its message, so the agent's prompt would reach the
- * 500 body and the log (server INSIGHTS 2026-12-13). Keep only the SQLSTATE
- * and constraint of the PostgreSQL error Drizzle wraps in `cause`.
- */
-function withoutParameters(error: unknown): Error {
-  const cause = (error as { cause?: { code?: unknown; constraint_name?: unknown } }).cause;
-  const code = typeof cause?.code === 'string' ? cause.code : 'unknown';
-  const constraint = typeof cause?.constraint_name === 'string' ? `, constraint ${cause.constraint_name}` : '';
-  return new Error(`Promoting the agent configuration failed (SQLSTATE ${code}${constraint})`);
-}
-
-/**
  * Promote in one transaction (EP AC-53): lock the agent row and the config's
  * skills (`for key share`, as the skill link store does), let `check` decide
  * over the locked state, then update the agent one version up, replace its
@@ -54,7 +42,8 @@ export function createAgentConfigPromoter(db: Db): AgentConfigPromoter {
       try {
         return await db.transaction((tx) => promoteIn(tx, workspaceId, agentId, config, check));
       } catch (error) {
-        throw withoutParameters(error);
+        // Drizzle's message lists the query parameters, the agent's prompt among them (server INSIGHTS 2026-12-13).
+        throw withoutQueryParameters('Promoting the agent configuration', error);
       }
     },
   };

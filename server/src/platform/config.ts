@@ -105,6 +105,13 @@ export type AppConfig = {
   projectContextPatterns: string[];
   /** Per-run token limit for project context documents (PROJECT_CONTEXT_MAX_TOKENS). */
   projectContextMaxTokens: number;
+  /**
+   * Whether the eval module marks queued and running eval runs "Interrupted"
+   * when it registers (EP AC-34). Off under NODE_ENV=test: test apps built
+   * without a database of their own default to the local dev database, and the
+   * sweep would end the dev API's runs. A test of the sweep sets it to true.
+   */
+  evalInterruptedSweep: boolean;
 };
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -137,6 +144,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     repoIntelEnabled: parsed.REPO_INTEL_ENABLED !== 'false',
     projectContextPatterns: parsed.PROJECT_CONTEXT_PATTERN,
     projectContextMaxTokens: parsed.PROJECT_CONTEXT_MAX_TOKENS,
+    evalInterruptedSweep: parsed.NODE_ENV !== 'test',
   };
 }
 

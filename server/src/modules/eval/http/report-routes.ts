@@ -48,6 +48,7 @@ function toTrendPoint(run: FlaggedRun): EvalTrendPoint {
     agent_version: run.config.agent_version,
     skills_changed_since_same_version: run.skills_changed_since_same_version,
     cost_usd: run.cost_usd,
+    cost_partial: run.cost_partial,
     trials: run.trials,
   };
 }
@@ -106,6 +107,7 @@ export const reportRoutes: FastifyPluginAsync<Options> = async (base, options) =
           model: agent.model,
           enabled: agent.enabled,
           latest: agent.latest && toEvalRun(agent.latest),
+          latest_finished: agent.latest_finished && toEvalRun(agent.latest_finished),
           recall_trend: agent.recall_trend,
         })),
         recent_runs: overview.recent_runs.map(toEvalRun),

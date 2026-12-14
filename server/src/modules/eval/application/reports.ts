@@ -105,7 +105,7 @@ export interface AgentDashboardReport {
 
 export interface DashboardOverviewReport {
   period_days: number;
-  agents: (ReportAgent & { latest: FlaggedRun | null; recall_trend: (number | null)[] })[];
+  agents: (ReportAgent & { latest: FlaggedRun | null; latest_finished: FlaggedRun | null; recall_trend: (number | null)[] })[];
   recent_runs: FlaggedRun[];
 }
 
@@ -213,8 +213,10 @@ export class EvalReportService {
 
   /**
    * AC-59: every agent with at least one case or run, with its latest run of
-   * any status and the recall of its finished runs in the period, oldest
-   * first; and the period's most recent runs of all agents, newest first.
+   * any status (the row's status), its latest succeeded run (the row's
+   * metrics; user decision, review round 1 R-C8) and the recall of its
+   * finished runs in the period, oldest first; and the period's most recent
+   * runs of all agents, newest first.
    */
   async overview(workspaceId: string, days: number): Promise<DashboardOverviewReport> {
     const [agents, runs] = await Promise.all([
@@ -230,6 +232,7 @@ export class EvalReportService {
         return {
           ...agent,
           latest: newestFirst(own)[0] ?? null,
+          latest_finished: latestFinished(own) ?? null,
           recall_trend: trendRuns(own, since).map((run) => run.metrics.recall),
         };
       }),

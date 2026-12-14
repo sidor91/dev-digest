@@ -43,6 +43,7 @@ interface RunSpec {
   trials?: number;
   metrics?: { recall: number | null; precision: number | null; grounding: number | null; invalid?: number };
   costUsd?: number | null;
+  costPartial?: boolean;
   cases?: { id: string; name: string }[];
   /** `[caseId, pass]`; a null pass is an errored case-trial. */
   results?: [string, boolean | null][];
@@ -131,6 +132,7 @@ suite('eval report routes', () => {
         groundingPassRate: metrics.grounding,
         invalidCitations: metrics.invalid ?? 0,
         costUsd: spec.costUsd === undefined ? 0.01 : spec.costUsd,
+        costPartial: spec.costPartial ?? false,
         startedAt: daysAgo(spec.daysAgo),
         finishedAt: spec.status === 'running' || spec.status === 'queued' ? null : daysAgo(spec.daysAgo),
       })
@@ -429,6 +431,21 @@ suite('eval report routes', () => {
       expect(dashboard.runs.map((run) => run.id)).toEqual([ids.latest, ids.otherSet, ids.previous]);
     });
 
+    it('marks each trend point whose run cost is partial (AC-43, AC-65)', async () => {
+      const partialAgent = await insertAgent({ name: 'Partial cost reviewer' });
+      const partial = await insertRun(partialAgent, { daysAgo: 2, costUsd: 0.004, costPartial: true });
+      const whole = await insertRun(partialAgent, { daysAgo: 1, costUsd: 0.006 });
+
+      const res = await get(`/agents/${partialAgent}/eval-dashboard`);
+      expect(res.statusCode, res.body).toBe(200);
+      const trend = (res.json() as { trend: { run_id: string; cost_usd: number | null; cost_partial?: boolean }[] }).trend;
+      // The tooltip can say "(partial)": the point carries its run's cost_partial next to the cost.
+      expect(trend.map((point) => [point.run_id, point.cost_usd, point.cost_partial])).toEqual([
+        [partial, 0.004, true],
+        [whole, 0.006, false],
+      ]);
+    });
+
     it('plots the runs of 90 days when asked', async () => {
       const dashboard = EvalAgentDashboard.parse((await get(`/agents/${agentId}/eval-dashboard?days=90`)).json());
       // The 50-day-old run joins the trend.
@@ -478,6 +495,27 @@ suite('eval report routes', () => {
       expect(recent.filter((id) => [older, failed, newer, outside, foreignRun].includes(id))).toEqual([newer, failed, older]);
       const starts = overview.recent_runs.map((run) => Date.parse(run.started_at));
       expect(starts).toEqual([...starts].sort((a, b) => b - a));
+    });
+
+    it('gives each agent its latest succeeded run as latest_finished next to its newest run of any status', async () => {
+      const running = await insertAgent({ name: 'Running now' });
+      const succeeded = await insertRun(running, { daysAgo: 2, metrics: { recall: 0.75, precision: 1, grounding: 1 } });
+      await insertRun(running, { daysAgo: 1.5, status: 'failed', failureReason: 'Interrupted' });
+      const active = await insertRun(running, { daysAgo: 0.1, status: 'running' });
+      const neverFinished = await insertAgent({ name: 'Never finished' });
+      const onlyFailed = await insertRun(neverFinished, { daysAgo: 1, status: 'failed', failureReason: 'No case could be scored' });
+
+      const res = await get('/eval-dashboard?days=7');
+      expect(res.statusCode, res.body).toBe(200);
+      const byId = new Map(
+        (res.json() as { agents: { agent_id: string; latest: { id: string } | null; latest_finished: { id: string; metrics: { recall: number | null } } | null }[] }).agents.map(
+          (agent) => [agent.agent_id, agent],
+        ),
+      );
+      // The row's status comes from the newest run (running); its metrics from the latest succeeded run (recall 0.75).
+      expect(byId.get(running)).toMatchObject({ latest: { id: active }, latest_finished: { id: succeeded, metrics: { recall: 0.75 } } });
+      // An agent with no succeeded run has no latest_finished run.
+      expect(byId.get(neverFinished)).toMatchObject({ latest: { id: onlyFailed }, latest_finished: null });
     });
 
     it('answers 422 for a period other than 7, 30 or 90 days', async () => {

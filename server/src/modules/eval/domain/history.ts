@@ -114,19 +114,23 @@ export function previousComparable<T extends HistoryRun>(runs: readonly T[], lat
   );
 }
 
+/** Absorbs floating-point error in a drop: 0.3 - 0.29 is 0.00999…, not 0.01. */
+const POINT_EPSILON = 1e-9;
+
 /**
  * AC-62: each tracked metric that is lower in `latest` than in `previous`,
- * with the drop in whole percentage points. A metric that is null on either
- * side cannot be compared. A drop under half a point rounds to 0 and is not
- * named, since the banner shows whole points (plan A4).
+ * with the drop in whole percentage points (plan A4). A metric that is null on
+ * either side cannot be compared. A drop under one point is not named (user
+ * decision, review round 1 R-S5), so 0.8 to 0.794 is no drop and 0.8 to 0.79
+ * is 1 point.
  */
 export function metricDrops(latest: HistoryRun, previous: HistoryRun): MetricDrop[] {
   return TRACKED_METRICS.flatMap((metric) => {
     const now = latest.metrics[metric];
     const before = previous.metrics[metric];
     if (now === null || before === null) return [];
-    const points = Math.round((before - now) * 100);
-    return points >= 1 ? [{ metric, points }] : [];
+    const exact = (before - now) * 100;
+    return exact >= 1 - POINT_EPSILON ? [{ metric, points: Math.round(exact) }] : [];
   });
 }
 

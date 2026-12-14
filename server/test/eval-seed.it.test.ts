@@ -7,7 +7,7 @@ import { parseUnifiedDiff } from '../src/adapters/git/diff-parser.js';
 import { MockGitClient, MockGitHubClient, MockSecretsProvider } from '../src/adapters/mocks.js';
 import * as t from '../src/db/schema.js';
 import { seed } from '../src/db/seed.js';
-import { SECURITY_EVAL_CASES } from '../src/db/seed-evals.js';
+import { SECURITY_EVAL_CASES, seedSecurityEvalCases } from '../src/db/seed-evals.js';
 import { checkCase } from '../src/modules/eval/domain/case-rules.js';
 import { loadConfig } from '../src/platform/config.js';
 import { dockerAvailable, startPg, type PgFixture } from './helpers/pg.js';
@@ -97,7 +97,71 @@ suite('seeded Security Reviewer eval cases', () => {
     expect(cases.some((item) => item.name === seeded!.name)).toBe(false);
   });
 
-  it('keeps a user case that holds a seeded case name and still seeds the rest', async () => {
+  it('does not bring back a deleted seeded case when the seed runs again (AC-19)', async () => {
+    // The second seeded case; the tests before and after use the first and the last.
+    const deleted = SECURITY_EVAL_CASES[1]!;
+    const stored = (await listCases()).find((item) => item.name === deleted.name)!;
+    const countBefore = (await listCases()).length;
+    const removed = await app.inject({ method: 'DELETE', url: `/eval-cases/${stored.id}` });
+    expect(removed.statusCode, removed.body).toBe(200);
+
+    // `./scripts/dev.sh` runs the seed on every start.
+    await seed(db());
+
+    const cases = await listCases();
+    const seedKeys = await db()
+      .select({ seedKey: t.evalCases.seedKey })
+      .from(t.evalCases)
+      .where(eq(t.evalCases.agentId, agentId));
+    // The deleted case stays deleted: one case fewer, and its seed key is not stored again.
+    expect(cases).toHaveLength(countBefore - 1);
+    expect(seedKeys.map((row) => row.seedKey)).not.toContain(deleted.seed_key);
+  });
+
+  /** A workspace with its own Security Reviewer that has no eval case, as on the first seed after the eval tables were created. */
+  const otherSecurityReviewer = async () => {
+    const [ws] = await db().insert(t.workspaces).values({ name: `eval-seed-${Math.random()}` }).returning();
+    const [agent] = await db()
+      .insert(t.agents)
+      .values({ workspaceId: ws!.id, name: 'Security Reviewer', provider: 'openrouter', model: 'm', systemPrompt: 'p' })
+      .returning();
+    return { workspaceId: ws!.id, agentId: agent!.id };
+  };
+  const seedKeysOf = async (id: string) =>
+    (await db().select({ seedKey: t.evalCases.seedKey }).from(t.evalCases).where(eq(t.evalCases.agentId, id))).map((row) => row.seedKey);
+
+  it('seeds the set for an existing Security Reviewer that has no eval case and no eval run', async () => {
+    const other = await otherSecurityReviewer();
+
+    await seedSecurityEvalCases(db(), other.workspaceId);
+
+    // The agent gets every seeded case.
+    expect((await seedKeysOf(other.agentId)).sort()).toEqual(SECURITY_EVAL_CASES.map((item) => item.seed_key).sort());
+  });
+
+  it('seeds nothing for a Security Reviewer whose cases were all deleted after a run', async () => {
+    const other = await otherSecurityReviewer();
+    await db()
+      .insert(t.evalRuns)
+      .values({
+        workspaceId: other.workspaceId,
+        agentId: other.agentId,
+        status: 'succeeded',
+        datasetNumber: 1,
+        datasetFingerprint: 'f',
+        caseCount: 1,
+        scoringRuleVersion: 'file-line-overlap/1',
+        config: { agent_version: 1, provider: 'openrouter', model: 'm', system_prompt: 'p', strategy: 'single-pass', skills: [] },
+        cases: [],
+      });
+
+    await seedSecurityEvalCases(db(), other.workspaceId);
+
+    // A run shows the user already had a case set, so the deleted cases stay deleted.
+    expect(await seedKeysOf(other.agentId)).toEqual([]);
+  });
+
+  it('keeps a user case that holds a seeded case name when the seed runs again', async () => {
     const victim = SECURITY_EVAL_CASES[SECURITY_EVAL_CASES.length - 1]!;
     const stored = (await listCases()).find((item) => item.name === victim.name)!;
     const removed = await app.inject({ method: 'DELETE', url: `/eval-cases/${stored.id}` });

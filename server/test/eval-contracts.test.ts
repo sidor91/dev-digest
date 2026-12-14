@@ -509,6 +509,7 @@ describe('EvalTrendPoint, EvalAgentDashboard and EvalDashboardOverview', () => {
     agent_version: 7,
     skills_changed_since_same_version: true,
     cost_usd: null,
+    cost_partial: false,
     trials: 2,
   };
   const dashboard = {
@@ -524,6 +525,12 @@ describe('EvalTrendPoint, EvalAgentDashboard and EvalDashboardOverview', () => {
   it('parses a trend point with a null rate as a gap', () => {
     // A null rate stays null.
     expect(EvalTrendPoint.parse(point)).toEqual(point);
+  });
+
+  it('rejects a trend point without cost_partial', () => {
+    const { cost_partial: _partial, ...withoutPartial } = point;
+    // Every point says whether its cost is partial, so the tooltip can mark it.
+    expect(EvalTrendPoint.safeParse(withoutPartial).success).toBe(false);
   });
 
   it('parses an agent dashboard with a drop alert, a failed alert, or none', () => {
@@ -553,13 +560,19 @@ describe('EvalTrendPoint, EvalAgentDashboard and EvalDashboardOverview', () => {
     const overview = {
       period_days: 7,
       agents: [
-        { agent_id: 'agent-1', name: 'Security Reviewer', model: 'openai/gpt-4.1-mini', enabled: true, latest: run(), recall_trend: [0.5, null, 1] },
-        { agent_id: 'agent-2', name: 'Docs', model: 'gpt-4.1', enabled: false, latest: null, recall_trend: [] },
+        { agent_id: 'agent-1', name: 'Security Reviewer', model: 'openai/gpt-4.1-mini', enabled: true, latest: run(), latest_finished: run(), recall_trend: [0.5, null, 1] },
+        { agent_id: 'agent-2', name: 'Docs', model: 'gpt-4.1', enabled: false, latest: null, latest_finished: null, recall_trend: [] },
       ],
       recent_runs: [run()],
     };
     // A parsed overview is the same overview.
     expect(EvalDashboardOverview.parse(overview)).toEqual(overview);
+  });
+
+  it('rejects an overview agent without latest_finished', () => {
+    const agent = { agent_id: 'agent-1', name: 'Security Reviewer', model: 'm', enabled: true, latest: null, recall_trend: [] };
+    // Every agent row names its latest succeeded run, or null when it has none.
+    expect(EvalDashboardOverview.safeParse({ period_days: 7, agents: [agent], recent_runs: [] }).success).toBe(false);
   });
 });
 

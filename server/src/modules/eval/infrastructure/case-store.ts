@@ -2,6 +2,7 @@ import { and, asc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { EvalExpectation } from '@devdigest/shared';
 import type { Db } from '../../../db/client.js';
+import { pgErrorOf, withoutQueryParameters } from '../../../db/pg-error.js';
 import type { EvalCaseRow } from '../../../db/rows.js';
 import { evalCases } from '../../../db/schema.js';
 import type {
@@ -25,11 +26,6 @@ const SOURCE_KEYS = new Set([
 type WriteResult = CaseWriteResult | { kind: 'source_gone' };
 
 const StoredExpectations = z.array(EvalExpectation);
-
-/** The PostgreSQL error Drizzle wraps in `cause` (server INSIGHTS 2026-12-04). */
-function pgError(error: unknown): { code?: unknown; constraint_name?: unknown } | undefined {
-  return (error as { cause?: { code?: unknown; constraint_name?: unknown } }).cause;
-}
 
 /** The case's expectations column, parsed with the shared contract (the CHECK guarantees only an array). */
 function parseExpectations(row: EvalCaseRow): StoredEvalCase['expectations'] {
@@ -83,14 +79,12 @@ async function write(run: () => Promise<EvalCaseRow | undefined>): Promise<Write
   try {
     row = await run();
   } catch (error) {
-    const cause = pgError(error);
-    if (cause?.code === UNIQUE_VIOLATION && cause.constraint_name === NAME_INDEX) return { kind: 'name_taken' };
-    if (cause?.code === FOREIGN_KEY_VIOLATION) {
-      return SOURCE_KEYS.has(String(cause.constraint_name)) ? { kind: 'source_gone' } : { kind: 'not_found' };
+    const { code, constraint } = pgErrorOf(error);
+    if (code === UNIQUE_VIOLATION && constraint === NAME_INDEX) return { kind: 'name_taken' };
+    if (code === FOREIGN_KEY_VIOLATION) {
+      return constraint !== undefined && SOURCE_KEYS.has(constraint) ? { kind: 'source_gone' } : { kind: 'not_found' };
     }
-    const code = typeof cause?.code === 'string' ? cause.code : 'unknown';
-    const constraint = typeof cause?.constraint_name === 'string' ? `, constraint ${cause.constraint_name}` : '';
-    throw new Error(`Saving the eval case failed (SQLSTATE ${code}${constraint})`);
+    throw withoutQueryParameters('Saving the eval case', error);
   }
   return row ? { kind: 'saved', case: toStored(row) } : { kind: 'not_found' };
 }
