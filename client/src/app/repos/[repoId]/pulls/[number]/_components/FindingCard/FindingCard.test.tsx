@@ -11,6 +11,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => router }));
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   vi.clearAllMocks();
 });
 
@@ -83,6 +84,43 @@ describe("FindingCard (smoke, both themes)", () => {
     expect(onAction).toHaveBeenCalledWith("accept");
     fireEvent.click(screen.getByText("Dismiss"));
     expect(onAction).toHaveBeenCalledWith("dismiss");
+  });
+});
+
+describe("FindingCard — border styles on rerender", () => {
+  it("does not mix shorthand and longhand border properties when `focused` changes", () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const card = (focused: boolean) => (
+      <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
+        <FindingCard f={FINDING} focused={focused} />
+      </NextIntlClientProvider>
+    );
+    const { rerender } = render(card(false));
+
+    rerender(card(true));
+
+    const conflictWarnings = consoleError.mock.calls.filter((args) =>
+      args.some((arg) => String(arg).includes("conflicting property")),
+    );
+    // Moving focus to another card must not make React warn about updating a border
+    // shorthand next to a border longhand.
+    expect(conflictWarnings).toEqual([]);
+  });
+
+  it("keeps a 3px severity-coloured left edge and 1px other edges, tinted when focused", () => {
+    const { container } = renderWithIntl(<FindingCard f={FINDING} focused />);
+    const card = container.querySelector<HTMLElement>("[data-finding-id]")!;
+    // The visual design: a thick left accent in the severity colour, thin sides elsewhere.
+    expect(card.style.borderLeftWidth).toBe("3px");
+    expect(card.style.borderTopWidth).toBe("1px");
+    expect(card.style.borderRightWidth).toBe("1px");
+    expect(card.style.borderBottomWidth).toBe("1px");
+    // Focus tints every side with the severity colour; the left side always has it.
+    const left = card.style.borderLeftColor;
+    expect(left).not.toBe("");
+    expect(card.style.borderTopColor).toBe(left);
+    expect(card.style.borderRightColor).toBe(left);
+    expect(card.style.borderBottomColor).toBe(left);
   });
 });
 
