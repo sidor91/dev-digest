@@ -4,7 +4,8 @@ import { RECENT_RUNS_LIMIT, activeRepoCount, isCiEligible, recentRuns } from "./
 
 type LastRun = NonNullable<CiInstallation["last_run"]>;
 const RUN: LastRun = { verdict: "passed", ran_at: "2026-12-17T11:00:00Z", github_url: "" };
-const installation = (last_run: LastRun | null) => ({ last_run }) as CiInstallation;
+const installation = (last_run: LastRun | null, state: CiInstallation["state"] = "active") =>
+  ({ last_run, state }) as CiInstallation;
 
 describe("isCiEligible", () => {
   it("accepts an OpenRouter agent and refuses the other providers (AC-2)", () => {
@@ -15,19 +16,28 @@ describe("isCiEligible", () => {
 });
 
 describe("activeRepoCount", () => {
-  it("counts the installations with a collected run, whatever its verdict (AC-52)", () => {
+  it("counts the active installations, whatever their last verdict (AC-52)", () => {
     const installations = [
       installation(RUN),
-      installation(null),
+      installation(null, "pending"),
       installation({ ...RUN, verdict: "error" }),
       installation({ ...RUN, verdict: "running" }),
     ];
     expect(activeRepoCount(installations)).toBe(3);
   });
 
-  it("is zero when nothing is installed or no run was collected", () => {
+  it("is zero when nothing is installed or the installation is still pending", () => {
     expect(activeRepoCount([])).toBe(0);
-    expect(activeRepoCount([installation(null)])).toBe(0);
+    expect(activeRepoCount([installation(null, "pending")])).toBe(0);
+  });
+
+  it("does not count a pending installation whose only run is the install PR's own (AC-52)", () => {
+    const installations = [
+      installation({ ...RUN, verdict: "running" }, "pending"),
+      installation({ ...RUN, verdict: "error" }, "pending"),
+      installation(RUN),
+    ];
+    expect(activeRepoCount(installations)).toBe(1);
   });
 });
 

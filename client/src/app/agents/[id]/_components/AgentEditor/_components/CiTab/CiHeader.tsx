@@ -9,7 +9,7 @@ import { s } from "./styles";
 interface CiHeaderProps {
   /** The agent can be exported; otherwise "Add to CI" is disabled with the reason (AC-2). */
   eligible: boolean;
-  /** Installations with a collected run, or null while the agent has none ("Active in N repos"). */
+  /** Active installations, or null while the agent has none ("Active in N repos"). */
   activeCount: number | null;
   onAdd: () => void;
 }

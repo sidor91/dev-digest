@@ -251,6 +251,30 @@ describe("CI tab on the agent page", () => {
     expect(await screen.findByText("Active in 2 repos")).toBeInTheDocument();
   });
 
+  it("does not count a pending installation that already has a running install-PR run (AC-52)", async () => {
+    stubApi({
+      overview: overviewOf({
+        installations: [
+          installation(),
+          installation({
+            id: "inst2",
+            repo_id: REPO_B,
+            repo: "acme/billing-worker",
+            state: "pending",
+            last_run: {
+              verdict: "running",
+              ran_at: minutesAgo(1),
+              github_url: "https://github.com/acme/billing-worker/actions/runs/2",
+            },
+          }),
+        ],
+      }),
+    });
+    renderTab();
+
+    expect(await screen.findByText("Active in 1 repo")).toBeInTheDocument();
+  });
+
   it("uses the singular for one active repository (AC-52)", async () => {
     stubApi({ overview: overviewOf({ installations: [installation()] }) });
     renderTab();

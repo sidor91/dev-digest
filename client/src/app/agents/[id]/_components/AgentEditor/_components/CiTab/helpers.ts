@@ -7,10 +7,11 @@ export function isCiEligible(provider: Provider): boolean {
   return provider === "openrouter";
 }
 
-/** The number of installations that have at least one collected run: the "Active in N repos" count
-    (AC-52). An installation without a run yet is still pending. */
+/** The number of installations the server reports as active: the "Active in N repos" count (AC-52).
+    An installation stays pending until a real review is collected, so the install PR's own running
+    or artifact-missing run does not count even though it is the installation's last run. */
 export function activeRepoCount(installations: CiInstallation[]): number {
-  return installations.filter((installation) => installation.last_run !== null).length;
+  return installations.filter((installation) => installation.state === "active").length;
 }
 
 /** How many runs the tab lists (AC-56). */
