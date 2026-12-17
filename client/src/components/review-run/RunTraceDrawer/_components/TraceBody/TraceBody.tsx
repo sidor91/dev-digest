@@ -14,6 +14,7 @@ import { TraceSection } from "../TraceSection";
 import { ToolCallRow } from "../ToolCallRow";
 import { PromptBlock } from "../PromptBlock";
 import { FindingsSection } from "../FindingsSection";
+import { RemovedFindings } from "../RemovedFindings";
 import { SpecsRead } from "../SpecsRead";
 import { ProjectContextBlock } from "../ProjectContextBlock";
 import { Row, Stat } from "../atoms";
@@ -147,6 +148,8 @@ export function TraceBody({ trace, findings }: { trace: RunTrace; findings: Find
       )}
 
       <FindingsSection findings={findings} />
+
+      {trace.removed_findings && <RemovedFindings removed={trace.removed_findings} />}
 
       {trace.model_calls && trace.model_calls.length > 0 && (
         <TraceSection icon="Gauge" title="Model calls">

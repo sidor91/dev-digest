@@ -166,3 +166,66 @@ describe("TraceBody project context", () => {
     expect(screen.getByText(oldBlock, { normalizer: (text) => text })).toBeInTheDocument();
   });
 });
+
+describe("TraceBody usage and removed findings", () => {
+  const WITH_REMOVED: RunTrace = {
+    ...BASE,
+    stats: { ...BASE.stats, grounding: "2/3 passed" },
+    removed_findings: [
+      {
+        filter: "grounding",
+        file: "src/a.ts",
+        start_line: 3,
+        end_line: 5,
+        title: "SQL injection",
+        severity: "CRITICAL",
+        reason: "line 3 is not in the diff",
+      },
+      {
+        filter: "out_of_scope",
+        file: "src/b.ts",
+        start_line: 9,
+        end_line: 9,
+        title: "Unrelated rename",
+        severity: "SUGGESTION",
+        reason: "<script>x</script>",
+      },
+    ],
+  };
+
+  it("shows tokens, cost with its source, the grounding summary and the removed list by filter (AC-65)", () => {
+    renderTrace(WITH_REMOVED);
+    // Tokens in and out, and the grounding summary, are in the Stats section.
+    expect(screen.getByText("12k→1.5k")).toBeInTheDocument();
+    expect(screen.getByText("2/3 passed")).toBeInTheDocument();
+    // A reported cost is shown as an exact amount, with no estimate mark.
+    expect(screen.getByText("$0.004")).toBeInTheDocument();
+    // The removed list is grouped by filter with the reason of each finding.
+    const grounding = within(screen.getByRole("group", { name: "Grounding gate" }));
+    expect(grounding.getByText("line 3 is not in the diff")).toBeInTheDocument();
+    const scope = within(screen.getByRole("group", { name: "Outside the PR scope" }));
+    // A reason with markup is shown as text.
+    expect(scope.getByText("<script>x</script>")).toBeInTheDocument();
+  });
+
+  it("marks an estimated cost as an estimate (AC-65)", () => {
+    renderTrace({ ...WITH_REMOVED, stats: { ...WITH_REMOVED.stats, cost_source: "estimated" } });
+    // The cost source is visible: an estimated cost carries the "~" mark.
+    expect(screen.getByText("~$0.004")).toBeInTheDocument();
+  });
+
+  it("shows 'No findings removed' when the removed list is empty (AC-65)", () => {
+    renderTrace({ ...BASE, removed_findings: [] });
+    // An empty list is an explicit statement, not a missing section.
+    expect(screen.getByText("No findings removed")).toBeInTheDocument();
+  });
+
+  it("shows the grounding summary and no removed section for a trace without the list (AC-66)", () => {
+    renderTrace({ ...BASE, stats: { ...BASE.stats, grounding: "3/3 passed" } });
+    // The grounding summary is still shown.
+    expect(screen.getByText("3/3 passed")).toBeInTheDocument();
+    // There is no removed section and no "No findings removed" text.
+    expect(screen.queryByText("Removed findings")).not.toBeInTheDocument();
+    expect(screen.queryByText("No findings removed")).not.toBeInTheDocument();
+  });
+});

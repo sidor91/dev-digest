@@ -26,6 +26,15 @@
     "findings": "Findings",
     "noFindings": "No findings for this run.",
     "suggestedFix": "Suggested fix:",
+    "removed": {
+      "title": "Removed findings",
+      "none": "No findings removed",
+      "filter": {
+        "grounding": "Grounding gate",
+        "out_of_scope": "Outside the PR scope",
+        "repeated_critical": "Repeated critical"
+      }
+    },
     "collapse": "collapse",
     "expand": "expand",
     "config": {

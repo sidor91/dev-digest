@@ -173,4 +173,38 @@ export const s = {
   tabBody: { paddingTop: 18 } satisfies CSSProperties,
   emptyNote: { fontSize: 13, color: "var(--text-muted)", padding: 16 } satisfies CSSProperties,
   noToolCalls: { fontSize: 13, color: "var(--text-muted)" } satisfies CSSProperties,
+
+  // ---- RemovedFindings ----
+  removedGroups: { display: "flex", flexDirection: "column", gap: 14 } satisfies CSSProperties,
+  removedGroupTitle: {
+    fontSize: 12,
+    fontWeight: 600,
+    color: "var(--text-secondary)",
+    marginBottom: 6,
+  } satisfies CSSProperties,
+  removedItem: {
+    border: "1px solid var(--border)",
+    borderRadius: 8,
+    padding: "10px 12px",
+    background: "var(--bg-surface)",
+    marginBottom: 8,
+  } satisfies CSSProperties,
+  removedHead: {
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 4,
+  } satisfies CSSProperties,
+  removedTitle: { fontSize: 13, fontWeight: 600 } satisfies CSSProperties,
+  removedLocation: {
+    fontSize: 11.5,
+    color: "var(--text-muted)",
+    marginBottom: 6,
+  } satisfies CSSProperties,
+  removedReason: {
+    fontSize: 12.5,
+    color: "var(--text-secondary)",
+    lineHeight: 1.5,
+    overflowWrap: "anywhere",
+  } satisfies CSSProperties,
 } as const;
