@@ -45,16 +45,30 @@ export async function agentCiOverview(
     deps.source.enabledSkills(workspaceId, agentId),
   ]);
   // The digest covers the manifest and skill files only, so the installation's
-  // own triggers and post-as choice give the same digest as at export.
-  const currentDigest = (installation: InstallationView) =>
-    deps.codec.generate({ agent, skills, triggers: installation.triggers, postAs: installation.postAs }).digest;
+  // own triggers and post-as choice give the same digest as at export. When
+  // the files cannot be generated now (an invalid manifest such as an empty
+  // model, or a configured secret value in the prompt), they differ from the
+  // installed ones, and the tab still opens (AC-54).
+  const isOutdated = (installation: InstallationView): boolean => {
+    try {
+      const { digest } = deps.codec.generate({
+        agent,
+        skills,
+        triggers: installation.triggers,
+        postAs: installation.postAs,
+      });
+      return digest !== installation.filesDigest;
+    } catch {
+      return true;
+    }
+  };
   return {
     eligible,
     reason: eligible ? null : 'provider_not_openrouter',
     ciFailOn: agent.ciFailOn,
     installations: installations.map((installation) => ({
       installation,
-      outdated: currentDigest(installation) !== installation.filesDigest,
+      outdated: isOutdated(installation),
     })),
     runs,
   };

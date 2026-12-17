@@ -186,6 +186,12 @@ suite('CI collection', () => {
     ),
   });
 
+  const overview = async (app: FastifyInstance, agentId: string) => {
+    const res = await app.inject({ method: 'GET', url: `/agents/${agentId}/ci` });
+    expect(res.statusCode, res.body).toBe(200);
+    return AgentCiOverview.parse(res.json());
+  };
+
   const collectAll = async (app: FastifyInstance) => {
     const res = await app.inject({ method: 'POST', url: '/ci/runs/collect' });
     expect(res.statusCode, res.body).toBe(200);
@@ -638,12 +644,6 @@ suite('CI collection', () => {
   });
 
   describe('agent CI overview', () => {
-    const overview = async (app: FastifyInstance, agentId: string) => {
-      const res = await app.inject({ method: 'GET', url: `/agents/${agentId}/ci` });
-      expect(res.statusCode, res.body).toBe(200);
-      return AgentCiOverview.parse(res.json());
-    };
-
     it('reports eligibility and the "Fail CI on" level, and 404 for an agent outside the workspace (AC-2, AC-55, AC-57)', async () => {
       const eligible = await newAgent({ ciFailOn: 'warning' });
       const openai = await newAgent({ provider: 'openai', model: 'gpt-4.1' });
@@ -689,6 +689,19 @@ suite('CI collection', () => {
       await pg.handle.db.update(t.skills).set({ body: 'v1 body' }).where(eq(t.skills.id, skill!.id));
       await pg.handle.db.update(t.agents).set({ provider: 'anthropic' }).where(eq(t.agents.id, agent.id));
       expect((await overview(app, agent.id)).installations).toMatchObject([{ repo_id: repo.id, outdated: true }]);
+    });
+
+    it('answers 200 with outdated true for an installation whose agent no longer yields a valid manifest (AC-54)', async () => {
+      const agent = await newAgent({ model: '' });
+      const [repo, other] = [await newRepo(), await newRepo()];
+      await install(agent, repo);
+      await install(agent, other);
+      const { app } = await build();
+
+      const res = await app.inject({ method: 'GET', url: `/agents/${agent.id}/ci` });
+
+      expect(res.statusCode, res.body).toBe(200);
+      expect(res.json().installations).toMatchObject([{ outdated: true }, { outdated: true }]);
     });
 
     it('lists the active and pending installations with the last run and the 10 newest runs of the agent (AC-52, AC-53, AC-56)', async () => {
@@ -826,6 +839,25 @@ suite('CI collection', () => {
           findings_count: null,
         });
       }
+    });
+
+    it('keeps the installation pending while its only runs are in progress or ended without a result (AC-52)', async () => {
+      const agent = await newAgent();
+      const repo = await newRepo();
+      await install(agent, repo);
+      const installRun = workflowRun(repo.fullName, { status: 'in_progress', conclusion: null });
+      const first = await build({ github: { runs: { [repo.fullName]: [installRun] } } });
+      await collectAll(first.app);
+      expect((await overview(first.app, agent.id)).installations).toMatchObject([{ state: 'pending' }]);
+
+      const cancelled = { ...installRun, status: 'completed', conclusion: 'cancelled' };
+      const second = await build({ github: { runs: { [repo.fullName]: [cancelled] } } });
+      await collectAll(second.app);
+
+      expect(await runOf(second.app, cancelled)).toMatchObject({ verdict: 'error' });
+      expect((await overview(second.app, agent.id)).installations).toMatchObject([
+        { state: 'pending', last_run: { verdict: 'error' } },
+      ]);
     });
   });
 });

@@ -12,6 +12,7 @@ import { AgentsRepository } from '../src/modules/agents/repository.js';
 import { reviewCostsForPulls } from '../src/modules/pulls/review-costs.js';
 import { listRunsForPull } from '../src/modules/reviews/repository/run.repo.js';
 import { SkillsRepository } from '../src/modules/skills/infrastructure/skills-repository.js';
+import { REJECTED } from '../src/modules/ci/application/collect.js';
 import { DrizzleCiStore } from '../src/modules/ci/infrastructure/ci-store.js';
 import { dockerAvailable, startPg, type PgFixture } from './helpers/pg.js';
 
@@ -402,6 +403,52 @@ suite('CI storage', () => {
       expect(await store().runState(workspaceId, run.githubRunId)).toBeNull();
       expect(await pg.handle.db.select().from(t.agentRuns).where(eq(t.agentRuns.id, agentRunId!))).toEqual([]);
       expect((await store().listInstallations(workspaceId, { repoId: repo.id }))[0]!.state).toBe('pending');
+    });
+
+    it('keeps the installation pending until a real review is collected, not for the install pull request run (AC-52)', async () => {
+      const state = async (repo: { id: string }) =>
+        (await store().listInstallations(workspaceId, { repoId: repo.id }))[0]!.state;
+      const installed = async () => {
+        const repo = await newRepo();
+        const { installation } = await store().replaceInstallation(draft(repo));
+        return { repo, installationId: installation.id };
+      };
+
+      const inProgress = await installed();
+      await store().upsertRun(runDraft(inProgress.repo, inProgress.installationId, { verdict: 'running' }));
+      expect(await state(inProgress.repo)).toBe('pending');
+
+      const cancelled = await installed();
+      await store().upsertRun(
+        runDraft(cancelled.repo, cancelled.installationId, { verdict: 'error', errorReason: REJECTED.missing }),
+      );
+      expect(await state(cancelled.repo)).toBe('pending');
+
+      const reviewed = await installed();
+      await store().upsertRun(runDraft(reviewed.repo, reviewed.installationId, { verdict: 'running' }));
+      await store().upsertRun(
+        runDraft(reviewed.repo, reviewed.installationId, {
+          verdict: 'passed',
+          critical: 0,
+          warning: 0,
+          suggestion: 0,
+          findingsCount: 0,
+          artifactAccepted: true,
+        }),
+      );
+      expect(await state(reviewed.repo)).toBe('active');
+
+      const blocked = await installed();
+      await store().upsertRun(
+        runDraft(blocked.repo, blocked.installationId, { verdict: 'blocked', critical: 1, findingsCount: 1, artifactAccepted: true }),
+      );
+      expect(await state(blocked.repo)).toBe('active');
+
+      const refused = await installed();
+      await store().upsertRun(
+        runDraft(refused.repo, refused.installationId, { verdict: 'error', errorReason: REJECTED.commit }),
+      );
+      expect(await state(refused.repo)).toBe('active');
     });
 
     it('joins the pull request title only when the pull request is imported, and imports nothing (AC-44, AC-47)', async () => {

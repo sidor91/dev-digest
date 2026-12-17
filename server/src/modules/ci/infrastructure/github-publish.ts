@@ -11,13 +11,23 @@ function isWorkflowScopeRefusal(message: string): boolean {
   return /\bworkflow\b/i.test(message) && /\bscope\b/i.test(message);
 }
 
-/** Runs one GitHub call and turns any failure into `CiPublishError` with GitHub's message (AC-31, AC-34). */
+/** A GitHub refusal carries the HTTP status of the answer: Octokit's `RequestError` and the mock both do. */
+function isGitHubRefusal(error: unknown): error is Error & { status: number } {
+  return error instanceof Error && typeof (error as { status?: unknown }).status === 'number';
+}
+
+/**
+ * Runs one GitHub call and turns a GitHub refusal into `CiPublishError` with
+ * GitHub's message (AC-31, AC-34). Any other failure, such as a missing token
+ * (`ConfigError`) or a programming error, passes through unchanged: it is not
+ * GitHub's answer and must not be reported as a 502 with its raw message.
+ */
 async function classified<T>(call: () => Promise<T>): Promise<T> {
   try {
     return await call();
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    throw new CiPublishError(isWorkflowScopeRefusal(message) ? 'workflow_scope' : 'github', message);
+    if (!isGitHubRefusal(error)) throw error;
+    throw new CiPublishError(isWorkflowScopeRefusal(error.message) ? 'workflow_scope' : 'github', error.message);
   }
 }
 

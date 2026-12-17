@@ -49,7 +49,7 @@ export interface InstallationView {
   repoId: string;
   repoFullName: string;
   targetType: CiTargetType;
-  /** Derived: `active` once a collected run links to the installation (AC-52), else `pending`. */
+  /** Derived (AC-52): `active` once a collected run that is a review links to the installation, else `pending`; a run still `running` or ended with no artifact does not count. */
   state: 'pending' | 'active';
   configVersion: number;
   ciFailOn: CiFailOn;

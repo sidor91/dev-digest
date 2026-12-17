@@ -20,6 +20,12 @@ export type CiFailOn = (typeof CI_FAIL_ON)[number];
 /** The verdict of one CI run (AC-41). */
 export type CiVerdict = 'running' | 'passed' | 'blocked' | 'error';
 
+/**
+ * Stored reason of a run that ended with no result artifact (AC-39). The store
+ * tells such a run from a real review by it (AC-52), so it is one constant.
+ */
+export const ARTIFACT_MISSING_REASON = 'The devdigest-result artifact is missing';
+
 /** Name of the workflow, of its review job, and so of the pull request check (AC-17). */
 export const CI_CHECK_NAME = 'DevDigest Review';
 

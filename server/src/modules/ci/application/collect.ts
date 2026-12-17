@@ -1,5 +1,6 @@
 import {
   ARTIFACT_MAX_UNCOMPRESSED_BYTES,
+  ARTIFACT_MISSING_REASON,
   COLLECTION_RUN_LIMIT,
   COLLECTION_WINDOW_DAYS,
   FORK_ERROR_REASON,
@@ -219,7 +220,7 @@ export const REJECTED = {
   metaRepository: 'The artifact names another repository',
   runRepository: 'GitHub reports the run in another repository',
   tooLarge: `The artifact archive is larger than ${ARTIFACT_MAX_DOWNLOAD_BYTES / 1024} KB`,
-  missing: 'The devdigest-result artifact is missing',
+  missing: ARTIFACT_MISSING_REASON,
 } as const;
 
 /**

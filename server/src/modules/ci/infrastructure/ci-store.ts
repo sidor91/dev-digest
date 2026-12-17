@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import type { Db } from '../../../db/client.js';
 import { agentRuns, agents, ciInstallations, ciRuns, pullRequests } from '../../../db/schema.js';
+import { ARTIFACT_MISSING_REASON } from '../domain/constants.js';
 import type {
   CiRunDraft,
   CiRunView,
@@ -22,7 +23,16 @@ async function selectInstallations(db: Executor, where: SQL | undefined): Promis
     .select({
       installation: ciInstallations,
       agentName: agents.name,
-      active: sql<boolean>`exists (select 1 from ${ciRuns} where ${ciRuns.ciInstallationId} = ${ciInstallations.id})`,
+      // AC-52: `active` needs a collected run that is a review. A run still
+      // `running` and a run that ended with no artifact (the install pull
+      // request's own run, or one that was cancelled) are not, so the
+      // installation stays `pending` until the first real review is collected.
+      active: sql<boolean>`exists (
+        select 1 from ${ciRuns}
+        where ${ciRuns.ciInstallationId} = ${ciInstallations.id}
+          and ${ciRuns.status} <> 'running'
+          and not (${ciRuns.status} = 'error' and ${ciRuns.errorReason} = ${ARTIFACT_MISSING_REASON})
+      )`,
     })
     .from(ciInstallations)
     .innerJoin(agents, eq(agents.id, ciInstallations.agentId))
