@@ -77,7 +77,7 @@ describe.each(ERAS)('run_agent_on_pr and secrets over the %s protocol', (era) =>
   it('withholds a start time with a secret in the running reply of a recovered run', { timeout: 15_000 }, async () => {
     const { state, posts, ask, first } = await undeliveredRun(era);
     // A status that is not `running` keeps the run from being joined as active.
-    state.next = ['queued'];
+    state.next = ['paused'];
 
     const result = await ask();
 

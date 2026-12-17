@@ -196,6 +196,11 @@ function checkedId(id: string): string {
 /** A status this server does not know must not be read as any particular outcome. */
 function runStatus(status: string | null): RunStatus {
   switch (status) {
+    // AC-75: a run that waits for a free slot is active, like a running one. Reading it as
+    // `running` keeps every use case from starting the same agent again (a second paid run)
+    // and makes it report the run as still running.
+    case 'queued':
+      return 'running';
     case 'running':
     case 'done':
     case 'failed':

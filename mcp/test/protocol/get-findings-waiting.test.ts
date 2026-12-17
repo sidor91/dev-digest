@@ -76,7 +76,7 @@ describe.each(ERAS)('get_findings waiting over the %s protocol', (era) => {
     expect(violations('get_findings', 1, fake.requests)).toEqual([]);
   });
 
-  it.each(['queued', null])('says the status is unknown, with the run id, for status %j', async (status) => {
+  it.each(['paused', null])('says the status is unknown, with the run id, for status %j', async (status) => {
     const { state, fake } = await liveRun();
     state.status = status as string;
     const session = await connect(era, createServerFactory({ apiUrl: fake.url, waitSeconds: 1 }));

@@ -170,7 +170,7 @@ describe.each(ERAS)('run_agent_on_pr waiting over the %s protocol', (era) => {
 
   describe('a wait that ends without the run seen as running', () => {
     it('names the run when its status is one the server does not know', async () => {
-      const fake = await fakeWithStatus('queued');
+      const fake = await fakeWithStatus('paused');
       expect(failureText(await ask(era, fake, { waitSeconds: 20 }))).toBe(STATUS_UNKNOWN);
       expectOneRunOnly(fake);
     });

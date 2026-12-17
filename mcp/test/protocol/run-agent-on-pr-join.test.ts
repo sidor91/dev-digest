@@ -79,12 +79,14 @@ interface Foreign {
   /** How many reads of the runs show it as running before it ends. */
   readonly runningReads?: number;
   readonly end?: string;
+  /** The status it shows until `runningReads` is used up. By default `running`. */
+  readonly before?: string;
   /** Author date of the head commit. By default it has none. */
   readonly headDate?: string;
 }
 
 /** A fake on which a run made elsewhere is active when the call begins. */
-async function foreignFake({ runningReads = 1, end = 'done', headDate }: Foreign = {}): Promise<FakeApi> {
+async function foreignFake({ runningReads = 1, end = 'done', before = 'running', headDate }: Foreign = {}): Promise<FakeApi> {
   const fake = await started(runFake({ reviews: [newReview(FOREIGN_RUN), newReview(NEW_RUN)] }));
   let reads = 0;
   let own = 0;
@@ -94,7 +96,7 @@ async function foreignFake({ runningReads = 1, end = 'done', headDate }: Foreign
     .on(
       'GET /pulls/:id/runs',
       json(() => {
-        const status = ++reads > runningReads ? end : 'running';
+        const status = ++reads > runningReads ? end : before;
         const foreign = runRow({ run_id: FOREIGN_RUN, ran_at: RAN_AT, status, blockers: status === 'done' ? 2 : null });
         if (!fake.requests.some((request) => request.method === 'POST')) return { body: [foreign] };
         // The run started here is running on its first read.
@@ -195,6 +197,34 @@ describe.each(ERAS)('run_agent_on_pr joining over the %s protocol', (era) => {
       expectAllowedRequests(fake.requests);
     });
 
+    // AC-75: a run the API lists as queued is active, like a running one.
+    it('joins a queued run of the same agent and starts nothing while it waits for a slot', async () => {
+      const fake = await foreignFake({ before: 'queued', runningReads: 2 });
+      const { result, requests } = await caller(era, fake)();
+      // A queued run is joined, so no second paid run is started.
+      expect(postsOf(requests), 'a second paid run').toEqual([]);
+      // The run finishes after it was queued, and its result is given with reuse active.
+      expect(payloadOf(result)).toMatchObject({ status: 'done', run_id: FOREIGN_RUN, reuse: 'active' });
+      expectAllowedRequests(fake.requests);
+    });
+
+    it('reports a run that stays queued to the end of the wait as still running', async () => {
+      const fake = await foreignFake({ before: 'queued', runningReads: Infinity });
+      const { result, requests } = await caller(era, fake, 20)();
+      // A queued run is joined, so no second paid run is started.
+      expect(postsOf(requests), 'a second paid run').toEqual([]);
+      // Its status is reported as running, not as unknown.
+      expect(payloadOf(result)).toStrictEqual({
+        status: 'running',
+        run_id: FOREIGN_RUN,
+        reuse: 'active',
+        requested_head_sha: null,
+        warning: RUNNING_WARNING,
+        next: NEXT_WHILE_RUNNING,
+      });
+      expectAllowedRequests(fake.requests);
+    });
+
     it('is not joined when the head commit proves it stale', async () => {
       // An hour after the run began.
       const fake = await foreignFake({ runningReads: Infinity, headDate: '2026-11-30T12:00:00.000Z' });
@@ -216,7 +246,7 @@ describe.each(ERAS)('run_agent_on_pr joining over the %s protocol', (era) => {
 
     it.each<[string, Foreign, string]>([
       ['it fails', { end: 'failed' }, RUN_FAILED],
-      ['its status stays unknown to the end', { end: 'queued' }, statusUnknown(FOREIGN_RUN)],
+      ['its status stays unknown to the end', { end: 'paused' }, statusUnknown(FOREIGN_RUN)],
     ])('starts nothing, and says so, when %s', async (_name, foreign, text) => {
       const fake = await foreignFake(foreign);
       const { result, requests } = await caller(era, fake, 20)();

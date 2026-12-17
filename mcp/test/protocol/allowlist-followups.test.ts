@@ -169,7 +169,7 @@ async function foreignFake(end: string): Promise<FakeApi> {
 describe.each(ERAS)('requests of run_agent_on_pr when it joins a run over the %s protocol', (era) => {
   it.each([
     ['fails', 'failed', RUN_FAILED],
-    ['has a status that stays unknown', 'queued', STATUS_UNKNOWN],
+    ['has a status that stays unknown', 'paused', STATUS_UNKNOWN],
   ])('made elsewhere, which then %s', async (_name, end, text) => {
     const fake = await foreignFake(end);
 
