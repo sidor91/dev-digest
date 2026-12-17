@@ -1,6 +1,6 @@
 # ADR-0001: Collect CI results by pulling GitHub Actions artifacts
 
-Status: proposed
+Status: accepted
 Date: 2026-12-17
 Supersedes: none
 
