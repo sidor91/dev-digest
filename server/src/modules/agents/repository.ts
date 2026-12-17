@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNotNull, lte, sql } from 'drizzle-orm';
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
 import type { CiFailOn, Provider, ReviewStrategy } from '@devdigest/shared';
@@ -120,6 +120,39 @@ export class AgentsRepository {
       .leftJoin(runStats, eq(runStats.agentId, t.agents.id))
       .leftJoin(decisions, eq(decisions.agentId, t.agents.id))
       .where(eq(t.agents.workspaceId, workspaceId));
+  }
+
+  /**
+   * Per agent of the workspace, its last `limit` `done` studio runs
+   * (`source = local`) on any pull request, newest first (`ran_at desc, id
+   * desc`). CI runs and runs recorded in another workspace are left out.
+   */
+  async recentLocalDoneRuns(workspaceId: string, limit: number) {
+    const ranked = this.db.$with('ranked_local_runs').as(
+      this.db.select({
+        agentId: t.agentRuns.agentId,
+        durationMs: t.agentRuns.durationMs,
+        costUsd: t.agentRuns.costUsd,
+        ranAt: t.agentRuns.ranAt,
+        id: t.agentRuns.id,
+        rank: sql<number>`row_number() over (
+          partition by ${t.agentRuns.agentId} order by ${t.agentRuns.ranAt} desc, ${t.agentRuns.id} desc
+        )`.as('rank'),
+      }).from(t.agentRuns)
+        .where(and(
+          eq(t.agentRuns.workspaceId, workspaceId),
+          eq(t.agentRuns.status, 'done'),
+          eq(t.agentRuns.source, 'local'),
+          isNotNull(t.agentRuns.agentId),
+        )),
+    );
+    return this.db.with(ranked).select({
+      agentId: sql<string>`${ranked.agentId}`,
+      durationMs: ranked.durationMs,
+      costUsd: ranked.costUsd,
+    }).from(ranked)
+      .where(lte(ranked.rank, limit))
+      .orderBy(ranked.agentId, desc(ranked.ranAt), desc(ranked.id));
   }
 
   async listEnabled(workspaceId: string): Promise<AgentRow[]> {
