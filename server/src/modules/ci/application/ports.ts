@@ -1,4 +1,5 @@
 import type { CiFailOn, CiPostAs, CiTrigger, CiVerdict } from '../domain/constants.js';
+import type { WorkflowViolation } from '../domain/workflow-rules.js';
 
 /**
  * Ports of the Export to CI use cases. The infrastructure layer implements
@@ -6,8 +7,9 @@ import type { CiFailOn, CiPostAs, CiTrigger, CiVerdict } from '../domain/constan
  * this layer stays free of zod, Drizzle and the shared wire contracts; the
  * HTTP layer maps them to the wire shapes. Timestamps are ISO 8601 strings.
  *
- * This file holds the store part (T5). Later tasks add the agent source,
- * bundle, GitHub publish, progress and collection ports.
+ * The store part comes from T5; the export sources, file codec, runner
+ * bundle, secrets and GitHub publish ports from T6. T7 adds the collection
+ * ports.
  */
 
 export type CiTargetType = 'gha' | 'circle' | 'jenkins' | 'cli';
@@ -172,4 +174,134 @@ export interface CiStore {
 
   /** Newest first. */
   listRuns(workspaceId: string, filter?: RunFilter): Promise<CiRunView[]>;
+}
+
+// ---- Export sources (T6) ----
+
+/** The agent as an export reads it, scoped to the workspace. */
+export interface CiAgent {
+  id: string;
+  name: string;
+  provider: string;
+  model: string;
+  systemPrompt: string;
+  strategy: string;
+  ciFailOn: CiFailOn;
+  /** The agent's config version, recorded as the installation's `config_version` (AC-33). */
+  version: number;
+}
+
+/** A repository added to DevDigest, scoped to the workspace. */
+export interface CiRepo {
+  id: string;
+  owner: string;
+  name: string;
+  /** `owner/name`. */
+  fullName: string;
+}
+
+export interface CiSkill {
+  name: string;
+  body: string;
+}
+
+/** Reads what an export is generated from. Every read is limited to the workspace. */
+export interface CiAgentSource {
+  agent(workspaceId: string, agentId: string): Promise<CiAgent | undefined>;
+  repo(workspaceId: string, repoId: string): Promise<CiRepo | undefined>;
+  /** Skills whose link and skill are both enabled, in link order (AC-8). */
+  enabledSkills(workspaceId: string, agentId: string): Promise<CiSkill[]>;
+}
+
+export interface CiTextFile {
+  path: string;
+  contents: string;
+}
+
+export interface CiGeneratedFile extends CiTextFile {
+  editable: boolean;
+}
+
+/** The generated files of one export, without the runner (AC-8). */
+export interface CiFileSet {
+  files: CiGeneratedFile[];
+  /** Path of the one editable file, the workflow. */
+  workflowPath: string;
+  /** sha256 over the manifest and skill files (AC-54). */
+  digest: string;
+}
+
+export interface CiFileInput {
+  agent: CiAgent;
+  skills: readonly CiSkill[];
+  triggers: readonly CiTrigger[];
+  postAs: CiPostAs;
+}
+
+/** File generation, the workflow rules and the zip, implemented in infrastructure. */
+export interface CiFileCodec {
+  generate(input: CiFileInput): CiFileSet;
+  /** Every rule of AC-27 the workflow text breaks; empty when it keeps them all. */
+  checkWorkflow(text: string): WorkflowViolation[];
+  /** The path of the first file that contains one of `secretValues` verbatim, or null (AC-58). */
+  fileWithKnownSecret(files: readonly CiTextFile[], secretValues: readonly string[]): string | null;
+  zip(files: readonly CiTextFile[]): Uint8Array;
+}
+
+/** The built agent-runner copied under `.devdigest/runner/` (AC-8, AC-19). */
+export type RunnerBundleView =
+  | { available: true; files: CiTextFile[]; fileCount: number; totalBytes: number }
+  | { available: false; fileCount: 0; totalBytes: 0 };
+
+export interface RunnerBundleSource {
+  read(): Promise<RunnerBundleView>;
+}
+
+// ---- Install pull request (T6) ----
+
+export interface CiRepoRef {
+  owner: string;
+  name: string;
+}
+
+/**
+ * Why GitHub refused a publish step. `workflow_scope` is the refusal to write
+ * under `.github/workflows/` without the `workflow` scope (AC-31); everything
+ * else is `github`, shown with GitHub's message (AC-34).
+ */
+export type CiPublishFailure = 'workflow_scope' | 'github';
+
+export class CiPublishError extends Error {
+  readonly code = 'ci_publish_failed';
+  constructor(
+    readonly failure: CiPublishFailure,
+    /** GitHub's own message; the use case removes configured secret values before showing it. */
+    readonly githubMessage: string,
+  ) {
+    super(githubMessage);
+    this.name = 'CiPublishError';
+  }
+}
+
+/** The GitHub calls of an install by pull request. Each throws `CiPublishError` on a GitHub refusal. */
+export interface CiPullRequestPort {
+  defaultBranch(repo: CiRepoRef): Promise<string>;
+  /** One commit with `files` on `branch`, created from `base` when missing, else on top of it (AC-28, AC-29). */
+  commit(repo: CiRepoRef, input: { branch: string; base: string; message: string; files: CiTextFile[] }): Promise<void>;
+  /** The URL of the open pull request from `branch`, if any (AC-29). */
+  findOpenPullRequest(repo: CiRepoRef, branch: string): Promise<string | null>;
+  openPullRequest(repo: CiRepoRef, input: { title: string; head: string; base: string; body: string }): Promise<string>;
+}
+
+/**
+ * Progress of an install by pull request (AC-68). Lines name the step and the
+ * branch only: never a token, a secret value or file contents (AC-58).
+ */
+export type CiProgress = (message: string) => void;
+
+/** Configured secrets, read only to keep them out of files and messages (AC-58). */
+export interface CiSecrets {
+  /** Every configured secret value: provider keys and the GitHub token. Never logged or returned. */
+  values(): Promise<string[]>;
+  hasGithubToken(): Promise<boolean>;
 }

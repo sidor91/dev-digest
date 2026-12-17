@@ -14,6 +14,7 @@ import { blast } from './blast/composition.js';
 import { onboarding } from './onboarding/composition.js';
 import { brief } from './brief/composition.js';
 import { evals } from './eval/composition.js';
+import { ci } from './ci/composition.js';
 
 /**
  * Module registry. Each feature module is a Fastify plugin in
@@ -44,4 +45,5 @@ export const modules: Record<string, FastifyPluginAsync> = {
   onboarding,
   brief,
   eval: evals,
+  ci,
 };
