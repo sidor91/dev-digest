@@ -4,6 +4,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Tabs } from "@devdigest/ui";
 import type { Agent } from "@devdigest/shared";
+import { CiTab } from "./_components/CiTab";
 import { ConfigTab } from "./_components/ConfigTab";
 import { ContextTab } from "./_components/ContextTab";
 import { EvalsTab, useCaseTrials, type CaseTrials } from "./_components/EvalsTab";
@@ -53,5 +54,6 @@ function TabBody({
   if (tab === "skills") return <SkillsTab key={agent.id} agentId={agent.id} />;
   if (tab === "context") return <ContextTab key={agent.id} agentId={agent.id} />;
   if (tab === "evals") return <EvalsTab key={agent.id} agentId={agent.id} trials={caseTrials} />;
+  if (tab === "ci") return <CiTab key={agent.id} agent={agent} />;
   return <ConfigTab agent={agent} />;
 }
