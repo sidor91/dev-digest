@@ -305,3 +305,90 @@ export interface CiSecrets {
   values(): Promise<string[]>;
   hasGithubToken(): Promise<boolean>;
 }
+
+// ---- Collection (T7) ----
+
+/** One GitHub Actions run of the DevDigest workflow, as the collector reads it. */
+export interface CiWorkflowRun {
+  /** GitHub's numeric run ID, as a decimal string. */
+  id: string;
+  runAttempt: number;
+  /** `queued`, `in_progress`, `completed`, … */
+  status: string;
+  conclusion: string | null;
+  headSha: string;
+  htmlUrl: string;
+  createdAt: string;
+  /** The repository GitHub reports the run in, `owner/name`. */
+  repositoryFullName: string;
+  repositoryHtmlUrl: string;
+  /** The repository of the run's head commit; null when GitHub does not report it. */
+  headRepositoryFullName: string | null;
+  pullNumbers: number[];
+}
+
+export interface CiRunArtifact {
+  id: string;
+  sizeInBytes: number;
+  expired: boolean;
+}
+
+/**
+ * Why a GitHub read failed: the token was rejected (401), has no access
+ * (403), the resource is not there (404, 410), the artifact is over the
+ * download cap, or anything else.
+ */
+export type CiGitHubFailure = 'unauthorized' | 'forbidden' | 'not_found' | 'too_large' | 'other';
+
+export class CiGitHubError extends Error {
+  readonly code = 'ci_github_failed';
+  constructor(readonly failure: CiGitHubFailure) {
+    super(`GitHub read failed: ${failure}`);
+    this.name = 'CiGitHubError';
+  }
+}
+
+/** The GitHub Actions reads of a collection (AC-35, AC-38). Each throws `CiGitHubError`. */
+export interface CiActionsPort {
+  /** Pull request runs of the DevDigest workflow created on or after `since` (`YYYY-MM-DD`), newest first. */
+  listRuns(repo: CiRepoRef, query: { since: string; limit: number }): Promise<CiWorkflowRun[]>;
+  /** Whether the repository exists for the token. */
+  repositoryExists(repo: CiRepoRef): Promise<boolean>;
+  /** The run's artifacts named `devdigest-result`. */
+  resultArtifacts(repo: CiRepoRef, runId: string): Promise<CiRunArtifact[]>;
+  /** The artifact's zip bytes; `CiGitHubError('too_large')` once it is known to pass `maxBytes`. */
+  download(repo: CiRepoRef, artifactId: string, maxBytes: number): Promise<Uint8Array>;
+}
+
+/** What an accepted artifact contributes to a run (AC-42). */
+export interface CiArtifactContent {
+  findingsCount: number;
+  critical: number | null;
+  warning: number | null;
+  suggestion: number | null;
+  costUsd: number | null;
+  durationMs: number | null;
+  meta: { commitSha: string; repository: string; prNumber: number };
+}
+
+/** Archive, schema and secret checks of AC-38; `reason` is a fixed text that quotes nothing from the archive. */
+export type CiArtifactRead = { ok: true; content: CiArtifactContent } | { ok: false; reason: string };
+
+export interface CiArtifactReader {
+  read(zip: Uint8Array): CiArtifactRead;
+}
+
+/**
+ * One log entry per collected repository (spec Non-functional, Logging):
+ * counts and fixed reasons only, never a token or artifact contents (AC-58).
+ */
+export interface CiCollectionLogEntry {
+  repo: string;
+  runs: number;
+  accepted: number;
+  rejected: number;
+  reasons: string[];
+  error: string | null;
+}
+
+export type CiCollectionLog = (entry: CiCollectionLogEntry) => void;

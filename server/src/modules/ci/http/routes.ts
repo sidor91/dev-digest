@@ -1,13 +1,15 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { CiExportInput, CiPreview, CiPreviewInput } from '@devdigest/shared';
+import { AgentCiOverview, CiCollectResult, CiExportInput, CiPreview, CiPreviewInput, CiRun } from '@devdigest/shared';
 import type { CiExport, CiInstallation } from '@devdigest/shared';
 import type { RunEvent, RunEventKind } from '@devdigest/shared';
 import { AppError, ExternalServiceError, NotFoundError } from '../../../platform/errors.js';
 import { IdParams } from '../../_shared/schemas.js';
 import type { CiExportRequest, CiExportResult } from '../application/export.js';
-import type { CiProgress, InstallationView } from '../application/ports.js';
+import type { CiCollectSummary } from '../application/collect.js';
+import type { CiOverviewView } from '../application/overview.js';
+import type { CiProgress, CiRunView, InstallationView } from '../application/ports.js';
 import type { CiChoices, CiPreviewResult, CiPreviewView, CiScope } from '../application/preview.js';
 
 /** The part of the run bus the install progress uses (the intent operation pattern). */
@@ -281,6 +283,96 @@ export const ciExportRoutes: FastifyPluginAsync<CiExportRouteOptions> = async (b
           }
         })(),
       );
+    },
+  );
+};
+
+export interface CiRunsRouteOptions {
+  /** Collect every installation of the workspace (AC-35). */
+  collectAll(workspaceId: string): Promise<CiCollectSummary>;
+  /** Collect one agent's installations; null when the agent is not in the workspace. */
+  collectAgent(scope: CiScope): Promise<CiCollectSummary | null>;
+  listRuns(workspaceId: string): Promise<CiRunView[]>;
+  /** The agent's CI tab; null when the agent is not in the workspace. */
+  overview(scope: CiScope): Promise<CiOverviewView | null>;
+  workspaceId(request: FastifyRequest): Promise<string>;
+}
+
+/** Wire shape of a collected run. */
+export function toWireRun(view: CiRunView): CiRun {
+  return {
+    id: view.id,
+    ci_installation_id: view.installationId,
+    repo_id: view.repoId,
+    repo: view.repoFullName,
+    pr_number: view.prNumber,
+    pr_title: view.prTitle,
+    pr_url: view.prUrl,
+    commit_sha: view.commitSha,
+    agent_id: view.agentId,
+    agent: view.agentName,
+    verdict: view.verdict,
+    error_reason: view.errorReason,
+    critical: view.critical,
+    warning: view.warning,
+    suggestion: view.suggestion,
+    findings_count: view.findingsCount,
+    cost_usd: view.costUsd,
+    duration_s: view.durationS,
+    github_url: view.githubUrl,
+    github_run_id: view.githubRunId,
+    ran_at: view.ranAt,
+  };
+}
+
+/**
+ * CI Runs routes (plan section 3, "HTTP routes", T7 part): collection pulls
+ * results from GitHub only when asked (AC-35); the lists read stored data.
+ */
+export const ciRunsRoutes: FastifyPluginAsync<CiRunsRouteOptions> = async (base, options) => {
+  const app = base.withTypeProvider<ZodTypeProvider>();
+
+  app.get(
+    '/ci/runs',
+    { schema: { response: { 200: CiRun.array() } } },
+    async (req) => (await options.listRuns(await options.workspaceId(req))).map(toWireRun),
+  );
+
+  app.post(
+    '/ci/runs/collect',
+    {
+      schema: { response: { 200: CiCollectResult } },
+      config: { rateLimit: { max: 20, timeWindow: '1 minute' } },
+    },
+    async (req) => options.collectAll(await options.workspaceId(req)),
+  );
+
+  app.get(
+    '/agents/:id/ci',
+    { schema: { params: IdParams, response: { 200: AgentCiOverview } } },
+    async (req) => {
+      const view = await options.overview({ workspaceId: await options.workspaceId(req), agentId: req.params.id });
+      if (!view) throw new NotFoundError(NOT_FOUND.agent);
+      return {
+        eligible: view.eligible,
+        reason: view.reason,
+        ci_fail_on: view.ciFailOn,
+        installations: view.installations.map(({ installation, outdated }) => toWireInstallation(installation, outdated)),
+        runs: view.runs.map(toWireRun),
+      };
+    },
+  );
+
+  app.post(
+    '/agents/:id/ci/collect',
+    {
+      schema: { params: IdParams, response: { 200: CiCollectResult } },
+      config: { rateLimit: { max: 20, timeWindow: '1 minute' } },
+    },
+    async (req) => {
+      const summary = await options.collectAgent({ workspaceId: await options.workspaceId(req), agentId: req.params.id });
+      if (!summary) throw new NotFoundError(NOT_FOUND.agent);
+      return summary;
     },
   );
 };

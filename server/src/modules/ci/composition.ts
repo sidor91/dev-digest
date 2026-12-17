@@ -1,9 +1,12 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { getContext } from '../_shared/context.js';
-import type { CiFileCodec, CiSecrets, RunnerBundleSource } from './application/ports.js';
+import type { CiCollectionLogEntry, CiFileCodec, CiSecrets, RunnerBundleSource } from './application/ports.js';
 import { exportCi } from './application/export.js';
 import { previewCiExport } from './application/preview.js';
-import { ciExportRoutes } from './http/routes.js';
+import { collectAgentCiRuns, collectCiRuns } from './application/collect.js';
+import { agentCiOverview } from './application/overview.js';
+import { ciExportRoutes, ciRunsRoutes } from './http/routes.js';
+import { ciArtifactReader, createGitHubActionsPort } from './infrastructure/github-runs.js';
 import { DrizzleCiAgentSource } from './infrastructure/agent-source.js';
 import { DrizzleCiStore } from './infrastructure/ci-store.js';
 import { createGitHubPullRequestPort } from './infrastructure/github-publish.js';
@@ -61,6 +64,21 @@ export const ci: FastifyPluginAsync = async (app) => {
     exportCi: (scope, request, progress) => exportCi(deps, scope, request, progress),
     agentExists: async ({ workspaceId, agentId }) => (await source.agent(workspaceId, agentId)) !== undefined,
     bus: container.runBus,
+    workspaceId: async (request) => (await getContext(container, request)).workspaceId,
+  });
+
+  const collectDeps = {
+    store,
+    actions: createGitHubActionsPort(() => container.github()),
+    artifacts: ciArtifactReader,
+    log: (entry: CiCollectionLogEntry) => app.log.info(entry, 'ci collection'),
+    secrets,
+  };
+  await app.register(ciRunsRoutes, {
+    collectAll: (workspaceId) => collectCiRuns(collectDeps, workspaceId),
+    collectAgent: ({ workspaceId, agentId }) => collectAgentCiRuns({ ...collectDeps, source }, workspaceId, agentId),
+    listRuns: (workspaceId) => store.listRuns(workspaceId),
+    overview: ({ workspaceId, agentId }) => agentCiOverview({ source, store, codec }, workspaceId, agentId),
     workspaceId: async (request) => (await getContext(container, request)).workspaceId,
   });
 };
