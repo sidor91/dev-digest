@@ -17,7 +17,9 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+/** Send the request and return the response, or throw an ApiError for a network failure or a
+    non-2xx status. Shared by `apiFetch` (JSON) and `apiDownload` (bytes). */
+async function request(path: string, init?: RequestInit): Promise<Response> {
   let res: Response;
   try {
     res = await fetch(`${API_BASE}${path}`, {
@@ -56,9 +58,23 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
     }
     throw new ApiError(message, res.status, code, details);
   }
+  return res;
+}
 
+export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await request(path, init);
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
+}
+
+/** POST a JSON body and resolve with the response bytes (for example a zip attachment).
+    Errors are normalized to ApiError exactly as `apiFetch` does, so a 422 keeps `details`. */
+export async function apiDownload(path: string, body?: unknown): Promise<Blob> {
+  const res = await request(path, {
+    method: "POST",
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  return res.blob();
 }
 
 export const api = {
