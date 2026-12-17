@@ -1,16 +1,21 @@
-import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../../../db/client.js';
 import { parseContextAttachments } from '../../../db/rows.js';
 import * as t from '../../../db/schema.js';
 import type { RunCostSource, RunSummary, RunTrace } from '@devdigest/shared';
 import type { RunSkill, RunSkillSnapshot } from '../application/run-skill.js';
+import { RUN_CONCURRENCY } from '../constants.js';
+import { INTERRUPTED_BY_RESTART } from '../domain/failure-reason.js';
 import type { EnqueueReview, QueuedReviewRun } from '../application/intent-launch.js';
 import { combineAttachments, type RunContextAttachment, type SkillContextAttachments } from '../domain/project-context.js';
 
 // ---- in-flight / history --------------------------------------------------
 
-/** In-flight runs for a PR (status='running') — the server-side source of
- *  truth for "which agents are running now". Joined with the agent name. */
+/** Statuses of a run that has not finished: waiting for a slot, or calling the model. */
+const UNFINISHED = ['queued', 'running'];
+
+/** In-flight runs for a PR (status 'queued' or 'running') — the server-side
+ *  source of truth for "which agents are running now". Joined with the agent name. */
 export async function activeRunsForPull(
   db: Db,
   workspaceId: string,
@@ -29,7 +34,7 @@ export async function activeRunsForPull(
       and(
         eq(t.agentRuns.workspaceId, workspaceId),
         eq(t.agentRuns.prId, prId),
-        eq(t.agentRuns.status, 'running'),
+        inArray(t.agentRuns.status, UNFINISHED),
       ),
     );
   return rows.map((r) => ({
@@ -95,7 +100,7 @@ export async function deleteAgentRun(
       .from(t.agentRuns)
       .where(scope)
       .for('update');
-    if (!run || run.status === 'running') return false;
+    if (!run || UNFINISHED.includes(run.status ?? '')) return false;
 
     if (run.prId) {
       await tx.insert(t.deletedRunCosts).values({
@@ -114,23 +119,34 @@ export async function deleteAgentRun(
   });
 }
 
-/** Mark a still-running run as cancelled (no-op if it already finished). */
+/** Mark a queued or running run as cancelled (no-op if it already finished). */
 export async function cancelRunIfRunning(db: Db, runId: string): Promise<boolean> {
   const rows = await db
     .update(t.agentRuns)
-    .set({ status: 'cancelled' })
-    .where(and(eq(t.agentRuns.id, runId), eq(t.agentRuns.status, 'running')))
+    .set({ status: 'cancelled', finishedAt: sql`now()` })
+    .where(and(eq(t.agentRuns.id, runId), inArray(t.agentRuns.status, UNFINISHED)))
     .returning({ id: t.agentRuns.id });
   return rows.length > 0;
 }
 
-/** On boot: any run still 'running' is orphaned (its process died / restarted),
- *  so mark it failed. Prevents permanently stuck "running" runs in the UI. */
+/** Move a queued run to running when a slot frees. False means the run was
+ *  cancelled, reaped or claimed already, so it must not call a model. */
+export async function claimQueuedRun(db: Db, runId: string): Promise<boolean> {
+  const rows = await db
+    .update(t.agentRuns)
+    .set({ status: 'running' })
+    .where(and(eq(t.agentRuns.id, runId), eq(t.agentRuns.status, 'queued')))
+    .returning({ id: t.agentRuns.id });
+  return rows.length > 0;
+}
+
+/** On boot: any run still 'queued' or 'running' is orphaned (its process died /
+ *  restarted), so mark it failed. Prevents permanently stuck runs in the UI. */
 export async function reapStaleRunningRuns(db: Db): Promise<number> {
   const rows = await db
     .update(t.agentRuns)
-    .set({ status: 'failed' })
-    .where(eq(t.agentRuns.status, 'running'))
+    .set({ status: 'failed', error: INTERRUPTED_BY_RESTART, finishedAt: sql`now()` })
+    .where(inArray(t.agentRuns.status, UNFINISHED))
     .returning({ id: t.agentRuns.id });
   return rows.length;
 }
@@ -196,7 +212,7 @@ async function snapshotRunInputs(
   return byAgent;
 }
 
-/** Create an agent_runs row in `running` state; returns its id (= the runId). */
+/** Create an agent_runs row in the given state; returns its id (= the runId). */
 async function createAgentRun(
   db: Pick<Db, 'insert'>,
   values: {
@@ -206,6 +222,7 @@ async function createAgentRun(
     provider: string | null;
     model: string | null;
     skillsUsed: RunSkill[];
+    status: QueuedReviewRun['status'];
   },
 ): Promise<string> {
   const [row] = await db
@@ -217,7 +234,7 @@ async function createAgentRun(
       provider: values.provider,
       model: values.model,
       skillsUsed: values.skillsUsed,
-      status: 'running',
+      status: values.status,
       source: 'local',
     })
     .returning({ id: t.agentRuns.id });
@@ -234,11 +251,13 @@ export function createReviewQueue(db: Db): EnqueueReview {
 
     const snapshots = await snapshotRunInputs(tx, workspaceId, targets.map(({ id }) => id), pull.repoId);
     const queued: QueuedReviewRun[] = [];
-    for (const { id: agentId, provider, model } of targets) {
+    for (const [index, { id: agentId, provider, model }] of targets.entries()) {
       const { skills, contextAttachments } = snapshots.get(agentId) ?? { skills: [], contextAttachments: [] };
       const skillsUsed = skills.map(({ id, name, version }) => ({ id, name, version }));
-      const runId = await createAgentRun(tx, { workspaceId, agentId, prId, provider, model, skillsUsed });
-      queued.push({ runId, skills, skillsUsed, contextAttachments });
+      // The first runs fill the free slots; the rest wait in request order.
+      const status = index < RUN_CONCURRENCY ? 'running' : 'queued';
+      const runId = await createAgentRun(tx, { workspaceId, agentId, prId, provider, model, skillsUsed, status });
+      queued.push({ runId, status, skills, skillsUsed, contextAttachments });
     }
     return { attempt: pull.attempt, queued };
   });
@@ -258,16 +277,21 @@ export interface RunCompletion {
   error?: string | null;
 }
 
+/** Statuses a run may be finished from, by the status it finishes with. A
+ *  queued run never called a model, so it can fail or be cancelled but not be done. */
+const FINISHABLE_FROM: Record<RunCompletion['status'], string[]> = {
+  done: ['running'],
+  failed: UNFINISHED,
+  cancelled: [...UNFINISHED, 'cancelled'],
+};
+
 /** Claim finalization before writing dependent artifacts in the same transaction. */
 export async function completeAgentRun(
   db: Pick<Db, 'update'>,
   runId: string,
   values: RunCompletion,
 ): Promise<boolean> {
-  const running = eq(t.agentRuns.status, 'running');
-  const eligible = values.status === 'cancelled'
-    ? or(running, eq(t.agentRuns.status, 'cancelled'))
-    : running;
+  const eligible = inArray(t.agentRuns.status, FINISHABLE_FROM[values.status]);
   const rows = await db
     .update(t.agentRuns)
     .set({
@@ -282,6 +306,7 @@ export async function completeAgentRun(
       score: values.score ?? null,
       blockers: values.blockers ?? null,
       error: values.error ?? null,
+      finishedAt: sql`now()`,
     })
     .where(and(eq(t.agentRuns.id, runId), eligible))
     .returning({ id: t.agentRuns.id });

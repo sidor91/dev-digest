@@ -133,6 +133,8 @@ export interface ReviewRunTarget {
 
 export interface QueuedReviewRun {
   runId: string;
+  /** `running` when the run got a free slot at launch, `queued` when it waits for one. */
+  status: 'queued' | 'running';
   skills: RunSkillSnapshot[];
   skillsUsed: RunSkill[];
   /** Launch snapshot of the agent's project context documents in the PR's repository, in combined order. */

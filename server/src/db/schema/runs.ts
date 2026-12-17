@@ -33,8 +33,16 @@ export const agentRuns = pgTable('agent_runs', {
   score: integer('score'),
   /** Findings that tripped the agent's gate (severity ≥ ciFailOn). */
   blockers: integer('blockers'),
+  /** Multi-run this agent run belongs to; null for a single-agent run. */
+  multiRunId: uuid('multi_run_id').references(() => multiAgentRuns.id, { onDelete: 'set null' }),
+  /** Position of the agent in the multi-run request (0-based). All runs of one
+   *  launch share `ran_at`, so request order needs its own column. */
+  multiRunPosition: integer('multi_run_position'),
+  /** When the run reached a terminal status (done, failed or cancelled). */
+  finishedAt: timestamp('finished_at', { withTimezone: true }),
 }, (t) => [
   index('agent_runs_ws_pr_idx').on(t.workspaceId, t.prId),
+  index('agent_runs_multi_run_idx').on(t.multiRunId),
   check('agent_runs_cost_source_check', sql`${t.costSource} in ('reported', 'estimated')`),
 ]);
 
@@ -71,4 +79,6 @@ export const multiAgentRuns = pgTable('multi_agent_runs', {
     .notNull()
     .references(() => pullRequests.id, { onDelete: 'cascade' }),
   ranAt: timestamp('ran_at', { withTimezone: true }).defaultNow().notNull(),
-});
+}, (t) => [
+  index('multi_agent_runs_ws_pr_ran_idx').on(t.workspaceId, t.prId, t.ranAt),
+]);

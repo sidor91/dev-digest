@@ -10,3 +10,9 @@
  * model's context.
  */
 export const REVIEW_STRATEGY = 'single-pass' as const;
+
+/**
+ * How many agent runs of one launch call a model at the same time. Runs past
+ * this limit wait in `queued` until a slot frees.
+ */
+export const RUN_CONCURRENCY = 4;
