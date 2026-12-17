@@ -2,8 +2,8 @@ import { describe, it, expect, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { RunTrace } from "@devdigest/shared";
-import messages from "../../../../../../../../../../messages/en/runs.json";
-import prReview from "../../../../../../../../../../messages/en/prReview.json";
+import messages from "../../../../../../messages/en/runs.json";
+import prReview from "../../../../../../messages/en/prReview.json";
 import { TraceBody } from "./TraceBody";
 
 const ARCH_TEXT =

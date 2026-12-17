@@ -8,7 +8,7 @@
 import React from "react";
 import { Icon, Badge } from "@devdigest/ui";
 import type { ReviewRecord, RunSummary, Verdict } from "@devdigest/shared";
-import { CostValue } from "@/app/repos/[repoId]/pulls/_components/CostValue/CostValue";
+import { CostValue } from "@/components/review-run/CostValue/CostValue";
 import { FindingsPanel } from "../FindingsPanel";
 import { VerdictBanner } from "../VerdictBanner";
 import { useDeleteReview } from "../../../../../../../lib/hooks/reviews";
