@@ -27,11 +27,13 @@ async function selectInstallations(db: Executor, where: SQL | undefined): Promis
       // `running` and a run that ended with no artifact (the install pull
       // request's own run, or one that was cancelled) are not, so the
       // installation stays `pending` until the first real review is collected.
+      // `is not distinct from` keeps rows whose reason is NULL: an accepted
+      // artifact has no reason, and `not (… = x)` would be NULL for it.
       active: sql<boolean>`exists (
         select 1 from ${ciRuns}
         where ${ciRuns.ciInstallationId} = ${ciInstallations.id}
           and ${ciRuns.status} <> 'running'
-          and not (${ciRuns.status} = 'error' and ${ciRuns.errorReason} = ${ARTIFACT_MISSING_REASON})
+          and not (${ciRuns.status} = 'error' and ${ciRuns.errorReason} is not distinct from ${ARTIFACT_MISSING_REASON})
       )`,
     })
     .from(ciInstallations)

@@ -451,6 +451,28 @@ suite('CI storage', () => {
       expect(await state(refused.repo)).toBe('active');
     });
 
+    it('makes the installation active for a collected review with verdict error and no reason (AC-52)', async () => {
+      // The runner's gate can trip while the installation's fail-on level does not, so an accepted artifact is `error` with a NULL reason.
+      const repo = await newRepo();
+      const { installation } = await store().replaceInstallation(draft(repo));
+      expect(installation.state).toBe('pending');
+
+      await store().upsertRun(
+        runDraft(repo, installation.id, {
+          verdict: 'error',
+          errorReason: null,
+          critical: 0,
+          warning: 1,
+          suggestion: 0,
+          findingsCount: 1,
+          artifactAccepted: true,
+        }),
+      );
+
+      const [after] = await store().listInstallations(workspaceId, { repoId: repo.id });
+      expect(after!.state).toBe('active');
+    });
+
     it('joins the pull request title only when the pull request is imported, and imports nothing (AC-44, AC-47)', async () => {
       const repo = await newRepo();
       const { installation } = await store().replaceInstallation(draft(repo));
