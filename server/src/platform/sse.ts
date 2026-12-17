@@ -29,8 +29,10 @@ export class RunBus {
   }
 
   /** Request cancellation of an in-flight run. The runner checks `isCancelled`
-   *  at its next checkpoint (between map-reduce files) and stops. */
+   *  at its next checkpoint (before each model call) and stops. A run that has
+   *  already completed has no runner left to stop, so no flag is kept for it. */
   cancel(runId: string): void {
+    if (this.completed.has(runId)) return;
     this.cancelled.add(runId);
   }
 
@@ -77,11 +79,13 @@ export class RunBus {
     return this.buffers.get(runId) ?? [];
   }
 
-  /** Signal completion and release buffers/emitters. */
+  /** Signal completion and release buffers/emitters. Keeps the cancel flag: a
+   *  cancel completes the live stream at once, while the runner still has to
+   *  see the flag at its next checkpoint. The runner calls `forgetCancel`
+   *  after its terminal write. */
   complete(runId: string): void {
     const e = this.emitters.get(runId);
     this.completed.add(runId);
-    this.cancelled.delete(runId);
     this.active.delete(runId);
     e?.emit('done');
     // Keep the buffer briefly available for late subscribers; clear emitter.
@@ -91,6 +95,11 @@ export class RunBus {
   /** Whether a run has already completed (for replay-then-end late subscribers). */
   isComplete(runId: string): boolean {
     return this.completed.has(runId);
+  }
+
+  /** Drop a run's cancel flag once its runner has written the terminal state. */
+  forgetCancel(runId: string): void {
+    this.cancelled.delete(runId);
   }
 
   dispose(runId: string): void {

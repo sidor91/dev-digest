@@ -6,17 +6,18 @@ import { RunLogger } from '../../platform/run-logger.js';
 import * as schema from '../../db/schema.js';
 import type { AgentRow } from '../../db/rows.js';
 import type { ReviewRepository, FindingRow, PullRow, ReviewRow } from './repository.js';
-import { REVIEW_STRATEGY } from './constants.js';
+import { REVIEW_STRATEGY, RUN_CONCURRENCY } from './constants.js';
 import { taskLine } from './helpers.js';
 import { loadDiff } from './diff-loader.js';
 import type { RunSkill, RunSkillSnapshot } from './application/run-skill.js';
-import type { IntentLaunch, PreparedIntent, RefreshPullDetail } from './application/intent-launch.js';
+import type { IntentLaunch, PreparedIntent, QueuedReviewRun, RefreshPullDetail } from './application/intent-launch.js';
+import { runWithLimit } from './application/run-limit.js';
 import { unavailableIntent, type IntentTraceData, type ModelCall } from './domain/intent.js';
 import { createPromptAssemblyReporter, promptLogModel, type WriteVerbosePromptLog } from './application/prompt-logging.js';
 import type { ReadProjectDocuments } from './application/project-context.js';
 import { selectWithinLimit, type ProjectContextSelection, type RunContextAttachment } from './domain/project-context.js';
 
-/** Thrown by a run when the user cancels it mid-flight (between map files). */
+/** Thrown by a run when the user cancels it mid-flight (before its next model call). */
 export class RunCancelledError extends Error {
   constructor() {
     super('Run cancelled');
@@ -46,6 +47,8 @@ type RunUsage = Pick<ReviewOutcome, 'tokensIn' | 'tokensOut' | 'costUsd' | 'cost
 export interface ReviewJob {
   agent: AgentRow;
   runId: string;
+  /** `running` when the run got a slot at launch; `queued` runs claim one when it frees. */
+  status: QueuedReviewRun['status'];
   skills: RunSkillSnapshot[];
   skillsUsed: RunSkill[];
   /** Launch snapshot of the agent's project context documents, in combined order. */
@@ -89,9 +92,9 @@ function projectContextTraceFields(
 
 /**
  * Owns the background execution of queued agent runs (extracted from
- * ReviewService; behaviour unchanged). Loads the diff + intent once, then
- * map-reduces each agent, streaming events over the runBus and persisting each
- * review. Per-agent failures are isolated.
+ * ReviewService). Loads the diff + intent once, then reviews up to
+ * RUN_CONCURRENCY agents at a time in request order, streaming events over the
+ * runBus and persisting each review. Per-agent failures are isolated.
  */
 export class ReviewRunExecutor {
   constructor(
@@ -106,8 +109,9 @@ export class ReviewRunExecutor {
 
   /**
    * Background execution of the queued agent runs (NOT awaited by the route).
-   * Loads the diff + intent once, then map-reduces each agent, streaming events
-   * over the runBus and persisting each review. Per-agent failures are isolated.
+   * Loads the diff + intent once, then reviews up to RUN_CONCURRENCY agents at
+   * a time; a waiting run starts, in request order, as soon as one ends.
+   * Per-agent failures are isolated.
    */
   async executeRuns(
     workspaceId: string,
@@ -144,7 +148,7 @@ export class ReviewRunExecutor {
             error: msg,
           }, this.traceFromBuffer(runId, pull, agent, '0/0 passed'))
           .catch(() => undefined);
-        this.container.runBus.complete(runId);
+        this.endRun(runId);
       }
     };
 
@@ -213,8 +217,18 @@ export class ReviewRunExecutor {
     // One reader for the batch: every agent of this launch shares the PR head
     // resolution and at most one fetch of the PR head.
     const readDocuments = this.projectContext.createReader();
-    for (const job of jobs) {
+    const waiting = jobs.filter(({ status }) => status === 'queued');
+    waiting.forEach(({ runId, agent }, index) => {
+      runLog.forRun(runId, { agent: agent.name }).info(`Waiting for a free slot (${index + 1} of ${waiting.length})`);
+    });
+    // The first RUN_CONCURRENCY jobs were created `running`; each later one
+    // starts when a slot frees, in request order.
+    await runWithLimit(jobs, RUN_CONCURRENCY, async (job) => {
       const { agent, runId } = job;
+      if (!(await this.takeSlot(job))) {
+        await this.finishWithoutReview(job, pull, prepared, runLog);
+        return;
+      }
       const agentStart = Date.now();
       const loggedModel = promptLogModel(agent.model);
       logger?.info(
@@ -242,7 +256,57 @@ export class ReviewRunExecutor {
           `review: agent "${agent.name}" ${cancelled ? 'cancelled' : 'failed'}`,
         );
       }
+    });
+  }
+
+  /**
+   * Whether a job may start its review now. A queued run moves to `running`
+   * only if it is still queued, so a run cancelled or reaped while it waited
+   * is skipped without a model call. A run created `running` is skipped when
+   * its cancel arrived during the shared pre-work.
+   */
+  private async takeSlot(job: ReviewJob): Promise<boolean> {
+    if (job.status === 'running') return !this.container.runBus.isCancelled(job.runId);
+    try {
+      return await this.repo.claimQueuedRun(job.runId);
+    } catch {
+      return false;
     }
+  }
+
+  /**
+   * End a job that never started its review: record it `cancelled` when the
+   * user cancelled it, else `failed`, and persist its log so far. A row that
+   * is already terminal (for example reaped) keeps its state.
+   */
+  private async finishWithoutReview(
+    job: ReviewJob,
+    pull: PullRow,
+    prepared: PreparedIntent,
+    parentLog: RunLogger,
+  ): Promise<void> {
+    const { agent, runId, skillsUsed } = job;
+    const cancelled = this.container.runBus.isCancelled(runId);
+    const error = cancelled ? 'Cancelled by user' : 'Review failed';
+    parentLog.forRun(runId, { agent: agent.name }).error(cancelled ? 'Run cancelled by user' : `Run failed: ${error}`);
+    await this.repo
+      .finishUnsuccessfulRun(runId, {
+        status: cancelled ? 'cancelled' : 'failed',
+        durationMs: 0,
+        tokensIn: 0,
+        tokensOut: 0,
+        findingsCount: 0,
+        grounding: '0/0 passed',
+        error,
+      }, this.traceFromBuffer(runId, pull, agent, '0/0 passed', { durationMs: 0, skillsUsed, intent: prepared.trace }))
+      .catch(() => undefined);
+    this.endRun(runId);
+  }
+
+  /** Close the run's live stream and drop its cancel flag after the terminal write. */
+  private endRun(runId: string): void {
+    this.container.runBus.complete(runId);
+    this.container.runBus.forgetCancel(runId);
   }
 
   /** Execute a single agent's review against a PR, streaming progress. */
@@ -270,6 +334,11 @@ export class ReviewRunExecutor {
     let sentPrompt: PromptAssembly | undefined;
     let documents: RunDocuments | undefined;
     const modelCalls: ModelCall[] = [];
+    // Called before each model call (each map chunk and each schema repair)
+    // and once more after the review returns.
+    const stopIfCancelled = () => {
+      if (this.container.runBus.isCancelled(runId)) throw new RunCancelledError();
+    };
 
     try {
       // Resolve the agent's LLM provider. (container.llm throws if the provider
@@ -343,6 +412,7 @@ export class ReviewRunExecutor {
         onEvent: (e) => runLog.event(e.kind, /^Citation grounding: \d+\/\d+ passed$/.test(e.msg) ? e.msg : 'Review progress'),
         sourceIds: prepared.snapshot.sources.map(({ id }) => id),
         onModelCall: (call, sections) => {
+          stopIfCancelled();
           const safeCall = { ...call, model: promptLogModel(call.model) };
           modelCalls.push(safeCall);
           if (sections) {
@@ -365,13 +435,11 @@ export class ReviewRunExecutor {
           const tokenLabel = tokens === 1 ? 'token' : 'tokens';
           runLog.info(`Loaded ${skillCount} ${skillLabel} (${tokens.toLocaleString('en-US')} ${tokenLabel})`);
         },
-        checkCancelled: () => {
-          if (this.container.runBus.isCancelled(runId)) throw new RunCancelledError();
-        },
+        checkCancelled: stopIfCancelled,
       });
       const { tokensIn, tokensOut, costUsd, costSource, grounding } = outcome;
       usage = { tokensIn, tokensOut, costUsd, costSource };
-      if (this.container.runBus.isCancelled(runId)) throw new RunCancelledError();
+      stopIfCancelled();
 
       const keptFindings = outcome.review.findings;
       const durationMs = Date.now() - start;
@@ -448,7 +516,7 @@ export class ReviewRunExecutor {
 
       runLog.result(`Persisted review ${persisted.review.id} with ${persisted.findings.length} finding(s)`);
       runLog.info('Run complete; trace persisted');
-      this.container.runBus.complete(runId);
+      this.endRun(runId);
 
       return { ...persisted, grounding, raw: outcome.review };
     } catch (err) {
@@ -479,7 +547,7 @@ export class ReviewRunExecutor {
           documents,
         }))
         .catch(() => undefined);
-      this.container.runBus.complete(runId);
+      this.endRun(runId);
       throw err;
     }
   }

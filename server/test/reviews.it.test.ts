@@ -5,7 +5,8 @@ import { waitForPrRuns } from './helpers/runs.js';
 import { buildApp } from '../src/app.js';
 import { loadConfig } from '../src/platform/config.js';
 import { seed } from '../src/db/seed.js';
-import { MockLLMProvider, MockEmbedder, MockGitClient, MockSecretsProvider } from '../src/adapters/mocks.js';
+import { MockLLMProvider, MockEmbedder, MockGitClient, MockGitHubClient, MockSecretsProvider } from '../src/adapters/mocks.js';
+import { runBus } from '../src/platform/sse.js';
 import * as t from '../src/db/schema.js';
 import { eq } from 'drizzle-orm';
 import type { Review, RunTrace, Skill, StructuredRequest } from '@devdigest/shared';
@@ -702,6 +703,308 @@ ${orderedEarlier.body}`;
       await app.close();
       await sql`drop trigger reject_review_trace on run_traces`;
       await sql`drop function reject_review_trace()`;
+    }
+  });
+});
+
+/** The DIFF above plus a second file, so a map-reduce agent makes two model calls. */
+const TWO_FILE_DIFF = `${DIFF}
+diff --git a/src/limits.ts b/src/limits.ts
+--- a/src/limits.ts
++++ b/src/limits.ts
+@@ -1,2 +1,3 @@
+ export const a = 1;
++export const limit = 10;
+ export const b = 2;`;
+
+/**
+ * A provider whose review calls wait until the test releases them, per agent
+ * (the agent name ends the review's `sessionId`). Other calls, such as the PR
+ * Intent, pass straight through.
+ */
+function heldProvider(opts: { failFor?: string; schemaRetryFor?: string } = {}) {
+  const llm = new MockLLMProvider('openai', { structured: REVIEW_FIXTURE });
+  const complete = llm.completeStructured.bind(llm);
+  const gates = new Map<string, { promise: Promise<void>; release: () => void }>();
+  let open = false;
+  const gate = (agent: string) => {
+    let entry = gates.get(agent);
+    if (!entry) {
+      let release!: () => void;
+      const promise = new Promise<void>((resolve) => { release = resolve; });
+      entry = { promise, release };
+      gates.set(agent, entry);
+      if (open) release();
+    }
+    return entry;
+  };
+  const state = { reviewCalls: [] as string[], repairs: [] as string[], inFlight: 0, peak: 0 };
+  llm.completeStructured = async <T>(req: StructuredRequest<T>) => {
+    if (req.schemaName !== 'Review') return complete(req);
+    const agent = req.sessionId!.slice(req.sessionId!.lastIndexOf(':') + 1);
+    state.reviewCalls.push(agent);
+    state.inFlight += 1;
+    state.peak = Math.max(state.peak, state.inFlight);
+    try {
+      if (agent === opts.failFor) throw new Error('provider down');
+      await gate(agent).promise;
+      if (agent === opts.schemaRetryFor) {
+        // A real adapter reports a schema repair just before it sends the repair request.
+        req.onSchemaRetry?.({ attempt: 2, message_characters: 400 });
+        state.repairs.push(agent);
+      }
+      return await complete(req);
+    } finally {
+      state.inFlight -= 1;
+    }
+  };
+  return {
+    llm,
+    state,
+    release: (agent: string) => gate(agent).release(),
+    releaseAll: () => {
+      open = true;
+      for (const entry of gates.values()) entry.release();
+    },
+  };
+}
+
+d('parallel review executor: limit of 4, queued runs and cancel (Testcontainers pg)', () => {
+  let pg: PgFixture;
+  let db: PgFixture['handle']['db'];
+  let workspaceId: string;
+  type StartedRun = { run_id: string; agent_id: string; agent_name: string };
+
+  beforeAll(async () => {
+    pg = await startPg();
+    db = pg.handle.db;
+    await seed(db);
+    const [ws] = await db.select().from(t.workspaces);
+    workspaceId = ws!.id;
+  });
+  afterAll(async () => {
+    await pg?.stop();
+  });
+
+  function appWith(llm: MockLLMProvider, git = new MockGitClient({ diff: DIFF }), github = new MockGitHubClient()) {
+    return buildApp({
+      config: config(),
+      db,
+      overrides: { secrets: new MockSecretsProvider(), embedder: new MockEmbedder(), git, github, llm: { openai: llm } },
+    });
+  }
+
+  /** Leave only these agents enabled, so `all: true` launches exactly them. */
+  async function onlyAgents(names: string[], values: Partial<typeof t.agents.$inferInsert> = {}) {
+    await db.update(t.agents).set({ enabled: false }).where(eq(t.agents.workspaceId, workspaceId));
+    return db.insert(t.agents).values(names.map((name): typeof t.agents.$inferInsert => ({
+      workspaceId, name, provider: 'openai', model: 'gpt-4.1', systemPrompt: 'Review.', repoIntel: false, ...values,
+    }))).returning();
+  }
+
+  async function launchAll(app: Awaited<ReturnType<typeof appWith>>, prId: string): Promise<StartedRun[]> {
+    const res = await app.inject({ method: 'POST', url: `/pulls/${prId}/review`, payload: { all: true } });
+    expect(res.statusCode).toBe(200);
+    return res.json<{ runs: StartedRun[] }>().runs;
+  }
+
+  async function statuses(app: Awaited<ReturnType<typeof appWith>>, prId: string) {
+    const runs = (await app.inject(`/pulls/${prId}/runs`)).json<{ run_id: string; status: string }[]>();
+    return Object.fromEntries(runs.map(({ run_id, status }) => [run_id, status]));
+  }
+
+  const messages = (runId: string) => runBus.buffer(runId).map(({ msg }) => msg);
+
+  async function savedTrace(app: Awaited<ReturnType<typeof appWith>>, runId: string): Promise<RunTrace> {
+    return vi.waitFor(async () => {
+      const res = await app.inject(`/runs/${runId}/trace`);
+      expect(res.statusCode).toBe(200);
+      return res.json<RunTrace>();
+    }, { timeout: 10_000 });
+  }
+
+  it('reviews at most 4 agent runs at once and starts waiting runs in request order as slots free', async () => {
+    const held = heldProvider();
+    const git = new MockGitClient({ diff: DIFF });
+    const diffLoads = vi.spyOn(git, 'diff');
+    const app = await appWith(held.llm, git);
+    const { pr } = await setupRepoAndPr(db, workspaceId);
+    await onlyAgents(['Pool 1', 'Pool 2', 'Pool 3', 'Pool 4', 'Pool 5', 'Pool 6']);
+    try {
+      const runs = await launchAll(app, pr.id);
+      const names = runs.map(({ agent_name }) => agent_name);
+      const ids = runs.map(({ run_id }) => run_id);
+      // The first 4 agent runs of the request call the model at the same time.
+      await vi.waitFor(() => expect(held.state.reviewCalls).toHaveLength(4));
+      expect(held.state.reviewCalls).toEqual(names.slice(0, 4));
+      // The waiting runs read `queued` and the reviewing ones `running`.
+      expect(await statuses(app, pr.id)).toEqual(Object.fromEntries(ids.map((id, index) => [id, index < 4 ? 'running' : 'queued'])));
+      // Every waiting and reviewing run counts as active.
+      expect((await app.inject(`/pulls/${pr.id}/runs/active`)).json()).toHaveLength(6);
+      // A waiting run's live log says it waits for a free slot, with its place in line.
+      expect(messages(ids[4]!)).toContain('Waiting for a free slot (1 of 2)');
+      expect(messages(ids[5]!)).toContain('Waiting for a free slot (2 of 2)');
+
+      held.release(names[1]!);
+      // The next waiting run in request order starts as soon as one run ends.
+      await vi.waitFor(() => expect(held.state.reviewCalls).toHaveLength(5));
+      expect(held.state.reviewCalls[4]).toBe(names[4]);
+      // It reads `running` once its review starts; the last one still waits.
+      const afterOne = await statuses(app, pr.id);
+      expect([afterOne[ids[4]!], afterOne[ids[5]!]]).toEqual(['running', 'queued']);
+
+      held.releaseAll();
+      const finished = await waitForPrRuns(db, pr.id, { expected: 6 });
+      // Every run finishes its review.
+      expect(finished.map(({ status }) => status)).toEqual(Array(6).fill('done'));
+      // Never more than 4 reviews call the model at once, one call per agent.
+      expect(held.state.peak).toBe(4);
+      expect([...held.state.reviewCalls].sort()).toEqual([...names].sort());
+      // The pull request diff is loaded once for the whole launch.
+      expect(diffLoads).toHaveBeenCalledTimes(1);
+      for (const id of ids) {
+        const log = (await savedTrace(app, id)).log.map(({ msg }) => msg);
+        const diffLine = log.findIndex((msg) => msg.startsWith('Loading PR diff'));
+        // Diff and PR Intent are prepared once, before the agent's review starts.
+        expect(log.filter((msg) => msg.startsWith('Checking saved PR Intent'))).toHaveLength(1);
+        expect(diffLine).toBeGreaterThanOrEqual(0);
+        expect(diffLine).toBeLessThan(log.findIndex((msg) => msg.startsWith('Starting review')));
+      }
+    } finally {
+      held.releaseAll();
+      await app.close();
+    }
+  });
+
+  it('cancels a queued agent run without starting its review or any model call', async () => {
+    const held = heldProvider();
+    const app = await appWith(held.llm);
+    const { pr } = await setupRepoAndPr(db, workspaceId);
+    await onlyAgents(['Queue 1', 'Queue 2', 'Queue 3', 'Queue 4', 'Queue 5']);
+    try {
+      const runs = await launchAll(app, pr.id);
+      const queued = runs[4]!;
+      await vi.waitFor(() => expect(held.state.reviewCalls).toHaveLength(4));
+      expect((await app.inject({ method: 'POST', url: `/runs/${queued.run_id}/cancel` })).statusCode).toBe(200);
+      // The cancelled waiting run reads `cancelled` at once.
+      expect((await statuses(app, pr.id))[queued.run_id]).toBe('cancelled');
+
+      held.releaseAll();
+      await waitForPrRuns(db, pr.id, { expected: 5 });
+      const log = (await savedTrace(app, queued.run_id)).log.map(({ msg }) => msg);
+      // Its review never starts and no model is called for it.
+      expect(log.some((msg) => msg.startsWith('Starting review'))).toBe(false);
+      expect(held.state.reviewCalls).not.toContain(queued.agent_name);
+      // It stays cancelled while the other runs finish.
+      const final = await statuses(app, pr.id);
+      expect(runs.map(({ run_id }) => final[run_id])).toEqual(['done', 'done', 'done', 'done', 'cancelled']);
+      // The cancel flag is dropped once the runner has handled the run.
+      expect(runBus.isCancelled(queued.run_id)).toBe(false);
+    } finally {
+      held.releaseAll();
+      await app.close();
+    }
+  });
+
+  it('starts no further map call after a running agent run is cancelled and lets the others finish', async () => {
+    const held = heldProvider();
+    const app = await appWith(held.llm, new MockGitClient({ diff: TWO_FILE_DIFF }));
+    const { pr } = await setupRepoAndPr(db, workspaceId);
+    const [split] = await onlyAgents(['Split cancel'], { strategy: 'map-reduce' });
+    await db.insert(t.agents).values({
+      workspaceId, name: 'Split other', provider: 'openai', model: 'gpt-4.1', systemPrompt: 'Review.', repoIntel: false,
+    });
+    try {
+      const runs = await launchAll(app, pr.id);
+      const cancelled = runs.find(({ agent_id }) => agent_id === split!.id)!;
+      const other = runs.find(({ agent_id }) => agent_id !== split!.id)!;
+      await vi.waitFor(() => expect(held.state.reviewCalls).toContain('Split cancel'));
+      expect((await app.inject({ method: 'POST', url: `/runs/${cancelled.run_id}/cancel` })).statusCode).toBe(200);
+      held.releaseAll();
+
+      const trace = await savedTrace(app, cancelled.run_id);
+      await waitForPrRuns(db, pr.id, { expected: 2 });
+      // The cancelled run makes no model call after the cancel: only its first file was reviewed.
+      expect(held.state.reviewCalls.filter((agent) => agent === 'Split cancel')).toHaveLength(1);
+      expect(trace.log.map(({ msg }) => msg)).toContain('Run cancelled by user');
+      const final = await statuses(app, pr.id);
+      // It is recorded as cancelled and the other run finishes.
+      expect([final[cancelled.run_id], final[other.run_id]]).toEqual(['cancelled', 'done']);
+      // No review is saved for the cancelled run; the other run saves its review.
+      const reviews = await db.select({ runId: t.reviews.runId }).from(t.reviews).where(eq(t.reviews.prId, pr.id));
+      expect(reviews.map(({ runId }) => runId)).toEqual([other.run_id]);
+      // The cancel flag is dropped after the terminal write.
+      expect(runBus.isCancelled(cancelled.run_id)).toBe(false);
+    } finally {
+      held.releaseAll();
+      await app.close();
+    }
+  });
+
+  it('sends no schema repair request after a running agent run is cancelled', async () => {
+    const held = heldProvider({ schemaRetryFor: 'Retry cancel' });
+    const app = await appWith(held.llm);
+    const { pr } = await setupRepoAndPr(db, workspaceId);
+    await onlyAgents(['Retry cancel']);
+    try {
+      const [run] = await launchAll(app, pr.id);
+      await vi.waitFor(() => expect(held.state.reviewCalls).toEqual(['Retry cancel']));
+      expect((await app.inject({ method: 'POST', url: `/runs/${run!.run_id}/cancel` })).statusCode).toBe(200);
+      held.releaseAll();
+
+      await savedTrace(app, run!.run_id);
+      // The provider's schema repair is stopped before its request goes out.
+      expect(held.state.repairs).toEqual([]);
+      // The run is cancelled and saves no review.
+      expect((await statuses(app, pr.id))[run!.run_id]).toBe('cancelled');
+      expect((await app.inject(`/pulls/${pr.id}/reviews`)).json()).toEqual([]);
+    } finally {
+      held.releaseAll();
+      await app.close();
+    }
+  });
+
+  it('records one failed agent run and lets every other run of the launch finish', async () => {
+    const held = heldProvider({ failFor: 'Iso broken' });
+    held.releaseAll();
+    const app = await appWith(held.llm);
+    const { pr } = await setupRepoAndPr(db, workspaceId);
+    await onlyAgents(['Iso broken', 'Iso 2', 'Iso 3', 'Iso 4', 'Iso 5']);
+    try {
+      const runs = await launchAll(app, pr.id);
+      await waitForPrRuns(db, pr.id, { expected: 5 });
+      const final = await statuses(app, pr.id);
+      // The failing run is failed; the others, including the one that waited, are done.
+      expect(Object.fromEntries(runs.map(({ agent_name, run_id }) => [agent_name, final[run_id]]))).toEqual({
+        'Iso broken': 'failed', 'Iso 2': 'done', 'Iso 3': 'done', 'Iso 4': 'done', 'Iso 5': 'done',
+      });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('records every agent run of the launch as failed, queued ones included, when the diff cannot load', async () => {
+    const held = heldProvider();
+    held.releaseAll();
+    const git = new MockGitClient({ diff: DIFF });
+    vi.spyOn(git, 'diff').mockRejectedValue(new Error('clone missing'));
+    const github = new MockGitHubClient();
+    vi.spyOn(github, 'getPullRequest').mockRejectedValue(new Error('GitHub unavailable'));
+    const app = await appWith(held.llm, git, github);
+    const { pr } = await setupRepoAndPr(db, workspaceId);
+    await db.delete(t.prFiles).where(eq(t.prFiles.prId, pr.id));
+    await onlyAgents(['Nodiff 1', 'Nodiff 2', 'Nodiff 3', 'Nodiff 4', 'Nodiff 5']);
+    try {
+      await launchAll(app, pr.id);
+      const finished = await waitForPrRuns(db, pr.id, { expected: 5 });
+      // Every run, the waiting one included, fails with the diff error.
+      expect(finished.map(({ status, error }) => ({ status, error })))
+        .toEqual(Array(5).fill({ status: 'failed', error: 'Failed to load PR diff' }));
+      // No review calls a model.
+      expect(held.state.reviewCalls).toEqual([]);
+    } finally {
+      vi.restoreAllMocks();
+      await app.close();
     }
   });
 });
