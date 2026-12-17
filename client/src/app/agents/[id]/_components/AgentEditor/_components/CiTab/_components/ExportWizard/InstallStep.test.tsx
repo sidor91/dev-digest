@@ -189,6 +189,15 @@ it("disables the PR option with a link to the API key settings when no GitHub to
   expect(installButton()).toBeEnabled();
 });
 
+it("keeps Install disabled when the runner bundle is not available (AC-19)", async () => {
+  stubApi();
+  const runner = { path: ".devdigest/runner/", file_count: 0, total_bytes: 0, available: false };
+  renderInstall({ preview: previewFor({ runner }) });
+
+  await screen.findByRole("radio", { name: /Open a PR with these files/ });
+  expect(installButton()).toBeDisabled();
+});
+
 it("names the agent a replacement would remove and enables Install only after the user confirms (AC-7)", async () => {
   const api = stubApi();
   renderInstall({

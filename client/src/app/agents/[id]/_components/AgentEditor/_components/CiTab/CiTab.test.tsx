@@ -338,6 +338,21 @@ describe("CI tab on the agent page", () => {
     );
   });
 
+  it('disables "Update CI config" and "Add repository" for an agent that is not on OpenRouter (AC-2)', async () => {
+    stubApi({
+      overview: overviewOf({ installations: [installation({ outdated: true })] }),
+    });
+    renderTab({ ...AGENT, provider: "openai" });
+
+    const row = await screen.findByRole("listitem", { name: "acme/payments-api" });
+    const update = within(row).getByRole("button", { name: "Update CI config" });
+    expect(update).toBeDisabled();
+    expect(update).toHaveAccessibleDescription(
+      "CI runs only OpenRouter agents. Switch this agent's provider to OpenRouter to export it.",
+    );
+    expect(screen.getByRole("button", { name: "Add repository" })).toBeDisabled();
+  });
+
   it('opens the wizard from "Add repository" below the installations', async () => {
     stubApi({ overview: overviewOf({ installations: [installation()] }) });
     renderTab();

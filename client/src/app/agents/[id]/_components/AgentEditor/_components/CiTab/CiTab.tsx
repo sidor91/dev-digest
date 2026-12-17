@@ -7,7 +7,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { EmptyState, ErrorState, Skeleton } from "@devdigest/ui";
 import type { Agent } from "@devdigest/shared";
-import { CollectionErrors } from "@/app/ci-runs/_components/CiRunsPage/CollectionErrors";
+import { CollectionErrors } from "@/components/ci";
 import { useAgentCi, useCollectAgentCi } from "@/lib/hooks/ci";
 import { ExportWizard } from "./_components/ExportWizard/ExportWizard";
 import { CiHeader } from "./CiHeader";

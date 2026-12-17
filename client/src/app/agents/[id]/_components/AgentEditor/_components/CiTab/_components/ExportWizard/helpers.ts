@@ -184,15 +184,16 @@ export function classifyInstallError(error: unknown): InstallFailure {
   return { kind: "other", message: error instanceof Error ? error.message : String(error) };
 }
 
-/** Whether the Install button is enabled: a replacement must be confirmed first (AC-7), and an
-    install that runs or succeeded cannot start again. */
+/** Whether the Install button is enabled: the runner bundle must exist (AC-19), a replacement must
+    be confirmed first (AC-7), and an install that runs or succeeded cannot start again. */
 export function canInstall(state: {
   replaces: ReplacedAgent | null;
   confirmed: boolean;
   busy: boolean;
   done: boolean;
+  runnerAvailable: boolean;
 }): boolean {
-  if (state.busy || state.done) return false;
+  if (state.busy || state.done || !state.runnerAvailable) return false;
   return state.replaces === null || state.confirmed;
 }
 
@@ -214,18 +215,6 @@ export function toExportChoices(
 /** The live log lines of the progress events (AC-68). */
 export function toLogLines(events: readonly RunEvent[]): LogLine[] {
   return events.map((event) => ({ t: event.t, k: event.kind, m: event.msg }));
-}
-
-/** The link only when it points at github.com over https, so a link from the API can never run
-    script or leave GitHub. */
-export function githubLink(url: string | null): string | null {
-  if (url === null) return null;
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === "https:" && parsed.hostname === "github.com" ? url : null;
-  } catch {
-    return null;
-  }
 }
 
 /** How many files the pull request or zip holds: the generated files and the runner bundle. */

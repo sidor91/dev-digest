@@ -4,7 +4,9 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Badge, Button, Icon } from "@devdigest/ui";
 import type { CiInstallation } from "@devdigest/shared";
-import { safeGithubUrl, verdictColors } from "@/app/ci-runs/_components/CiRunsPage/helpers";
+import { verdictColors } from "@/lib/ci-runs";
+import { safeGithubUrl } from "@/lib/github-urls";
+import { INELIGIBLE_REASON_ID } from "./constants";
 import { RelativeTime } from "./RelativeTime";
 import { s } from "./styles";
 
@@ -26,9 +28,12 @@ function LastRun({ lastRun }: { lastRun: CiInstallation["last_run"] }) {
 
 function InstallationRow({
   installation,
+  canExport,
   onUpdate,
 }: {
   installation: CiInstallation;
+  /** The agent can be exported; otherwise "Update CI config" is disabled (AC-2). */
+  canExport: boolean;
   onUpdate: (repoId: string) => void;
 }) {
   const t = useTranslations("ci");
@@ -59,7 +64,13 @@ function InstallationRow({
           <Badge color="var(--warn)" bg="var(--warn-bg)">
             {t("ciTab.outdated")}
           </Badge>
-          <Button kind="secondary" size="sm" onClick={() => onUpdate(installation.repo_id)}>
+          <Button
+            kind="secondary"
+            size="sm"
+            disabled={!canExport}
+            aria-describedby={canExport ? undefined : INELIGIBLE_REASON_ID}
+            onClick={() => onUpdate(installation.repo_id)}
+          >
             {t("ciTab.updateConfig")}
           </Button>
         </>
@@ -78,7 +89,8 @@ export function InstallationsList({
   onUpdate,
 }: {
   installations: CiInstallation[];
-  /** "Add repository" is offered only for an agent that can be exported (AC-2). */
+  /** "Add repository" and "Update CI config" are offered only for an agent that can be exported
+      (AC-2). */
   canAdd: boolean;
   onAdd: () => void;
   onUpdate: (repoId: string) => void;
@@ -88,10 +100,21 @@ export function InstallationsList({
     <>
       <ul style={s.list}>
         {installations.map((installation) => (
-          <InstallationRow key={installation.id} installation={installation} onUpdate={onUpdate} />
+          <InstallationRow
+            key={installation.id}
+            installation={installation}
+            canExport={canAdd}
+            onUpdate={onUpdate}
+          />
         ))}
       </ul>
-      <button type="button" style={s.addRepo} disabled={!canAdd} onClick={onAdd}>
+      <button
+        type="button"
+        style={s.addRepo}
+        disabled={!canAdd}
+        aria-describedby={canAdd ? undefined : INELIGIBLE_REASON_ID}
+        onClick={onAdd}
+      >
         <Icon.Plus size={14} />
         {t("addRepository")}
       </button>

@@ -7,7 +7,6 @@ import {
   choicesChanged,
   classifyInstallError,
   effectiveInstallMethod,
-  githubLink,
   installedFileCount,
   resolveRepoId,
   sizeInUnit,
@@ -245,7 +244,13 @@ describe("classifyInstallError", () => {
 });
 
 describe("canInstall (AC-7)", () => {
-  const idle = { replaces: null, confirmed: false, busy: false, done: false };
+  const idle = {
+    replaces: null,
+    confirmed: false,
+    busy: false,
+    done: false,
+    runnerAvailable: true,
+  };
   const replaces = { agent_id: "ag2", agent_name: "Style Reviewer" };
 
   it("allows Install when nothing is replaced", () => {
@@ -255,6 +260,11 @@ describe("canInstall (AC-7)", () => {
   it("waits for the confirmation when another agent's installation would be replaced", () => {
     expect(canInstall({ ...idle, replaces })).toBe(false);
     expect(canInstall({ ...idle, replaces, confirmed: true })).toBe(true);
+  });
+
+  it("is off when the runner bundle is not available (AC-19)", () => {
+    expect(canInstall({ ...idle, runnerAvailable: false })).toBe(false);
+    expect(canInstall({ ...idle, runnerAvailable: false, replaces, confirmed: true })).toBe(false);
   });
 
   it("is off while an install runs and after it succeeded", () => {
@@ -293,22 +303,6 @@ describe("toLogLines", () => {
       { t: "00.01", k: "info", m: "Committing" },
       { t: "00.02", k: "result", m: "Done" },
     ]);
-  });
-});
-
-describe("githubLink", () => {
-  it("keeps a pull request link on github.com", () => {
-    expect(githubLink("https://github.com/acme/web/pull/7")).toBe(
-      "https://github.com/acme/web/pull/7",
-    );
-  });
-
-  it("drops a missing link and anything that is not an https github.com URL", () => {
-    expect(githubLink(null)).toBeNull();
-    expect(githubLink("javascript:alert(1)")).toBeNull();
-    expect(githubLink("http://github.com/acme/web/pull/7")).toBeNull();
-    expect(githubLink("https://github.com.evil.example/acme")).toBeNull();
-    expect(githubLink("not a url")).toBeNull();
   });
 });
 

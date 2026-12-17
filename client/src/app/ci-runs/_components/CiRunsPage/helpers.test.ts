@@ -1,13 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CiRun } from "@devdigest/shared";
-import {
-  findingCounts,
-  formatCost,
-  formatDuration,
-  newestFirst,
-  safeGithubUrl,
-  verdictColors,
-} from "./helpers";
+import { findingCounts, formatCost, formatDuration } from "./helpers";
 
 const run = (over: Partial<CiRun> = {}): CiRun => ({
   id: "r1",
@@ -32,27 +25,6 @@ const run = (over: Partial<CiRun> = {}): CiRun => ({
   github_run_id: "1",
   ran_at: "2026-12-17T10:00:00.000Z",
   ...over,
-});
-
-describe("safeGithubUrl", () => {
-  it("keeps an https://github.com/ URL", () => {
-    expect(safeGithubUrl("https://github.com/acme/payments/pull/7")).toBe(
-      "https://github.com/acme/payments/pull/7",
-    );
-  });
-
-  it.each([
-    "javascript:alert(1)",
-    "http://github.com/acme/payments",
-    "https://github.com.evil.example/acme",
-    "https://evil.example/https://github.com/",
-    "//github.com/acme",
-    "",
-    null,
-    undefined,
-  ])("rejects %s", (url) => {
-    expect(safeGithubUrl(url)).toBeNull();
-  });
 });
 
 describe("formatCost", () => {
@@ -95,25 +67,5 @@ describe("findingCounts", () => {
 
   it("is empty when the run has no counts (error or running)", () => {
     expect(findingCounts(run({ critical: null, warning: null, suggestion: null }))).toEqual([]);
-  });
-});
-
-describe("newestFirst", () => {
-  it("orders by run time, newest first, without changing the input", () => {
-    const a = run({ id: "a", ran_at: "2026-12-17T09:00:00.000Z" });
-    const b = run({ id: "b", ran_at: "2026-12-17T11:00:00.000Z" });
-    const c = run({ id: "c", ran_at: "2026-12-16T11:00:00.000Z" });
-    const input = [a, b, c];
-    expect(newestFirst(input).map((r) => r.id)).toEqual(["b", "a", "c"]);
-    expect(input.map((r) => r.id)).toEqual(["a", "b", "c"]);
-  });
-});
-
-describe("verdictColors", () => {
-  it("gives each of the four verdicts its own colour pair", () => {
-    const pairs = (["running", "passed", "blocked", "error"] as const).map((v) =>
-      JSON.stringify(verdictColors(v)),
-    );
-    expect(new Set(pairs).size).toBe(4);
   });
 });

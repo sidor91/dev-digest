@@ -33,6 +33,7 @@ export function InstallStep(props: InstallStepProps) {
   const action = useInstallAction(props, method, confirmed);
   const { busy, failure, outcome, events } = action;
   const replaces = preview.replaces ?? action.reportedReplaces;
+  const runnerAvailable = preview.runner.available;
   const showLog = method === "open_pr" && (busy || events.length > 0);
 
   function useZipInstead() {
@@ -74,7 +75,9 @@ export function InstallStep(props: InstallStepProps) {
           <Button
             kind="primary"
             icon="Check"
-            disabled={!canInstall({ replaces, confirmed, busy, done: false })}
+            disabled={
+              !canInstall({ replaces, confirmed, busy, done: outcome !== null, runnerAvailable })
+            }
             onClick={() => void action.install()}
           >
             {busy ? t("installing") : t("install")}

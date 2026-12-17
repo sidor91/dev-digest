@@ -4,9 +4,9 @@
 
 import React from "react";
 import { useCiExport, useDownloadCiZip } from "@/lib/hooks";
+import { safeGithubUrl } from "@/lib/github-urls";
 import {
   classifyInstallError,
-  githubLink,
   toExportChoices,
   type ShownFailure,
   type InstallMethod,
@@ -36,7 +36,7 @@ export function useInstallAction(request: Request, method: InstallMethod, confir
       return { method };
     }
     const result = await exportPr.mutateAsync(choices);
-    return { method, prUrl: githubLink(result.pr_url) };
+    return { method, prUrl: safeGithubUrl(result.pr_url) };
   }
 
   async function install() {

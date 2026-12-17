@@ -1,5 +1,5 @@
 import type { CiInstallation, CiRun, Provider } from "@devdigest/shared";
-import { newestFirst } from "@/app/ci-runs/_components/CiRunsPage/helpers";
+import { newestFirst } from "@/lib/ci-runs";
 
 /** Whether an agent on this provider can be exported to CI. The generated workflow runs the agent
     through OpenRouter only (AC-2). */

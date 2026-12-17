@@ -1,15 +1,7 @@
-import type { CiRun, CiVerdict } from "@devdigest/shared";
+import type { CiRun } from "@devdigest/shared";
 
 /** Placeholder for a value a run does not have (no cost, no counts, no title). */
 export const NO_VALUE = "—";
-
-const GITHUB_PREFIX = "https://github.com/";
-
-/** The URL when it is a github.com link, else null. Run, PR and install URLs come from GitHub
-    through the collector; the page links only to GitHub and shows everything else as text (AC-59). */
-export function safeGithubUrl(url: string | null | undefined): string | null {
-  return url?.startsWith(GITHUB_PREFIX) ? url : null;
-}
 
 /** Dollars with two decimals; four under one cent so a cheap run is not shown as $0.00. */
 export function formatCost(usd: number | null): string {
@@ -36,21 +28,4 @@ export function findingCounts(run: CiRun): { severity: FindingSeverity; count: n
     { severity: "SUGGESTION", count: run.suggestion },
   ];
   return all.flatMap(({ severity, count }) => (count ? [{ severity, count }] : []));
-}
-
-/** Runs ordered by run time, newest first (AC-47). Returns a new array. */
-export function newestFirst(runs: CiRun[]): CiRun[] {
-  return [...runs].sort((a, b) => Date.parse(b.ran_at) - Date.parse(a.ran_at));
-}
-
-const VERDICT_COLORS: Record<CiVerdict, { color: string; bg: string }> = {
-  passed: { color: "var(--ok)", bg: "var(--ok-bg)" },
-  blocked: { color: "var(--crit)", bg: "var(--crit-bg)" },
-  error: { color: "var(--warn)", bg: "var(--warn-bg)" },
-  running: { color: "var(--text-secondary)", bg: "var(--bg-hover)" },
-};
-
-/** Badge colours of a verdict. */
-export function verdictColors(verdict: CiVerdict): { color: string; bg: string } {
-  return VERDICT_COLORS[verdict];
 }

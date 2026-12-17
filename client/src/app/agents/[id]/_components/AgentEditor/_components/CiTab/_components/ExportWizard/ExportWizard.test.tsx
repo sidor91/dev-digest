@@ -500,6 +500,31 @@ it("uses the answer to the newest choice when an older request answers later", a
   expect(screen.getByRole("textbox", { name: "Workflow file" })).toHaveValue("newest\n");
 });
 
+it("does not accept edits to the workflow while it is regenerated, so the answer cannot overwrite them (AC-20)", async () => {
+  let release: (response: Response) => void = () => {};
+  let calls = 0;
+  stubApi({
+    preview: (body) => {
+      calls += 1;
+      if (calls === 1) return previewByTriggers(body);
+      return new Promise<Response>((resolve) => (release = resolve));
+    },
+  });
+  renderWizard();
+  await openConfigure();
+
+  fireEvent.click(screen.getByRole("button", { name: "pull_request:reopened" })); // request 2, held
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  const editor = screen.getByRole("textbox", { name: "Workflow file" });
+  expect(editor).toHaveAttribute("readonly");
+
+  await waitFor(() => expect(calls).toBe(2));
+  release(Response.json(previewFor({}, "types: [opened, synchronize, reopened]\n")));
+  await waitFor(() => expect(screen.queryByText("Generating…")).not.toBeInTheDocument());
+  expect(editor).not.toHaveAttribute("readonly");
+  expect(editor).toHaveValue("types: [opened, synchronize, reopened]\n");
+});
+
 it("hands the chosen repository, options and the edited workflow to the Install step, which sends them", async () => {
   const api = stubApi({ preview: previewByTriggers });
   vi.stubGlobal(

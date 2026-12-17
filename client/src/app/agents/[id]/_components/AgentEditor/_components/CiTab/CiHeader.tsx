@@ -3,9 +3,8 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import { Badge, Button } from "@devdigest/ui";
+import { INELIGIBLE_REASON_ID } from "./constants";
 import { s } from "./styles";
-
-const REASON_ID = "ci-ineligible";
 
 interface CiHeaderProps {
   /** The agent can be exported; otherwise "Add to CI" is disabled with the reason (AC-2). */
@@ -34,14 +33,14 @@ export function CiHeader({ eligible, activeCount, onAdd }: CiHeaderProps) {
             icon="Plus"
             disabled={!eligible}
             onClick={onAdd}
-            aria-describedby={eligible ? undefined : REASON_ID}
+            aria-describedby={eligible ? undefined : INELIGIBLE_REASON_ID}
           >
             {t("addToCi")}
           </Button>
         </div>
       </div>
       {!eligible && (
-        <p id={REASON_ID} style={s.ineligible}>
+        <p id={INELIGIBLE_REASON_ID} style={s.ineligible}>
           {t("notEligible")}
         </p>
       )}

@@ -12,6 +12,8 @@ interface PreviewStepProps {
   preview: CiPreview;
   /** The workflow text, which the user may have edited. */
   workflow: string;
+  /** The workflow is being regenerated (AC-20); edits would be overwritten by the answer. */
+  regenerating: boolean;
   onWorkflowChange: (text: string) => void;
 }
 
@@ -44,11 +46,13 @@ interface FileViewerProps {
   file: CiFile;
   /** The workflow text, which the user may have edited. */
   workflow: string;
+  /** The workflow is being regenerated: the answer replaces the text, so it takes no edits. */
+  regenerating: boolean;
   onWorkflowChange: (text: string) => void;
 }
 
 /** One file: the workflow in an editable field, every other file read-only (AC-10). */
-function FileViewer({ file, workflow, onWorkflowChange }: FileViewerProps) {
+function FileViewer({ file, workflow, regenerating, onWorkflowChange }: FileViewerProps) {
   const t = useTranslations("ci.exportWizard");
   return (
     <div style={s.viewer}>
@@ -66,6 +70,7 @@ function FileViewer({ file, workflow, onWorkflowChange }: FileViewerProps) {
           aria-label={t("workflowFile")}
           value={workflow}
           spellCheck={false}
+          readOnly={regenerating}
           onChange={(e) => onWorkflowChange(e.target.value)}
           style={s.viewerText}
         />
@@ -78,14 +83,12 @@ function FileViewer({ file, workflow, onWorkflowChange }: FileViewerProps) {
   );
 }
 
-interface PreviewStepProps {
-  preview: CiPreview;
-  /** The workflow text, which the user may have edited. */
-  workflow: string;
-  onWorkflowChange: (text: string) => void;
-}
-
-export function PreviewStep({ preview, workflow, onWorkflowChange }: PreviewStepProps) {
+export function PreviewStep({
+  preview,
+  workflow,
+  regenerating,
+  onWorkflowChange,
+}: PreviewStepProps) {
   const t = useTranslations("ci.exportWizard");
   const [selectedPath, setSelectedPath] = React.useState<string | null>(null);
   const selected =
@@ -117,7 +120,12 @@ export function PreviewStep({ preview, workflow, onWorkflowChange }: PreviewStep
           </ul>
         </div>
         {selected && (
-          <FileViewer file={selected} workflow={workflow} onWorkflowChange={onWorkflowChange} />
+          <FileViewer
+            file={selected}
+            workflow={workflow}
+            regenerating={regenerating}
+            onWorkflowChange={onWorkflowChange}
+          />
         )}
       </div>
       <p style={s.requiredCheck}>

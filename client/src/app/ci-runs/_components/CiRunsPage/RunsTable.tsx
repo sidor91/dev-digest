@@ -4,14 +4,9 @@ import React from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Badge, Icon, SEV } from "@devdigest/ui";
 import type { CiRun } from "@devdigest/shared";
-import {
-  NO_VALUE,
-  findingCounts,
-  formatCost,
-  formatDuration,
-  safeGithubUrl,
-  verdictColors,
-} from "./helpers";
+import { safeGithubUrl } from "@/lib/github-urls";
+import { verdictColors } from "@/lib/ci-runs";
+import { NO_VALUE, findingCounts, formatCost, formatDuration } from "./helpers";
 import { s } from "./styles";
 
 const COLUMN_WIDTHS = [140, 170, 260, 150, 100, 130, 80, 80, 90];

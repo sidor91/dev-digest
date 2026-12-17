@@ -8,10 +8,10 @@ import { useIsMutating } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { Button, EmptyState, ErrorState, Skeleton } from "@devdigest/ui";
 import { AppShell } from "@/components/app-shell";
+import { CollectionErrors } from "@/components/ci";
+import { newestFirst } from "@/lib/ci-runs";
 import { ciCollectKey, useCiRuns, useCollectCiRuns } from "@/lib/hooks/ci";
-import { CollectionErrors } from "./CollectionErrors";
 import { RunsTable } from "./RunsTable";
-import { newestFirst } from "./helpers";
 import { s } from "./styles";
 
 export function CiRunsPage() {

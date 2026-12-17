@@ -114,6 +114,7 @@ export function ExportWizard({ agentId, agentName, initialRepoId, onClose }: Exp
           <PreviewStep
             preview={draft.preview}
             workflow={draft.workflow}
+            regenerating={draft.generating}
             onWorkflowChange={draft.setWorkflow}
           />
         )}

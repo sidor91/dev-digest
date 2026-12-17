@@ -5,7 +5,7 @@ import type { CiCollectResult } from "@devdigest/shared";
 import { s } from "./styles";
 
 /** Repositories whose results could not be collected, each with its reason (AC-45). The reasons
-    are plain text from the API. */
+    are plain text from the API. Shared by the CI Runs page and the agent CI tab. */
 export function CollectionErrors({ errors }: { errors: CiCollectResult["errors"] }) {
   const t = useTranslations("ci.runs");
   if (errors.length === 0) return null;
