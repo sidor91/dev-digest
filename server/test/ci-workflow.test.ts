@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { CI_CHECK_NAME as SHARED_CHECK_NAME, CiPostAs, CiRunMeta, CiTrigger } from '@devdigest/shared';
 import {
+  AGENT_NOT_ON_BASE_NOTICE,
   CI_CHECK_NAME,
   CI_POST_AS,
   CI_TRIGGERS,
@@ -55,6 +56,15 @@ describe('domain constants', () => {
 
   it('pin each external action to a full 40-character commit SHA', () => {
     for (const ref of Object.values(PINNED_ACTIONS)) expect(ref).toMatch(/^actions\/[a-z-]+@[0-9a-f]{40}$/);
+  });
+
+  it('F-2: pin the node24 releases checked with git ls-remote on 2026-12-17', () => {
+    // GitHub removed Node 20 from Actions runners on 2026-09-23; the v4 pins ran on node20.
+    expect(PINNED_ACTIONS).toEqual({
+      checkout: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1', // v7.0.1
+      setupNode: 'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce', // v7.2.0
+      uploadArtifact: 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9', // v7.0.2
+    });
   });
 });
 
@@ -109,7 +119,8 @@ describe('buildWorkflowDocument', () => {
       expect(ref.toLowerCase()).not.toContain('devdigest');
     }
     expect(stepNamed(doc, 'Review').run).toBe('node .devdigest/runner/index.js');
-    expect(stepNamed(doc, 'Set up Node.js').with).toEqual({ 'node-version': '22' });
+    // setup-node v5+ caches npm on its own when package.json names npm; the job installs nothing.
+    expect(stepNamed(doc, 'Set up Node.js').with).toEqual({ 'node-version': '22', 'package-manager-cache': 'false' });
   });
 
   it('AC-15, AC-22: passes PR number, head SHA, repository and post-as only through env', () => {
@@ -205,7 +216,11 @@ describe('buildWorkflowDocument', () => {
     ]);
     const base = stepNamed(doc, 'Use DevDigest config from the base commit');
     expect(base.id).toBe('base-config');
-    expect(base.env).toEqual({ BASE_SHA: '${{ github.event.pull_request.base.sha }}' });
+    expect(base.env).toEqual({
+      BASE_SHA: '${{ github.event.pull_request.base.sha }}',
+      DEVDIGEST_MANIFEST: MANIFEST,
+      GITHUB_TOKEN: '${{ secrets.GITHUB_TOKEN }}',
+    });
     expect(base.if).toBeUndefined();
     for (const name of ['Check the OpenRouter key and fork', 'Set up Node.js', 'Review']) {
       expect(stepNamed(doc, name).if).toBe(INSTALLED);
@@ -215,6 +230,10 @@ describe('buildWorkflowDocument', () => {
       HEAD_REPO: '${{ github.event.pull_request.head.repo.full_name }}',
       BASE_REPO: '${{ github.repository }}',
     });
+  });
+
+  it('checks out without leaving the token in the Git config', () => {
+    expect(stepNamed(build(), 'Checkout').with).toEqual({ 'persist-credentials': 'false' });
   });
 
   it('is deterministic for the same inputs', () => {
@@ -305,28 +324,48 @@ describe('base config script (AC-63, AC-66)', () => {
     return { work, baseSha };
   }
 
-  function runScript(work: string, baseSha: string) {
+  const TOKEN = `ghs_${'T'.repeat(36)}`;
+
+  /** Runs the step's script with the step's own fixed env values, the given base SHA and a fake token. */
+  function runScript(
+    work: string,
+    baseSha: string,
+    manifestPath = '.devdigest/agents/a.yaml',
+    extraEnv: Record<string, string> = {},
+  ) {
     const output = path.join(work, '..', `${path.basename(work)}.out`);
     writeFileSync(output, '');
-    const script = stepNamed(build(), 'Use DevDigest config from the base commit').run!;
-    const result = spawnSync('bash', ['-c', script], {
+    const step = stepNamed(build({ manifestPath }), 'Use DevDigest config from the base commit');
+    const fixedEnv = Object.fromEntries(Object.entries(step.env ?? {}).filter(([, v]) => !v.includes('${{')));
+    const result = spawnSync('bash', ['-c', step.run!], {
       cwd: work,
       encoding: 'utf8',
-      env: { PATH: process.env.PATH!, HOME: root, BASE_SHA: baseSha, GITHUB_OUTPUT: output },
+      env: {
+        PATH: process.env.PATH!,
+        HOME: root,
+        GITHUB_SERVER_URL: 'https://github.com',
+        GITHUB_TOKEN: TOKEN,
+        ...fixedEnv,
+        ...extraEnv,
+        BASE_SHA: baseSha,
+        GITHUB_OUTPUT: output,
+      },
     });
     return { ...result, outputs: readFileSync(output, 'utf8') };
   }
 
+  const installedBase = { '.devdigest/agents/a.yaml': 'base manifest', '.devdigest/runner/index.js': 'base runner' };
+
   it('replaces the pull request’s .devdigest with the base commit’s copy', () => {
-    const { work, baseSha } = prCheckout(
-      'installed',
-      { '.devdigest/agents/a.yaml': 'base manifest', '.devdigest/runner/index.js': 'base runner' },
-      { '.devdigest/agents/a.yaml': 'PR manifest', '.devdigest/skills/evil.md': 'PR skill' },
-    );
+    const { work, baseSha } = prCheckout('installed', installedBase, {
+      '.devdigest/agents/a.yaml': 'PR manifest',
+      '.devdigest/skills/evil.md': 'PR skill',
+    });
     expect(readFileSync(path.join(work, '.devdigest/agents/a.yaml'), 'utf8')).toBe('PR manifest');
     const result = runScript(work, baseSha);
     expect(result.status, result.stderr).toBe(0);
     expect(result.outputs).toContain('installed=true');
+    expect(result.outputs).not.toContain('installed=false');
     expect(readFileSync(path.join(work, '.devdigest/agents/a.yaml'), 'utf8')).toBe('base manifest');
     expect(readFileSync(path.join(work, '.devdigest/runner/index.js'), 'utf8')).toBe('base runner');
     expect(existsSync(path.join(work, '.devdigest/skills/evil.md'))).toBe(false);
@@ -338,5 +377,65 @@ describe('base config script (AC-63, AC-66)', () => {
     expect(result.status, result.stderr).toBe(0);
     expect(result.outputs).toContain('installed=false');
     expect(result.stdout).toContain(`::notice::${NOT_INSTALLED_NOTICE}`);
+  });
+
+  it('authenticates only its own fetch with the token, without printing or storing it', () => {
+    // checkout runs with persist-credentials: false, so a private repository needs the token here.
+    const { work, baseSha } = prCheckout('auth', installedBase, { 'x.txt': 'x' });
+    const realGit = execFileSync('bash', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+    const bin = path.join(root, 'shim-bin');
+    const log = path.join(root, 'fetch-config.log');
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(
+      path.join(bin, 'git'),
+      [
+        '#!/bin/bash',
+        'if [ "$1" = fetch ]; then',
+        '  printf "%s\\n%s\\n%s\\n" "${GIT_CONFIG_COUNT:-}" "${GIT_CONFIG_KEY_0:-}" "${GIT_CONFIG_VALUE_0:-}" > "$FETCH_LOG"',
+        'fi',
+        `exec "${realGit}" "$@"`,
+        '',
+      ].join('\n'),
+      { mode: 0o755 },
+    );
+
+    const result = runScript(work, baseSha, '.devdigest/agents/a.yaml', {
+      PATH: `${bin}:${process.env.PATH}`,
+      FETCH_LOG: log,
+    });
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.outputs).toContain('installed=true');
+
+    const basic = Buffer.from(`x-access-token:${TOKEN}`).toString('base64');
+    expect(readFileSync(log, 'utf8')).toBe(`1\nhttp.https://github.com/.extraheader\nAUTHORIZATION: basic ${basic}\n`);
+    for (const secret of [TOKEN, basic]) {
+      expect(result.stdout + result.stderr).not.toContain(secret);
+      expect(readFileSync(path.join(work, '.git/config'), 'utf8')).not.toContain(secret);
+    }
+  });
+
+  it('F-3: ends with a notice and installed=false when the base has .devdigest but not this agent', () => {
+    // An install pull request that replaces the agent or renames it (new slug).
+    const { work, baseSha } = prCheckout('renamed', installedBase, {
+      '.devdigest/agents/b.yaml': 'new agent',
+    });
+    const result = runScript(work, baseSha, '.devdigest/agents/b.yaml');
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.outputs).toContain('installed=false');
+    expect(result.outputs).not.toContain('installed=true');
+    expect(result.stdout).toContain(`::notice::${AGENT_NOT_ON_BASE_NOTICE}`);
+  });
+
+  it('F-3: ends with a notice and installed=false when the base has the manifest but no runner', () => {
+    const { work, baseSha } = prCheckout(
+      'no-runner',
+      { '.devdigest/agents/a.yaml': 'base manifest' },
+      { '.devdigest/runner/index.js': 'PR runner' },
+    );
+    const result = runScript(work, baseSha);
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.outputs).toContain('installed=false');
+    expect(result.outputs).not.toContain('installed=true');
+    expect(result.stdout).toContain(`::notice::${AGENT_NOT_ON_BASE_NOTICE}`);
   });
 });

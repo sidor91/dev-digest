@@ -1,4 +1,5 @@
 import {
+  AGENT_NOT_ON_BASE_NOTICE,
   AGENTS_DIR,
   CI_CHECK_NAME,
   CI_POST_AS,
@@ -70,14 +71,29 @@ function singleQuoted(text: string): string {
   return `'${text}'`;
 }
 
-/** AC-63, AC-66: review with the `.devdigest/` of the base commit, or stop with a notice. */
+/**
+ * AC-63, AC-66: review with the `.devdigest/` of the base commit, or stop with a
+ * notice. The base must hold this agent's manifest and the runner: a pull
+ * request that replaces or renames the agent finds `.devdigest/` on the base
+ * without them, and the runner would fail with no result.
+ *
+ * Checkout keeps no credentials in the Git config, so this fetch carries the
+ * token itself, as the same header checkout would have stored: through
+ * `GIT_CONFIG_*` for this one command, never on a command line or on disk.
+ */
 const BASE_CONFIG_SCRIPT = [
   'set -euo pipefail',
-  'git fetch --no-tags --depth=1 origin "$BASE_SHA"',
-  `if git cat-file -e "$BASE_SHA:${DEVDIGEST_DIR}" 2>/dev/null; then`,
+  `auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 | tr -d '\\n')"`,
+  'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.${GITHUB_SERVER_URL:-https://github.com}/.extraheader" GIT_CONFIG_VALUE_0="$auth" \\',
+  '  git fetch --no-tags --depth=1 origin "$BASE_SHA"',
+  'unset auth',
+  `if git cat-file -e "$BASE_SHA:$${MANIFEST_ENV_VAR}" 2>/dev/null && git cat-file -e "$BASE_SHA:${RUNNER_ENTRY}" 2>/dev/null; then`,
   `  rm -rf ${DEVDIGEST_DIR}`,
   `  git checkout "$BASE_SHA" -- ${DEVDIGEST_DIR}`,
   '  echo "installed=true" >> "$GITHUB_OUTPUT"',
+  `elif git cat-file -e "$BASE_SHA:${DEVDIGEST_DIR}" 2>/dev/null; then`,
+  `  echo ${singleQuoted(`::notice::${AGENT_NOT_ON_BASE_NOTICE}`)}`,
+  '  echo "installed=false" >> "$GITHUB_OUTPUT"',
   'else',
   `  echo ${singleQuoted(`::notice::${NOT_INSTALLED_NOTICE}`)}`,
   '  echo "installed=false" >> "$GITHUB_OUTPUT"',
@@ -102,6 +118,7 @@ const RUN_META_SCRIPT =
   "pr_number: Number(process.env.DEVDIGEST_PR_NUMBER) }))'\n";
 
 const OPENROUTER_SECRET = `\${{ secrets.${OPENROUTER_SECRET_NAME} }}`;
+const GITHUB_TOKEN = '${{ secrets.GITHUB_TOKEN }}';
 const PR_NUMBER = '${{ github.event.pull_request.number }}';
 const REPOSITORY = '${{ github.repository }}';
 
@@ -130,11 +147,15 @@ export function buildWorkflowDocument(input: BuildWorkflowInput): WorkflowDocume
   const manifestPath = checkedManifestPath(input.manifestPath);
 
   const steps: WorkflowStep[] = [
-    { name: 'Checkout', uses: PINNED_ACTIONS.checkout },
+    { name: 'Checkout', uses: PINNED_ACTIONS.checkout, with: { 'persist-credentials': 'false' } },
     {
       name: 'Use DevDigest config from the base commit',
       id: BASE_CONFIG_STEP_ID,
-      env: { BASE_SHA: '${{ github.event.pull_request.base.sha }}' },
+      env: {
+        BASE_SHA: '${{ github.event.pull_request.base.sha }}',
+        [MANIFEST_ENV_VAR]: manifestPath,
+        GITHUB_TOKEN,
+      },
       run: BASE_CONFIG_SCRIPT,
     },
     {
@@ -151,14 +172,15 @@ export function buildWorkflowDocument(input: BuildWorkflowInput): WorkflowDocume
       name: 'Set up Node.js',
       if: INSTALLED,
       uses: PINNED_ACTIONS.setupNode,
-      with: { 'node-version': NODE_VERSION },
+      // setup-node v5+ caches npm by itself when package.json names npm; the job installs nothing.
+      with: { 'node-version': NODE_VERSION, 'package-manager-cache': 'false' },
     },
     {
       name: 'Review',
       if: INSTALLED,
       env: {
         [OPENROUTER_SECRET_NAME]: OPENROUTER_SECRET,
-        GITHUB_TOKEN: '${{ secrets.GITHUB_TOKEN }}',
+        GITHUB_TOKEN,
         PR_NUMBER,
         DEVDIGEST_DIR,
         [MANIFEST_ENV_VAR]: manifestPath,

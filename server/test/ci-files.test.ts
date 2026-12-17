@@ -74,7 +74,7 @@ describe('checkWorkflowText (AC-27)', () => {
   it('checks the rules of a parsed document and reports every broken rule', () => {
     const edited = generated
       .replace('  pull_request:\n', '  pull_request_target:\n')
-      .replace('uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262', 'uses: actions/checkout@v4');
+      .replace(/uses: actions\/checkout@[0-9a-f]{40}/, 'uses: actions/checkout@v4');
     expect(rules(edited)).toEqual(['no_pull_request_target', 'pinned_actions']);
   });
 

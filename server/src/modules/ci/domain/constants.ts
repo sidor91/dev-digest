@@ -57,16 +57,19 @@ export const NODE_VERSION = '22';
 
 /**
  * External actions pinned to full commit SHAs (AC-14). Each SHA was checked on
- * 2026-12-17 with `git ls-remote --tags https://github.com/actions/<name>`:
- * it is the commit of the named tag, the newest v4 release of each action.
+ * 2026-12-17 with `git ls-remote --tags https://github.com/actions/<name>`: it
+ * is the commit of the named tag (a lightweight tag, so no `^{}` entry), the
+ * newest release of each action, and its `action.yml` says `runs.using: node24`.
+ * The v4 releases used before run on node20, which GitHub removed from Actions
+ * runners on 2026-09-23.
  */
 export const PINNED_ACTIONS = {
-  /** actions/checkout v4.4.0 (the `v4` tag points to the same commit). */
-  checkout: 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262',
-  /** actions/setup-node v4.4.0 (the `v4` tag points to the same commit). */
-  setupNode: 'actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020',
-  /** actions/upload-artifact v4.6.2 (the `v4` tag points to the same commit). */
-  uploadArtifact: 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02',
+  /** actions/checkout v7.0.1 (the `v7` tag points to the same commit). */
+  checkout: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',
+  /** actions/setup-node v7.2.0 (the `v7` tag points to the same commit). */
+  setupNode: 'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce',
+  /** actions/upload-artifact v7.0.2 (the `v7` tag points to the same commit). */
+  uploadArtifact: 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9',
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -81,6 +84,13 @@ export const MISSING_KEY_MESSAGE =
 /** Printed when the base commit has no `.devdigest/` folder (AC-66). */
 export const NOT_INSTALLED_NOTICE =
   'DevDigest is not installed on the base branch yet. Reviews start after the install pull request is merged.';
+
+/**
+ * Printed when the base commit has `.devdigest/` but not this agent's manifest
+ * or the runner, as on a pull request that replaces or renames the agent (AC-66).
+ */
+export const AGENT_NOT_ON_BASE_NOTICE =
+  'This DevDigest agent or its runner is not on the base branch yet. Reviews start after the install pull request is merged.';
 
 /** Error reason of a collected run from a fork pull request (AC-40). */
 export const FORK_ERROR_REASON = 'Fork pull request: secrets are not available';
