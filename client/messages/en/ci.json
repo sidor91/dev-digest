@@ -60,8 +60,6 @@
     },
     "recommended": "recommended",
     "repoLabel": "Target repository",
-    "repoHint": "owner/name — the repo to add the workflow to",
-    "repoPlaceholder": "acme/payments-api",
     "filesToCreate": "FILES TO CREATE",
     "generating": "Generating…",
     "editable": "editable",
@@ -72,12 +70,42 @@
       "prComment": "PR comment",
       "none": "None (exit code only)"
     },
-    "blockMergeTitle": "Block merge on findings",
-    "blockMergeDesc": "Requires a GitHub App — not available with PAT in local mode",
     "installCardTitle": "Open a PR with these files",
     "installCardBody": "DevDigest opens a PR in {repo} titled “Add DevDigest CI review” with the {count} generated files.",
     "ownerRepo": "owner/repo",
-    "secretNote": "Add {key} to the repo's Actions secrets before the workflow runs."
+    "secretNote": "Add {key} to the repo's Actions secrets before the workflow runs.",
+    "comingSoon": "Coming soon",
+    "noRepos": "Add a repository first",
+    "runnerSummary": "{count, plural, one {# file} other {# files}} · {size}",
+    "readOnly": "read-only",
+    "workflowFile": "Workflow file",
+    "runnerMissing": "Runner bundle not found",
+    "requiredCheck": "To block merges, make this check required in your branch protection or ruleset: <check>{name}</check>",
+    "tryAgain": "Try again",
+    "triggers": {
+      "opened": "pull_request:opened",
+      "synchronize": "pull_request:synchronize",
+      "reopened": "pull_request:reopened"
+    },
+    "secretsLabel": "Secrets expected",
+    "secretsHint": "Add these to your repository's Actions secrets before the workflow runs.",
+    "secrets": {
+      "openrouter": "Your OpenRouter key, added by you",
+      "github": "Provided by GitHub Actions",
+      "checkStatus": "check manually",
+      "providedStatus": "provided by GitHub Actions"
+    },
+    "discardTitle": "Discard your edits?",
+    "discardBody": "You edited the workflow. This change generates it again, and your edits would be lost.",
+    "keepEdits": "Keep my edits",
+    "discardEdits": "Discard my edits",
+    "installPlaceholder": "The install options are not available yet.",
+    "replace": {
+      "title": "This replaces {agentName}",
+      "body": "{repo} already runs {agentName} in CI. Installing replaces it.",
+      "confirm": "Replace {agentName} in {repo}"
+    },
+    "requireCheckNote": "To block merges, set <b>Fail CI on</b> (CI tab) so the run exits non-zero, then add a <b>required status check</b> named {name} in a ruleset or branch protection of the repository. No GitHub App needed."
   },
   "ciTab": {
     "heading": "Continuous Integration",
