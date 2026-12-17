@@ -18,6 +18,10 @@ import type {
   OpenPrPayload,
   CommitFilesPayload,
   IssueMeta,
+  RepositoryInfo,
+  WorkflowRunMeta,
+  WorkflowRunsQuery,
+  RunArtifactMeta,
   GitClient,
   GitFileReadOptions,
   GitTreeFile,
@@ -36,6 +40,7 @@ import type {
   SecretKey,
 } from '@devdigest/shared';
 import { parseUnifiedDiff } from './git/diff-parser.js';
+import { ArtifactTooLargeError } from './github/capped-body.js';
 
 /**
  * Deterministic MOCK adapters for tests/dev — NO real network. Each mirrors the
@@ -128,15 +133,110 @@ export interface MockGitHubOptions {
   login?: string;
   /** Existing inline review comments returned by listReviewComments. */
   comments?: PrReviewComment[];
+  /** Default branch `getRepository` reports; `main` when omitted. */
+  defaultBranch?: string;
+  /** Workflow runs per repository, keyed by `owner/name` (case-insensitive), newest first. */
+  runs?: Record<string, WorkflowRunMeta[]>;
+  /** Artifacts per workflow run id; `downloadArtifact` finds an artifact by id across all runs. */
+  artifacts?: Record<number, MockArtifact[]>;
+  /**
+   * Fail the read methods (`getRepository`, `listWorkflowRuns`, `listRunArtifacts`, `downloadArtifact`)
+   * for a repository, keyed by `owner/name` (case-insensitive). The error carries `status` like Octokit's.
+   */
+  repoErrors?: Record<string, MockGitHubError>;
+  /** Make `commitFiles` fail, for example with `MOCK_WORKFLOW_SCOPE_ERROR`. */
+  commitFilesError?: MockGitHubError;
+  /** Make `openPullRequest` fail. */
+  openPullRequestError?: MockGitHubError;
 }
+
+/** An error the mock throws; `status` mirrors the HTTP status an Octokit error carries. */
+export interface MockGitHubError {
+  status: number;
+  message?: string;
+}
+
+export interface MockArtifact {
+  id: number;
+  name: string;
+  /** Zip bytes returned by `downloadArtifact`. */
+  bytes: Uint8Array;
+  expired?: boolean;
+  /** Size `listRunArtifacts` reports; the byte length of `bytes` when omitted. */
+  size_in_bytes?: number;
+}
+
+/** What GitHub says when a token without the `workflow` scope writes under `.github/workflows/`. */
+export const MOCK_WORKFLOW_SCOPE_ERROR: MockGitHubError = {
+  status: 404,
+  message:
+    'refusing to allow a Personal Access Token to create or update workflow `.github/workflows/devdigest-review.yml` without `workflow` scope',
+};
+
+function mockGitHubError({ status, message }: MockGitHubError): Error {
+  return Object.assign(new Error(message ?? `Mock GitHub error ${status}`), { status });
+}
+
+const repoKey = (repo: RepoRef) => `${repo.owner}/${repo.name}`.toLowerCase();
 
 export class MockGitHubClient implements GitHubClient {
   public posted: { n: number; review: GitHubReviewPayload }[] = [];
   public openedPrs: OpenPrPayload[] = [];
   public committed: CommitFilesPayload[] = [];
   public createdComments: CreateReviewCommentInput[] = [];
+  /** Every Actions or commit/PR-writing call, in order, so tests can assert which methods ran. */
+  public calls: { method: string; repo: RepoRef }[] = [];
 
   constructor(private opts: MockGitHubOptions = {}) {}
+
+  /** Record the call, then fail it if `repoErrors` names the repository. */
+  private read(method: string, repo: RepoRef): void {
+    this.calls.push({ method, repo });
+    const error = Object.entries(this.opts.repoErrors ?? {}).find(([key]) => key.toLowerCase() === repoKey(repo));
+    if (error) throw mockGitHubError(error[1]);
+  }
+
+  async getRepository(repo: RepoRef): Promise<RepositoryInfo> {
+    this.read('getRepository', repo);
+    return {
+      full_name: `${repo.owner}/${repo.name}`,
+      default_branch: this.opts.defaultBranch ?? 'main',
+      html_url: `https://github.com/${repo.owner}/${repo.name}`,
+    };
+  }
+
+  async listWorkflowRuns(
+    repo: RepoRef,
+    _workflowFile: string,
+    query: WorkflowRunsQuery,
+  ): Promise<WorkflowRunMeta[]> {
+    this.read('listWorkflowRuns', repo);
+    const runs = Object.entries(this.opts.runs ?? {}).find(([key]) => key.toLowerCase() === repoKey(repo))?.[1] ?? [];
+    return runs.filter((r) => r.created_at.slice(0, 10) >= query.createdSince).slice(0, query.perPage);
+  }
+
+  async listRunArtifacts(repo: RepoRef, runId: number, name: string): Promise<RunArtifactMeta[]> {
+    this.read('listRunArtifacts', repo);
+    return (this.opts.artifacts?.[runId] ?? [])
+      .filter((a) => a.name === name)
+      .map((a) => ({
+        id: a.id,
+        name: a.name,
+        size_in_bytes: a.size_in_bytes ?? a.bytes.byteLength,
+        expired: a.expired ?? false,
+      }));
+  }
+
+  async downloadArtifact(repo: RepoRef, artifactId: number, maxBytes: number): Promise<Uint8Array> {
+    this.read('downloadArtifact', repo);
+    const artifact = Object.values(this.opts.artifacts ?? {})
+      .flat()
+      .find((a) => a.id === artifactId);
+    if (!artifact) throw mockGitHubError({ status: 404, message: 'Not Found' });
+    if (artifact.expired) throw mockGitHubError({ status: 410, message: 'Artifact has expired' });
+    if (artifact.bytes.byteLength > maxBytes) throw new ArtifactTooLargeError(maxBytes);
+    return artifact.bytes;
+  }
 
   async listPullRequests(_repo: RepoRef): Promise<PrMeta[]> {
     return (
@@ -218,12 +318,16 @@ export class MockGitHubClient implements GitHubClient {
     };
   }
 
-  async openPullRequest(_repo: RepoRef, payload: OpenPrPayload): Promise<{ url: string }> {
+  async openPullRequest(repo: RepoRef, payload: OpenPrPayload): Promise<{ url: string }> {
+    this.calls.push({ method: 'openPullRequest', repo });
+    if (this.opts.openPullRequestError) throw mockGitHubError(this.opts.openPullRequestError);
     this.openedPrs.push(payload);
     return { url: 'https://github.com/mock/mock/pull/1' };
   }
 
-  async commitFiles(_repo: RepoRef, payload: CommitFilesPayload): Promise<{ branch: string }> {
+  async commitFiles(repo: RepoRef, payload: CommitFilesPayload): Promise<{ branch: string }> {
+    this.calls.push({ method: 'commitFiles', repo });
+    if (this.opts.commitFilesError) throw mockGitHubError(this.opts.commitFilesError);
     this.committed.push(payload);
     return { branch: payload.branch };
   }

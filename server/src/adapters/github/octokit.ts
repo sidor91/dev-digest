@@ -11,8 +11,13 @@ import type {
   OpenPrPayload,
   CommitFilesPayload,
   IssueMeta,
+  RepositoryInfo,
+  WorkflowRunMeta,
+  WorkflowRunsQuery,
+  RunArtifactMeta,
 } from '@devdigest/shared';
 import { withRetry, withTimeout } from '../../platform/resilience.js';
+import { declaredLength, readCappedBody } from './capped-body.js';
 
 const TIMEOUT = 30_000;
 
@@ -29,8 +34,24 @@ function mapStatus(state: string, merged: boolean | undefined): PrStatus {
 export class OctokitGitHubClient implements GitHubClient {
   private octokit: Octokit;
 
-  constructor(token?: string) {
-    this.octokit = new Octokit({ auth: token });
+  /** `options.fetch` replaces the global `fetch` (tests pass a stub; production passes nothing). */
+  constructor(token?: string, options: { fetch?: typeof fetch } = {}) {
+    this.octokit = new Octokit({
+      auth: token,
+      ...(options.fetch ? { request: { fetch: options.fetch } } : {}),
+    });
+  }
+
+  async getRepository(repo: RepoRef): Promise<RepositoryInfo> {
+    return withRetry(() =>
+      withTimeout(
+        (async () => {
+          const { data } = await this.octokit.rest.repos.get({ owner: repo.owner, repo: repo.name });
+          return { full_name: data.full_name, default_branch: data.default_branch, html_url: data.html_url };
+        })(),
+        TIMEOUT,
+      ),
+    );
   }
 
   async listPullRequests(repo: RepoRef): Promise<PrMeta[]> {
@@ -115,6 +136,84 @@ export class OctokitGitHubClient implements GitHubClient {
               committed_at: c.commit.author?.date,
             })),
           };
+        })(),
+        TIMEOUT,
+      ),
+    );
+  }
+
+  async listWorkflowRuns(
+    repo: RepoRef,
+    workflowFile: string,
+    query: WorkflowRunsQuery,
+  ): Promise<WorkflowRunMeta[]> {
+    return withRetry(() =>
+      withTimeout(
+        (async () => {
+          const { data } = await this.octokit.rest.actions.listWorkflowRuns({
+            owner: repo.owner,
+            repo: repo.name,
+            workflow_id: workflowFile,
+            event: query.event,
+            created: `>=${query.createdSince}`,
+            per_page: query.perPage,
+          });
+          return data.workflow_runs.map((run) => ({
+            id: run.id,
+            run_attempt: run.run_attempt ?? 1,
+            status: run.status ?? 'unknown',
+            conclusion: run.conclusion ?? null,
+            head_sha: run.head_sha,
+            html_url: run.html_url,
+            created_at: run.created_at,
+            updated_at: run.updated_at,
+            repository_full_name: run.repository.full_name,
+            repository_html_url: run.repository.html_url,
+            head_repository_full_name: run.head_repository?.full_name ?? null,
+            pull_numbers: (run.pull_requests ?? []).map((pr) => pr.number),
+          }));
+        })(),
+        TIMEOUT,
+      ),
+    );
+  }
+
+  async listRunArtifacts(repo: RepoRef, runId: number, name: string): Promise<RunArtifactMeta[]> {
+    return withRetry(() =>
+      withTimeout(
+        (async () => {
+          const { data } = await this.octokit.rest.actions.listWorkflowRunArtifacts({
+            owner: repo.owner,
+            repo: repo.name,
+            run_id: runId,
+            name,
+            per_page: 100,
+          });
+          return data.artifacts.map((a) => ({
+            id: a.id,
+            name: a.name,
+            size_in_bytes: a.size_in_bytes,
+            expired: a.expired,
+          }));
+        })(),
+        TIMEOUT,
+      ),
+    );
+  }
+
+  async downloadArtifact(repo: RepoRef, artifactId: number, maxBytes: number): Promise<Uint8Array> {
+    return withRetry(() =>
+      withTimeout(
+        (async () => {
+          const res = await this.octokit.rest.actions.downloadArtifact({
+            owner: repo.owner,
+            repo: repo.name,
+            artifact_id: artifactId,
+            archive_format: 'zip',
+            request: { parseSuccessResponseBody: false },
+          });
+          const body = res.data as unknown as ReadableStream<Uint8Array>;
+          return readCappedBody(body, declaredLength(res.headers['content-length']), maxBytes);
         })(),
         TIMEOUT,
       ),
