@@ -16,6 +16,8 @@ import { unavailableIntent, type IntentTraceData, type ModelCall } from './domai
 import { createPromptAssemblyReporter, promptLogModel, type WriteVerbosePromptLog } from './application/prompt-logging.js';
 import type { ReadProjectDocuments } from './application/project-context.js';
 import { selectWithinLimit, type ProjectContextSelection, type RunContextAttachment } from './domain/project-context.js';
+import { FAILED_TO_LOAD_DIFF, REVIEW_FAILED, failureReason } from './domain/failure-reason.js';
+import { removedFindings, type RemovedFinding } from './domain/removed-findings.js';
 
 /** Thrown by a run when the user cancels it mid-flight (before its next model call). */
 export class RunCancelledError extends Error {
@@ -180,8 +182,8 @@ export class ReviewRunExecutor {
       diffBaseSha = captured.baseSha;
       commits = captured.commits;
     } catch (err) {
-      runLog.error('Failed to load PR diff');
-      await failAll('Failed to load PR diff');
+      runLog.error(FAILED_TO_LOAD_DIFF);
+      await failAll(FAILED_TO_LOAD_DIFF);
       return;
     }
     runLog.info(`Diff ready — ${diff.files.length} changed file(s)`);
@@ -287,7 +289,7 @@ export class ReviewRunExecutor {
   ): Promise<void> {
     const { agent, runId, skillsUsed } = job;
     const cancelled = this.container.runBus.isCancelled(runId);
-    const error = cancelled ? 'Cancelled by user' : 'Review failed';
+    const error = cancelled ? 'Cancelled by user' : REVIEW_FAILED;
     parentLog.forRun(runId, { agent: agent.name }).error(cancelled ? 'Run cancelled by user' : `Run failed: ${error}`);
     await this.repo
       .finishUnsuccessfulRun(runId, {
@@ -333,6 +335,9 @@ export class ReviewRunExecutor {
     let usage: RunUsage | undefined;
     let sentPrompt: PromptAssembly | undefined;
     let documents: RunDocuments | undefined;
+    // Set once the review returns, so a run that then fails or is cancelled
+    // still saves what the engine removed.
+    let removed: RemovedFinding[] | undefined;
     const modelCalls: ModelCall[] = [];
     // Called before each model call (each map chunk and each schema repair)
     // and once more after the review returns.
@@ -439,6 +444,7 @@ export class ReviewRunExecutor {
       });
       const { tokensIn, tokensOut, costUsd, costSource, grounding } = outcome;
       usage = { tokensIn, tokensOut, costUsd, costSource };
+      removed = removedFindings(outcome);
       stopIfCancelled();
 
       const keptFindings = outcome.review.findings;
@@ -484,6 +490,7 @@ export class ReviewRunExecutor {
         raw_output: '',
         memory_pulled: [],
         ...projectContextTraceFields(documents, this.projectContext.limitTokens),
+        removed_findings: removed,
         // Persisted log = the run's FULL event buffer (incl. shared pre-work:
         // diff load + intent), not just events recorded inside this method.
         log: runLog.logFor(runId),
@@ -520,11 +527,12 @@ export class ReviewRunExecutor {
 
       return { ...persisted, grounding, raw: outcome.review };
     } catch (err) {
-      // Failure/cancel: persist status + the error text + the log-so-far so the
-      // run (and WHY it failed) is visible on the UI after a reload.
+      // Failure/cancel: persist status + a safe failure reason + the log-so-far
+      // so the run (and WHY it failed) is visible on the UI after a reload. The
+      // reason comes from a fixed list, never from the error's text (AC-72).
       const cancelled = err instanceof RunCancelledError || this.container.runBus.isCancelled(runId);
       const status = cancelled ? 'cancelled' : 'failed';
-      const msg = cancelled ? 'Cancelled by user' : 'Review failed';
+      const msg = cancelled ? 'Cancelled by user' : failureReason(err);
       runLog.error(cancelled ? 'Run cancelled by user' : `Run failed: ${msg}`);
       await this.repo
         .finishUnsuccessfulRun(runId, {
@@ -545,6 +553,7 @@ export class ReviewRunExecutor {
           intent: prepared.trace,
           modelCalls,
           documents,
+          removed,
         }))
         .catch(() => undefined);
       this.endRun(runId);
@@ -680,6 +689,8 @@ export class ReviewRunExecutor {
     details?: {
       durationMs: number; usage?: RunUsage; sentPrompt?: PromptAssembly; skillsUsed: RunSkill[];
       intent: IntentTraceData; modelCalls?: ModelCall[]; documents?: RunDocuments;
+      /** What the engine removed, once the review returned. */
+      removed?: RemovedFinding[];
     },
   ): RunTrace {
     // Project context is recorded once the prompt carrying it was assembled.
@@ -711,6 +722,7 @@ export class ReviewRunExecutor {
       raw_output: '',
       memory_pulled: [],
       ...projectContextTraceFields(sent, this.projectContext.limitTokens),
+      ...(details?.removed ? { removed_findings: details.removed } : {}),
       log: this.container.runBus.buffer(runId).map((e) => ({ t: e.t, kind: e.kind, msg: e.msg })),
     };
   }

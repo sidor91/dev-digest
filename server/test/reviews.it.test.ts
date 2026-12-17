@@ -9,6 +9,7 @@ import { MockLLMProvider, MockEmbedder, MockGitClient, MockGitHubClient, MockSec
 import { runBus } from '../src/platform/sse.js';
 import * as t from '../src/db/schema.js';
 import { eq } from 'drizzle-orm';
+import OpenAI from 'openai';
 import type { Review, RunTrace, Skill, StructuredRequest } from '@devdigest/shared';
 
 const hasDocker = await dockerAvailable();
@@ -1004,6 +1005,220 @@ d('parallel review executor: limit of 4, queued runs and cancel (Testcontainers 
       expect(held.state.reviewCalls).toEqual([]);
     } finally {
       vi.restoreAllMocks();
+      await app.close();
+    }
+  });
+});
+
+/**
+ * A review answer for a PR with a ready Intent: one kept finding, one the
+ * grounding gate drops (line 999) and one the out-of-scope filter removes.
+ */
+const INTENT_REVIEW_FIXTURE = {
+  ...REVIEW_FIXTURE,
+  findings: [
+    { ...REVIEW_FIXTURE.findings[0]!, scope: 'in_scope', issue_id: 'hardcoded-key' },
+    { ...REVIEW_FIXTURE.findings[1]!, scope: 'in_scope', issue_id: 'phantom-line' },
+    {
+      id: 'f-outside', severity: 'SUGGESTION', category: 'style', title: 'Rename the config object',
+      file: 'src/config.ts', start_line: 11, end_line: 11, rationale: 'Naming is unrelated to rate limiting.',
+      confidence: 0.4, kind: 'finding', scope: 'out_of_scope', issue_id: 'config-name',
+    },
+  ],
+};
+
+/** The PR Intent classifier's answer, so the review runs with a ready Intent. */
+const READY_INTENT = {
+  assessment: 'sufficient', summary: 'Add rate limiting to the API.', in_scope: ['Rate limiting'],
+  out_of_scope: [], confidence: 'high', reason: null, source_ids: [], conflict: false,
+};
+
+/** What the trace keeps for the two findings of INTENT_REVIEW_FIXTURE the engine removes. */
+const EXPECTED_REMOVED = [
+  {
+    filter: 'grounding', file: 'src/config.ts', start_line: 999, end_line: 999,
+    title: 'Phantom finding on a line not in the diff', severity: 'WARNING',
+    reason: "lines 999-999 do not intersect any diff hunk in 'src/config.ts'",
+  },
+  {
+    filter: 'out_of_scope', file: 'src/config.ts', start_line: 11, end_line: 11,
+    title: 'Rename the config object', severity: 'SUGGESTION', reason: "Outside the PR Intent's scope",
+  },
+];
+
+/** A provider key and response body that must never reach a failure reason. */
+const PROVIDER_SECRET = 'sk-or-v1-secret-key-from-provider-error';
+
+d('run trace: removed findings and failure reason (Testcontainers pg)', () => {
+  let pg: PgFixture;
+  let db: PgFixture['handle']['db'];
+  let workspaceId: string;
+
+  beforeAll(async () => {
+    pg = await startPg();
+    db = pg.handle.db;
+    await seed(db);
+    const [ws] = await db.select().from(t.workspaces);
+    workspaceId = ws!.id;
+  });
+  afterAll(async () => {
+    await pg?.stop();
+  });
+
+  function appWith(reviewer: MockLLMProvider) {
+    return buildApp({
+      config: config(),
+      db,
+      overrides: {
+        secrets: new MockSecretsProvider(),
+        embedder: new MockEmbedder(),
+        git: new MockGitClient({ diff: DIFF }),
+        llm: { openai: reviewer, openrouter: new MockLLMProvider('openai', { structured: READY_INTENT }) },
+      },
+    });
+  }
+
+  async function addAgent(name: string) {
+    const [agent] = await db.insert(t.agents).values({
+      workspaceId, name, provider: 'openai', model: 'gpt-4.1', systemPrompt: 'Review.', repoIntel: false,
+    }).returning();
+    return agent!;
+  }
+
+  /** Generate the PR Intent first, so the review reads it and applies the out-of-scope filter. */
+  async function launch(app: Awaited<ReturnType<typeof appWith>>, prId: string, agentId: string): Promise<string> {
+    expect((await app.inject({ method: 'POST', url: `/pulls/${prId}/intent` })).statusCode).toBe(200);
+    const res = await app.inject({ method: 'POST', url: `/pulls/${prId}/review`, payload: { agentId } });
+    expect(res.statusCode).toBe(200);
+    return res.json<{ runs: { run_id: string }[] }>().runs[0]!.run_id;
+  }
+
+  async function savedTrace(app: Awaited<ReturnType<typeof appWith>>, runId: string): Promise<RunTrace> {
+    return vi.waitFor(async () => {
+      const res = await app.inject(`/runs/${runId}/trace`);
+      expect(res.statusCode).toBe(200);
+      return res.json<RunTrace>();
+    }, { timeout: 10_000 });
+  }
+
+  async function runRow(runId: string) {
+    const [run] = await db.select().from(t.agentRuns).where(eq(t.agentRuns.id, runId));
+    return run!;
+  }
+
+  it('saves every removed finding with its filter and reason in the trace of a finished run', async () => {
+    const app = await appWith(new MockLLMProvider('openai', { structured: INTENT_REVIEW_FIXTURE }));
+    const { pr } = await setupRepoAndPr(db, workspaceId);
+    const agent = await addAgent('Removed done');
+    try {
+      const runId = await launch(app, pr.id, agent.id);
+      await waitForPrRuns(db, pr.id, { expected: 1 });
+      const trace = await savedTrace(app, runId);
+      // The run finishes with the one finding that survived both filters.
+      expect((await runRow(runId)).status).toBe('done');
+      expect(trace.stats.findings).toBe(1);
+      // The grounding drop and the out-of-scope finding are saved with filter, reason, location, title and severity.
+      expect(trace.removed_findings).toEqual(EXPECTED_REMOVED);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('saves the removed findings when the run is cancelled after its review returned', async () => {
+    const reviewer = new MockLLMProvider('openai', { structured: INTENT_REVIEW_FIXTURE });
+    const complete = reviewer.completeStructured.bind(reviewer);
+    let entered = () => {};
+    let release = () => {};
+    const reviewStarted = new Promise<void>((resolve) => { entered = resolve; });
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    reviewer.completeStructured = async <T>(req: StructuredRequest<T>) => {
+      entered();
+      await held;
+      return complete(req);
+    };
+    const app = await appWith(reviewer);
+    const { pr } = await setupRepoAndPr(db, workspaceId);
+    const agent = await addAgent('Removed cancel');
+    try {
+      const runId = await launch(app, pr.id, agent.id);
+      await reviewStarted;
+      expect((await app.inject({ method: 'POST', url: `/runs/${runId}/cancel` })).statusCode).toBe(200);
+      release();
+      const trace = await savedTrace(app, runId);
+      // The run stays cancelled and saves no review.
+      expect((await runRow(runId)).status).toBe('cancelled');
+      expect((await runRow(runId)).error).toBe('Cancelled by user');
+      expect((await app.inject(`/pulls/${pr.id}/reviews`)).json()).toEqual([]);
+      // The findings the returned review removed are still in its trace.
+      expect(trace.removed_findings).toEqual(EXPECTED_REMOVED);
+    } finally {
+      release();
+      await app.close();
+    }
+  });
+
+  it('saves the removed findings and a safe reason when the finished review cannot be stored', async () => {
+    const app = await appWith(new MockLLMProvider('openai', { structured: INTENT_REVIEW_FIXTURE }));
+    const { sql } = pg.handle;
+    const { pr } = await setupRepoAndPr(db, workspaceId);
+    const agent = await addAgent('Removed store failure');
+    // Reject only the successful run's trace (it counts kept findings); the failure trace still saves.
+    await sql.unsafe(`
+      create function reject_finished_trace() returns trigger language plpgsql as $$
+        begin raise exception 'Trace storage unavailable for ${PROVIDER_SECRET}'; end
+      $$
+    `);
+    await sql`
+      create trigger reject_finished_trace before insert on run_traces
+      for each row when (new.trace #>> '{config,agent}' = 'Removed store failure' and new.trace #>> '{stats,findings}' <> '0')
+      execute function reject_finished_trace()
+    `;
+    try {
+      const runId = await launch(app, pr.id, agent.id);
+      await waitForPrRuns(db, pr.id, { expected: 1 });
+      const trace = await savedTrace(app, runId);
+      const run = await runRow(runId);
+      // The run fails with the generic reason and no database text.
+      expect(run.status).toBe('failed');
+      expect(run.error).toBe('Review failed');
+      // The removed findings of the returned review are kept in the failure trace.
+      expect(trace.removed_findings).toEqual(EXPECTED_REMOVED);
+    } finally {
+      await app.close();
+      await sql`drop trigger reject_finished_trace on run_traces`;
+      await sql`drop function reject_finished_trace()`;
+    }
+  });
+
+  it('saves "Insufficient provider credit (HTTP 402)" when the provider answers 402', async () => {
+    const reviewer = new MockLLMProvider('openai', { structured: INTENT_REVIEW_FIXTURE });
+    reviewer.completeStructured = async () => {
+      throw OpenAI.APIError.generate(
+        402,
+        { error: { message: `Key ${PROVIDER_SECRET} has no credit`, prompt: 'diff --git a/src/config.ts' } },
+        `402 Key ${PROVIDER_SECRET} has no credit`,
+        {},
+      );
+    };
+    const app = await appWith(reviewer);
+    const { pr } = await setupRepoAndPr(db, workspaceId);
+    const agent = await addAgent('Credit failure');
+    try {
+      const runId = await launch(app, pr.id, agent.id);
+      await waitForPrRuns(db, pr.id, { expected: 1 });
+      const trace = await savedTrace(app, runId);
+      // The run row and the PR run history carry the fixed reason with the provider's status.
+      expect((await runRow(runId)).error).toBe('Insufficient provider credit (HTTP 402)');
+      const history = (await app.inject(`/pulls/${pr.id}/runs`)).json<{ run_id: string; status: string; error: string }[]>();
+      expect(history.find(({ run_id }) => run_id === runId)).toMatchObject({
+        status: 'failed', error: 'Insufficient provider credit (HTTP 402)',
+      });
+      // The live log names the same reason, and no provider text is stored anywhere in the trace.
+      expect(trace.log.map(({ msg }) => msg)).toContain('Run failed: Insufficient provider credit (HTTP 402)');
+      expect(JSON.stringify(trace)).not.toContain(PROVIDER_SECRET);
+      // A review that never returned removed nothing.
+      expect(trace.removed_findings ?? []).toEqual([]);
+    } finally {
       await app.close();
     }
   });

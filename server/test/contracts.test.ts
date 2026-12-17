@@ -247,6 +247,54 @@ describe('AI contracts parse fixtures', () => {
       }
     });
   });
+
+  describe('removed findings (AC-66, AC-77)', () => {
+    const base = {
+      config: { agent: 'Security Reviewer', model: 'gpt-4.1' },
+      stats: { duration_ms: 10, tokens_in: 1, tokens_out: 1, findings: 1, grounding: '1/2 passed' },
+      prompt_assembly: { system: 's', user: 'u' },
+      tool_calls: [],
+      raw_output: '',
+      memory_pulled: [],
+      specs_read: [],
+      log: [],
+    };
+    const removed = [
+      {
+        filter: 'grounding', file: 'src/config.ts', start_line: 999, end_line: 999, title: 'Phantom line',
+        severity: 'WARNING', reason: "lines 999-999 do not intersect any diff hunk in 'src/config.ts'",
+      },
+      {
+        filter: 'out_of_scope', file: 'src/other.ts', start_line: 3, end_line: 4, title: 'Unrelated style',
+        severity: 'SUGGESTION', reason: "Outside the PR Intent's scope",
+      },
+      {
+        filter: 'repeated_critical', file: 'src/config.ts', start_line: 11, end_line: 11, title: 'Key again',
+        severity: 'CRITICAL', reason: 'Repeats the critical finding "Hardcoded key"',
+      },
+    ];
+
+    it('keeps parsing a trace saved without the removed list', () => {
+      const trace = RunTrace.parse(base);
+      // An old trace parses, keeps its grounding summary and has no removed list.
+      expect(trace.stats.grounding).toBe('1/2 passed');
+      expect(trace.removed_findings).toBeUndefined();
+    });
+
+    it('parses removed findings with filter, location, title, severity and reason', () => {
+      const trace = RunTrace.parse({ ...base, removed_findings: removed });
+      // Every removed finding is read back unchanged.
+      expect(trace.removed_findings).toEqual(removed);
+    });
+
+    it('rejects an unknown filter or severity', () => {
+      const [first] = removed;
+      for (const entry of [{ ...first, filter: 'dedupe' }, { ...first, severity: 'INFO' }]) {
+        // Only the three filters and the finding severities are valid.
+        expect(RunTrace.safeParse({ ...base, removed_findings: [entry] }).success).toBe(false);
+      }
+    });
+  });
 });
 
 describe('platform DTOs', () => {
