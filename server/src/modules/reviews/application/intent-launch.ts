@@ -141,8 +141,13 @@ export interface QueuedReviewRun {
   contextAttachments: RunContextAttachment[];
 }
 
-export type EnqueueReview = (workspaceId: string, prId: string, targets: ReviewRunTarget[]) =>
-  Promise<{ attempt: number; queued: QueuedReviewRun[] } | undefined>;
+export interface EnqueueOptions {
+  /** Create a multi-run in the same transaction and link every run to it in target order. */
+  multiRun?: boolean;
+}
+
+export type EnqueueReview = (workspaceId: string, prId: string, targets: ReviewRunTarget[], options?: EnqueueOptions) =>
+  Promise<{ attempt: number; queued: QueuedReviewRun[]; multiRunId?: string } | undefined>;
 
 export type RefreshPullDetail = (input: {
   workspaceId: string;

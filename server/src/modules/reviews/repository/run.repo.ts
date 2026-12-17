@@ -223,6 +223,8 @@ async function createAgentRun(
     model: string | null;
     skillsUsed: RunSkill[];
     status: QueuedReviewRun['status'];
+    multiRunId?: string;
+    multiRunPosition?: number;
   },
 ): Promise<string> {
   const [row] = await db
@@ -236,13 +238,15 @@ async function createAgentRun(
       skillsUsed: values.skillsUsed,
       status: values.status,
       source: 'local',
+      multiRunId: values.multiRunId ?? null,
+      multiRunPosition: values.multiRunPosition ?? null,
     })
     .returning({ id: t.agentRuns.id });
   return row!.id;
 }
 
 export function createReviewQueue(db: Db): EnqueueReview {
-  return (workspaceId, prId, targets) => db.transaction(async (tx) => {
+  return (workspaceId, prId, targets, options = {}) => db.transaction(async (tx) => {
     const [pull] = await tx.select({ attempt: t.pullRequests.intentAttempt, repoId: t.pullRequests.repoId })
       .from(t.pullRequests)
       .where(and(eq(t.pullRequests.workspaceId, workspaceId), eq(t.pullRequests.id, prId)))
@@ -250,16 +254,24 @@ export function createReviewQueue(db: Db): EnqueueReview {
     if (!pull) return undefined;
 
     const snapshots = await snapshotRunInputs(tx, workspaceId, targets.map(({ id }) => id), pull.repoId);
+    // A multi-run shares this transaction's `now()` as `ran_at` with its runs,
+    // so the request order is kept in `multi_run_position`.
+    const multiRunId = options.multiRun
+      ? (await tx.insert(t.multiAgentRuns).values({ workspaceId, prId }).returning({ id: t.multiAgentRuns.id }))[0]!.id
+      : undefined;
     const queued: QueuedReviewRun[] = [];
     for (const [index, { id: agentId, provider, model }] of targets.entries()) {
       const { skills, contextAttachments } = snapshots.get(agentId) ?? { skills: [], contextAttachments: [] };
       const skillsUsed = skills.map(({ id, name, version }) => ({ id, name, version }));
       // The first runs fill the free slots; the rest wait in request order.
       const status = index < RUN_CONCURRENCY ? 'running' : 'queued';
-      const runId = await createAgentRun(tx, { workspaceId, agentId, prId, provider, model, skillsUsed, status });
+      const runId = await createAgentRun(tx, {
+        workspaceId, agentId, prId, provider, model, skillsUsed, status,
+        ...(multiRunId ? { multiRunId, multiRunPosition: index } : {}),
+      });
       queued.push({ runId, status, skills, skillsUsed, contextAttachments });
     }
-    return { attempt: pull.attempt, queued };
+    return { attempt: pull.attempt, queued, ...(multiRunId ? { multiRunId } : {}) };
   });
 }
 
