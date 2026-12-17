@@ -18,7 +18,7 @@ vi.mock("../../lib/hooks", () => ({
 
 afterEach(cleanup);
 
-it("lists Onboarding Tour between Pull Requests and Project Context under Workspace and groups Skills, Agents, the localized Conventions link and Eval Dashboard under Skills Lab", () => {
+it("lists Onboarding Tour between Pull Requests and Project Context and CI Runs last under Workspace and groups Skills, Agents, the localized Conventions link and Eval Dashboard under Skills Lab", () => {
   const shell = {
     ...shellMessages,
     nav: { ...shellMessages.nav, conventions: "Repository rules" },
@@ -37,7 +37,9 @@ it("lists Onboarding Tour between Pull Requests and Project Context under Worksp
     workspace.getByRole("link", { name: /Pull Requests/ }),
     workspace.getByRole("link", { name: "Onboarding Tour" }),
     workspace.getByRole("link", { name: "Project Context" }),
+    workspace.getByRole("link", { name: "CI Runs" }),
   ]);
+  expect(workspace.getByRole("link", { name: "CI Runs" })).toHaveAttribute("href", "/ci-runs");
   expect(workspace.getByRole("link", { name: "Onboarding Tour" })).toHaveAttribute(
     "href",
     "/repos/fixture/onboarding-tour",

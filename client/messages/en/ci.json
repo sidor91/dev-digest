@@ -1,33 +1,38 @@
 {
   "runs": {
-    "emptyTitle": "No CI runs yet",
-    "emptyBody": "Once you export an agent to CI, every automated review shows up here.",
     "title": "CI Runs",
     "subtitle": "Agent reviews executed inside CI · not local runs",
-    "autoRefresh": "auto-refresh on",
     "refresh": "Refresh",
     "refreshing": "Refreshing…",
-    "filters": {
-      "last7Days": "Last 7 days",
-      "allAgents": "All agents",
-      "allRepos": "All repos",
-      "allStatuses": "All statuses"
-    },
+    "emptyTitle": "No CI runs yet",
+    "emptyBody": "Once you export an agent to CI, every automated review shows up here.",
+    "emptyLink": "Set up CI for an agent",
+    "loadError": "Could not load the CI runs.",
+    "collectionErrorsTitle": "Some repositories could not be collected",
     "table": {
       "timestamp": "Timestamp",
+      "repository": "Repository",
       "pullRequest": "Pull request",
-      "source": "Source",
+      "agent": "Agent",
       "findings": "Findings",
       "cost": "Cost",
-      "status": "Status"
+      "duration": "Duration",
+      "verdict": "Verdict",
+      "run": "Run"
     },
-    "view": "View",
-    "status": {
-      "succeeded": "Succeeded",
-      "noFindings": "No findings",
-      "failed": "Failed",
+    "verdict": {
+      "passed": "Passed",
+      "blocked": "Blocked",
+      "error": "Error",
       "running": "Running"
-    }
+    },
+    "severity": {
+      "CRITICAL": "critical",
+      "WARNING": "warning",
+      "SUGGESTION": "suggestion"
+    },
+    "findingsCount": "{count} {severity}",
+    "viewRun": "View run"
   },
   "exportWizard": {
     "title": "Export to CI",

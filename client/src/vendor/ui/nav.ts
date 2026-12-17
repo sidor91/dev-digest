@@ -41,6 +41,7 @@ export const NAV: NavGroup[] = [
         icon: "FileText",
         href: "/repos/:repoId/context",
       },
+      { key: "ci-runs", label: "CI Runs", icon: "Workflow", href: "/ci-runs" },
     ],
   },
   {
