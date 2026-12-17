@@ -1,7 +1,8 @@
 import 'dotenv/config';
 import { z } from 'zod';
 import { homedir } from 'node:os';
-import { join, isAbsolute, resolve } from 'node:path';
+import { dirname, join, isAbsolute, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   InvalidProjectContextPatternError,
   parsePatterns,
@@ -40,6 +41,9 @@ const EnvSchema = z.object({
   API_ALLOWED_HOSTS: z.string().optional(),
   WEB_PORT: z.coerce.number().int().default(3000),
   DEVDIGEST_CLONE_DIR: z.string().optional(),
+  // Built agent-runner folder copied into `.devdigest/runner/` by Export to CI.
+  // Empty or unset gives `<repository root>/agent-runner/dist`.
+  CI_RUNNER_BUNDLE_DIR: z.string().optional(),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PROMPT_ASSEMBLY_VERBOSE: z.string().optional(),
   CI: z.string().optional(),
@@ -112,13 +116,25 @@ export type AppConfig = {
    * sweep would end the dev API's runs. A test of the sweep sets it to true.
    */
   evalInterruptedSweep: boolean;
+  /**
+   * Absolute path of the built agent-runner (CI_RUNNER_BUNDLE_DIR). A missing
+   * folder is not a startup error: Export to CI reports the bundle as not
+   * available (spec AC-19).
+   */
+  ciRunnerBundleDir: string;
 };
+
+// From `server/src/platform/` up to the repository root, where the agent-runner
+// package lives next to `server/` (as on `origin/full-functionality`).
+const DEFAULT_CI_RUNNER_BUNDLE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../../../agent-runner/dist');
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const parsed = EnvSchema.parse(env);
   const cloneDirRaw =
     parsed.DEVDIGEST_CLONE_DIR ?? join(homedir(), '.devdigest', 'workspace');
   const cloneDir = isAbsolute(cloneDirRaw) ? cloneDirRaw : resolve(process.cwd(), cloneDirRaw);
+  const bundleDirRaw = parsed.CI_RUNNER_BUNDLE_DIR?.trim();
+  const ciRunnerBundleDir = bundleDirRaw ? resolve(process.cwd(), bundleDirRaw) : DEFAULT_CI_RUNNER_BUNDLE_DIR;
   return {
     databaseUrl: parsed.DATABASE_URL,
     apiPort: parsed.API_PORT,
@@ -145,6 +161,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     projectContextPatterns: parsed.PROJECT_CONTEXT_PATTERN,
     projectContextMaxTokens: parsed.PROJECT_CONTEXT_MAX_TOKENS,
     evalInterruptedSweep: parsed.NODE_ENV !== 'test',
+    ciRunnerBundleDir,
   };
 }
 
