@@ -9,9 +9,10 @@ import { useActiveRepo } from "@/lib/repo-context";
 import { ConfigureStep } from "./ConfigureStep";
 import { DiscardEditsNotice } from "./DiscardEditsNotice";
 import { GenerationStatus } from "./GenerationStatus";
+import { InstallStep } from "./InstallStep";
 import { PreviewStep } from "./PreviewStep";
 import { useExportDraft } from "./useExportDraft";
-import { canContinue, type InstallStepProps, type WizardStep } from "./helpers";
+import { canContinue, type WizardStep } from "./helpers";
 import { WIZARD_STEPS } from "./constants";
 import { TargetStep } from "./TargetStep";
 import { WizardFooter } from "./WizardFooter";
@@ -24,23 +25,6 @@ export interface ExportWizardProps {
   /** Repository chosen first instead of the active one ("Update CI config"). */
   initialRepoId?: string;
   onClose: () => void;
-}
-
-/** Stands in for the Install step until it is built; it receives the props that step needs. */
-function InstallPlaceholder({ repo, triggers, postAs, workflow, preview }: InstallStepProps) {
-  const t = useTranslations("ci.exportWizard");
-  return (
-    <p
-      data-testid="install-step"
-      data-repo={repo.full_name}
-      data-triggers={triggers.join(",")}
-      data-post-as={postAs}
-      data-workflow={workflow}
-      data-runner-available={String(preview.runner.available)}
-    >
-      {t("installPlaceholder")}
-    </p>
-  );
 }
 
 export function ExportWizard({ agentId, agentName, initialRepoId, onClose }: ExportWizardProps) {
@@ -115,7 +99,7 @@ export function ExportWizard({ agentId, agentName, initialRepoId, onClose }: Exp
           />
         )}
         {step === "install" && repo && draft.preview && (
-          <InstallPlaceholder
+          <InstallStep
             agentId={agentId}
             agentName={agentName}
             repo={repo}
@@ -123,7 +107,6 @@ export function ExportWizard({ agentId, agentName, initialRepoId, onClose }: Exp
             postAs={choices.postAs}
             workflow={draft.workflow}
             preview={draft.preview}
-            onBack={goBack}
             onClose={onClose}
           />
         )}

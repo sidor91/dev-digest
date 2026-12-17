@@ -54,6 +54,8 @@ function previewFor(over: Partial<CiPreview> = {}, workflow = WORKFLOW): CiPrevi
 interface Api {
   /** Bodies of the preview requests, in order. */
   previews: CiPreviewInputBody[];
+  /** Bodies of the export requests, in order. */
+  exports: Record<string, unknown>[];
 }
 
 /** Stubs the API boundary: the repository list and the preview route. */
@@ -65,6 +67,7 @@ function stubApi({
   preview?: (body: CiPreviewInputBody) => Response | Promise<Response>;
 } = {}): Api {
   const previews: CiPreviewInputBody[] = [];
+  const exports: Record<string, unknown>[] = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: string, init?: RequestInit) => {
@@ -75,10 +78,14 @@ function stubApi({
         previews.push(body);
         return preview(body);
       }
+      if (url.pathname === "/agents/ag1/ci/export" && init?.method === "POST") {
+        exports.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+        return Response.json({ installation: {}, files: [], pr_url: null });
+      }
       return Response.json({ error: { code: "not_found", message: "Not found" } }, { status: 404 });
     }),
   );
-  return { previews };
+  return { previews, exports };
 }
 
 function renderWizard(props: Partial<ExportWizardProps> = {}) {
@@ -493,8 +500,15 @@ it("uses the answer to the newest choice when an older request answers later", a
   expect(screen.getByRole("textbox", { name: "Workflow file" })).toHaveValue("newest\n");
 });
 
-it("hands the chosen repository, options and the edited workflow to the Install step (seam for the Install step)", async () => {
-  stubApi({ preview: previewByTriggers });
+it("hands the chosen repository, options and the edited workflow to the Install step, which sends them", async () => {
+  const api = stubApi({ preview: previewByTriggers });
+  vi.stubGlobal(
+    "EventSource",
+    class {
+      addEventListener() {}
+      close() {}
+    },
+  );
   renderWizard();
   await openConfigure();
   fireEvent.click(screen.getByRole("radio", { name: "PR comment" }));
@@ -502,12 +516,15 @@ it("hands the chosen repository, options and the edited workflow to the Install 
 
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
 
-  const install = await screen.findByTestId("install-step");
-  expect(install).toHaveAttribute("data-repo", "acme/payments-api");
-  expect(install).toHaveAttribute("data-triggers", "opened,synchronize");
-  expect(install).toHaveAttribute("data-post-as", "pr_comment");
-  expect(install).toHaveAttribute("data-runner-available", "true");
-  expect(install).toHaveAttribute("data-workflow", "types: [opened, synchronize]\n");
+  fireEvent.click(await screen.findByRole("button", { name: "Install" }));
+  await waitFor(() => expect(api.exports).toHaveLength(1));
+  expect(api.exports[0]).toMatchObject({
+    repo_id: REPO_A,
+    action: "open_pr",
+    triggers: ["opened", "synchronize"],
+    post_as: "pr_comment",
+    workflow: "types: [opened, synchronize]\n",
+  });
   expect(screen.queryByRole("button", { name: "Continue" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Back" }));
   expect(screen.getByRole("radio", { name: "PR comment" })).toBeChecked();

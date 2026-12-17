@@ -39,3 +39,9 @@ export const EXPECTED_SECRETS = [
   { key: "OPENROUTER_API_KEY", messageKey: "openrouter", provided: false },
   { key: "GITHUB_TOKEN", messageKey: "github", provided: true },
 ] as const;
+
+/** Where a missing GitHub token is added (AC-32). */
+export const API_KEYS_HREF = "/settings/api-keys";
+
+/** Height of the live log on the Install step (AC-68). */
+export const INSTALL_LOG_HEIGHT = 180;

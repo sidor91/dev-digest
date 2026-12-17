@@ -4,9 +4,14 @@ import type {
   CiPreview,
   CiPreviewInputBody,
   CiTrigger,
+  CiWorkflowViolation,
   Repo,
+  RunEvent,
 } from "@devdigest/shared";
-import { CI_TRIGGER_VALUES, WIZARD_STEPS } from "./constants";
+import type { LogLine } from "@devdigest/ui";
+import type { CiExportChoices } from "@/lib/hooks";
+import { ApiError } from "@/lib/api";
+import { CI_TRIGGER_VALUES, SELECTED_TARGET, WIZARD_STEPS } from "./constants";
 
 /** The triggers in the canonical order, without duplicates. */
 function canonicalTriggers(triggers: readonly CiTrigger[]): CiTrigger[] {
@@ -107,6 +112,123 @@ export interface InstallStepProps {
   workflow: string;
   /** The generated files; `runner.available` and `replaces` decide what Install may do. */
   preview: CiPreview;
-  onBack: () => void;
+  /** Closes the wizard once the install is done. */
   onClose: () => void;
+}
+
+/** How the files are installed (AC-26). */
+export type InstallMethod = "open_pr" | "files";
+
+/** Which install path runs: the user's choice, else opening a PR. Without a GitHub token the PR
+    cannot be opened, so the zip is the only path (AC-32); while the token status is unknown the
+    default stays, and the server refuses with `github_token_missing` if it is absent. */
+export function effectiveInstallMethod(
+  chosen: InstallMethod | null,
+  hasGithubToken: boolean | undefined,
+): InstallMethod {
+  if (hasGithubToken === false) return "files";
+  return chosen ?? "open_pr";
+}
+
+/** The installation another agent has in the repository, which the install would replace. */
+export interface ReplacedAgent {
+  agent_id: string;
+  agent_name: string;
+}
+
+/** Why an install was refused or failed, classified for the Install step (AC-7, AC-27, AC-31, AC-34). */
+export type InstallFailure =
+  | { kind: "workflow_rules"; violations: CiWorkflowViolation[] }
+  | { kind: "scope_required" }
+  | { kind: "token_missing" }
+  | { kind: "replace_not_confirmed"; replaces: ReplacedAgent }
+  | { kind: "other"; message: string };
+
+/** The failures the step shows as a notice; a replacement to confirm shows as the replace notice. */
+export type ShownFailure = Exclude<InstallFailure, { kind: "replace_not_confirmed" }>;
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+
+/** The violations of a `workflow_rules` answer; an entry without a rule and a message is dropped. */
+function toViolations(details: unknown): CiWorkflowViolation[] {
+  if (!Array.isArray(details)) return [];
+  return details.flatMap((entry: unknown) =>
+    isRecord(entry) && typeof entry.rule === "string" && typeof entry.message === "string"
+      ? [{ rule: entry.rule, message: entry.message } as CiWorkflowViolation]
+      : [],
+  );
+}
+
+/** The agent a `replace_not_confirmed` answer names, or null when the details do not name one. */
+function toReplacedAgent(details: unknown): ReplacedAgent | null {
+  if (!isRecord(details)) return null;
+  const { agent_id, agent_name } = details;
+  return typeof agent_id === "string" && typeof agent_name === "string"
+    ? { agent_id, agent_name }
+    : null;
+}
+
+/** Sort a failed install by the API's error code; anything else keeps its message, which for a
+    GitHub failure is GitHub's own (AC-34). */
+export function classifyInstallError(error: unknown): InstallFailure {
+  if (error instanceof ApiError) {
+    if (error.code === "workflow_rules") {
+      return { kind: "workflow_rules", violations: toViolations(error.details) };
+    }
+    if (error.code === "workflow_scope_required") return { kind: "scope_required" };
+    if (error.code === "github_token_missing") return { kind: "token_missing" };
+    const replaces = error.code === "replace_not_confirmed" ? toReplacedAgent(error.details) : null;
+    if (replaces) return { kind: "replace_not_confirmed", replaces };
+  }
+  return { kind: "other", message: error instanceof Error ? error.message : String(error) };
+}
+
+/** Whether the Install button is enabled: a replacement must be confirmed first (AC-7), and an
+    install that runs or succeeded cannot start again. */
+export function canInstall(state: {
+  replaces: ReplacedAgent | null;
+  confirmed: boolean;
+  busy: boolean;
+  done: boolean;
+}): boolean {
+  if (state.busy || state.done) return false;
+  return state.replaces === null || state.confirmed;
+}
+
+/** The export request for the wizard's choices and the workflow as the user left it. */
+export function toExportChoices(
+  props: Pick<InstallStepProps, "repo" | "triggers" | "postAs" | "workflow">,
+  confirmReplace: boolean,
+): CiExportChoices {
+  return {
+    repo_id: props.repo.id,
+    target: SELECTED_TARGET,
+    post_as: props.postAs,
+    triggers: props.triggers,
+    workflow: props.workflow,
+    confirm_replace: confirmReplace,
+  };
+}
+
+/** The live log lines of the progress events (AC-68). */
+export function toLogLines(events: readonly RunEvent[]): LogLine[] {
+  return events.map((event) => ({ t: event.t, k: event.kind, m: event.msg }));
+}
+
+/** The link only when it points at github.com over https, so a link from the API can never run
+    script or leave GitHub. */
+export function githubLink(url: string | null): string | null {
+  if (url === null) return null;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" && parsed.hostname === "github.com" ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+/** How many files the pull request or zip holds: the generated files and the runner bundle. */
+export function installedFileCount(preview: CiPreview): number {
+  return preview.files.length + (preview.runner.available ? preview.runner.file_count : 0);
 }

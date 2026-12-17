@@ -1,10 +1,18 @@
 import { describe, expect, it } from "vitest";
-import type { CiFile } from "@devdigest/shared";
+import type { CiFile, CiPreview, Repo, RunEvent } from "@devdigest/shared";
+import { ApiError } from "@/lib/api";
 import {
   canContinue,
+  canInstall,
   choicesChanged,
+  classifyInstallError,
+  effectiveInstallMethod,
+  githubLink,
+  installedFileCount,
   resolveRepoId,
   sizeInUnit,
+  toExportChoices,
+  toLogLines,
   toPreviewInput,
   toggleTrigger,
   workflowEdited,
@@ -150,5 +158,173 @@ describe("resolveRepoId", () => {
 
   it("is null when no repository was added (AC-6)", () => {
     expect(resolveRepoId([], ["r1"])).toBeNull();
+  });
+});
+
+describe("effectiveInstallMethod (AC-26, AC-32)", () => {
+  it("opens a PR by default", () => {
+    expect(effectiveInstallMethod(null, true)).toBe("open_pr");
+  });
+
+  it("keeps the PR default while it is not known whether a GitHub token exists", () => {
+    expect(effectiveInstallMethod(null, undefined)).toBe("open_pr");
+  });
+
+  it("follows the user's choice of the zip", () => {
+    expect(effectiveInstallMethod("files", true)).toBe("files");
+  });
+
+  it("falls back to the zip when no GitHub token is configured, whatever was chosen", () => {
+    expect(effectiveInstallMethod(null, false)).toBe("files");
+    expect(effectiveInstallMethod("open_pr", false)).toBe("files");
+  });
+});
+
+describe("classifyInstallError", () => {
+  const apiError = (status: number, code: string, message: string, details?: unknown) =>
+    new ApiError(message, status, code, details);
+
+  it("lists each broken workflow rule of a 422 workflow_rules (AC-27)", () => {
+    const violations = [
+      { rule: "no_pull_request_target", message: "No pull_request_target." },
+      { rule: "pinned_actions", message: "Pin every action." },
+    ];
+    expect(
+      classifyInstallError(apiError(422, "workflow_rules", "The workflow breaks...", violations)),
+    ).toEqual({ kind: "workflow_rules", violations });
+  });
+
+  it("drops details that are not violations, so a malformed answer cannot break the list", () => {
+    const error = apiError(422, "workflow_rules", "x", [
+      { rule: "valid_yaml", message: "Not YAML." },
+      { rule: 7 },
+      "text",
+      null,
+    ]);
+    expect(classifyInstallError(error)).toEqual({
+      kind: "workflow_rules",
+      violations: [{ rule: "valid_yaml", message: "Not YAML." }],
+    });
+    expect(classifyInstallError(apiError(422, "workflow_rules", "x"))).toEqual({
+      kind: "workflow_rules",
+      violations: [],
+    });
+  });
+
+  it("names a token without the workflow scope (AC-31) and a missing token (AC-32)", () => {
+    expect(classifyInstallError(apiError(422, "workflow_scope_required", "m"))).toEqual({
+      kind: "scope_required",
+    });
+    expect(classifyInstallError(apiError(422, "github_token_missing", "m"))).toEqual({
+      kind: "token_missing",
+    });
+  });
+
+  it("returns the agent a 409 replace_not_confirmed names (AC-7)", () => {
+    const details = { agent_id: "ag2", agent_name: "Style Reviewer" };
+    expect(classifyInstallError(apiError(409, "replace_not_confirmed", "m", details))).toEqual({
+      kind: "replace_not_confirmed",
+      replaces: details,
+    });
+  });
+
+  it("treats a replace_not_confirmed without the agent as an ordinary failure with its message", () => {
+    expect(classifyInstallError(apiError(409, "replace_not_confirmed", "Confirm it."))).toEqual({
+      kind: "other",
+      message: "Confirm it.",
+    });
+  });
+
+  it("keeps GitHub's message of any other failure (AC-34)", () => {
+    expect(
+      classifyInstallError(apiError(502, "external_service_error", "Reference already exists")),
+    ).toEqual({ kind: "other", message: "Reference already exists" });
+    expect(classifyInstallError(new Error("boom"))).toEqual({ kind: "other", message: "boom" });
+    expect(classifyInstallError("odd")).toEqual({ kind: "other", message: "odd" });
+  });
+});
+
+describe("canInstall (AC-7)", () => {
+  const idle = { replaces: null, confirmed: false, busy: false, done: false };
+  const replaces = { agent_id: "ag2", agent_name: "Style Reviewer" };
+
+  it("allows Install when nothing is replaced", () => {
+    expect(canInstall(idle)).toBe(true);
+  });
+
+  it("waits for the confirmation when another agent's installation would be replaced", () => {
+    expect(canInstall({ ...idle, replaces })).toBe(false);
+    expect(canInstall({ ...idle, replaces, confirmed: true })).toBe(true);
+  });
+
+  it("is off while an install runs and after it succeeded", () => {
+    expect(canInstall({ ...idle, busy: true })).toBe(false);
+    expect(canInstall({ ...idle, done: true })).toBe(false);
+  });
+});
+
+describe("toExportChoices", () => {
+  const repo = { id: "r1", full_name: "acme/web" } as Repo;
+
+  it("builds the export request from the wizard's choices and the edited workflow", () => {
+    expect(
+      toExportChoices(
+        { repo, triggers: ["opened"], postAs: "pr_comment", workflow: "name: x\n" },
+        true,
+      ),
+    ).toEqual({
+      repo_id: "r1",
+      target: "gha",
+      post_as: "pr_comment",
+      triggers: ["opened"],
+      workflow: "name: x\n",
+      confirm_replace: true,
+    });
+  });
+});
+
+describe("toLogLines", () => {
+  it("maps the stream events to the lines the live log shows, in order", () => {
+    const events: RunEvent[] = [
+      { runId: "op", seq: 1, kind: "info", msg: "Committing", t: "00.01" },
+      { runId: "op", seq: 2, kind: "result", msg: "Done", t: "00.02" },
+    ];
+    expect(toLogLines(events)).toEqual([
+      { t: "00.01", k: "info", m: "Committing" },
+      { t: "00.02", k: "result", m: "Done" },
+    ]);
+  });
+});
+
+describe("githubLink", () => {
+  it("keeps a pull request link on github.com", () => {
+    expect(githubLink("https://github.com/acme/web/pull/7")).toBe(
+      "https://github.com/acme/web/pull/7",
+    );
+  });
+
+  it("drops a missing link and anything that is not an https github.com URL", () => {
+    expect(githubLink(null)).toBeNull();
+    expect(githubLink("javascript:alert(1)")).toBeNull();
+    expect(githubLink("http://github.com/acme/web/pull/7")).toBeNull();
+    expect(githubLink("https://github.com.evil.example/acme")).toBeNull();
+    expect(githubLink("not a url")).toBeNull();
+  });
+});
+
+describe("installedFileCount", () => {
+  const preview = (available: boolean): CiPreview => ({
+    files: [1, 2, 3, 4].map((n) => ({ path: `f${n}`, contents: "", editable: false })),
+    runner: { path: ".devdigest/runner/", file_count: 3, total_bytes: 10, available },
+    check_name: "DevDigest Review",
+    replaces: null,
+  });
+
+  it("counts the generated files and the files of the runner bundle", () => {
+    expect(installedFileCount(preview(true))).toBe(7);
+  });
+
+  it("leaves the runner out when its bundle was not found", () => {
+    expect(installedFileCount(preview(false))).toBe(4);
   });
 });
