@@ -1,0 +1,211 @@
+# Harness evals — skills, subagents and the live workflow, on OpenRouter.
+#
+#   changes   evals/scripts/ci-detect.mjs maps the changed files onto eval suites.
+#   static    typecheck and unit tests of the eval engine on the default backend. No model,
+#             no key.
+#   skills    content tier, one matrix entry per changed skill with evals. A failure fails
+#             the PR's checks.
+#   agents    tool tier, one matrix entry per changed agent with evals, one at a time to stay
+#             under OpenRouter's rate limits. A failure fails the PR's checks.
+#   workflow  live harness (dispatch, skill activation, AGENTS.md / CLAUDE.md). Informational:
+#             its failure does not fail the workflow run.
+#
+# No check here is a required status check, so a red eval marks the PR but does not stop a
+# merge by itself.
+#
+# A changed skill or agent without evals is listed as SKIP in the changes log, not failed.
+# Manual runs (workflow_dispatch) treat every tracked harness file as changed, so all suites run.
+#
+# The model jobs spend OpenRouter credit from the OPENROUTER_API_KEY Actions secret. Only the
+# steps that need the key get it. Without the secret (a fork PR, for example) the model jobs
+# are skipped and the changes job says so.
+# The path filter matches ci-detect.mjs, which runs the workflow tier for any AGENTS.md or
+# CLAUDE.md in the repository.
+name: evals
+
+on:
+  pull_request:
+    paths:
+      - '.claude/**'
+      - '**/AGENTS.md'
+      - '**/CLAUDE.md'
+      - 'evals/**'
+      - '.github/workflows/evals.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evals-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: detect changed suites
+    runs-on: ubuntu-latest
+    outputs:
+      skills: ${{ steps.detect.outputs.skills }}
+      agents: ${{ steps.detect.outputs.agents }}
+      run_workflow: ${{ steps.detect.outputs.run_workflow }}
+      has_key: ${{ steps.key.outputs.has_key }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - id: detect
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -n "$BASE_SHA" ]; then
+            CHANGED_FILES="$(git diff --name-only "$BASE_SHA"...HEAD)"
+          else
+            CHANGED_FILES="$(git ls-files .claude evals ':(glob)**/AGENTS.md' ':(glob)**/CLAUDE.md')"
+          fi
+          export CHANGED_FILES
+          node evals/scripts/ci-detect.mjs
+
+      - id: key
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          if [ -n "$OPENROUTER_API_KEY" ]; then
+            echo "has_key=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_key=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::OPENROUTER_API_KEY is not set, so the model eval jobs are skipped."
+          fi
+
+  static:
+    name: eval engine (typecheck, unit tests)
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: evals
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: evals/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm exec vitest run src/
+
+  skills:
+    name: skill evals (${{ matrix.name }})
+    needs: changes
+    if: needs.changes.outputs.skills != '[]' && needs.changes.outputs.has_key == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        name: ${{ fromJSON(needs.changes.outputs.skills) }}
+    env:
+      EVAL_BACKEND: openrouter
+      EVAL_MODEL: deepseek/deepseek-chat
+      EVAL_JUDGE_MODEL: deepseek/deepseek-chat
+    defaults:
+      run:
+        working-directory: evals
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: evals/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      # The suite name comes from a folder name, so it reaches the shell as data, not code.
+      - env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          SUITE: ${{ matrix.name }}
+        run: pnpm exec vitest run "skills/$SUITE/"
+
+  agents:
+    name: agent evals (${{ matrix.name }})
+    needs: changes
+    if: needs.changes.outputs.agents != '[]' && needs.changes.outputs.has_key == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        name: ${{ fromJSON(needs.changes.outputs.agents) }}
+    env:
+      EVAL_BACKEND: openrouter
+      EVAL_MODEL: anthropic/claude-haiku-4.5
+      EVAL_JUDGE_MODEL: anthropic/claude-haiku-4.5
+    defaults:
+      run:
+        working-directory: evals
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: evals/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      # The suite name comes from a folder name, so it reaches the shell as data, not code.
+      - env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          SUITE: ${{ matrix.name }}
+        run: pnpm exec vitest run "agents/$SUITE/"
+
+  workflow:
+    name: workflow evals (informational)
+    needs: changes
+    if: needs.changes.outputs.run_workflow == 'true' && needs.changes.outputs.has_key == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Live-harness signal only: a red run here is a warning, not a merge gate.
+    continue-on-error: true
+    env:
+      EVAL_BACKEND: openrouter
+      EVAL_MODEL: anthropic/claude-haiku-4.5
+      EVAL_JUDGE_MODEL: anthropic/claude-haiku-4.5
+    defaults:
+      run:
+        working-directory: evals
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: evals/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: pnpm exec vitest run workflow/

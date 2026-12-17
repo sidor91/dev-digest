@@ -36,6 +36,7 @@ If a test wouldn't catch a class of regression we care about, we don't write it.
 | e2e web | `e2e/` | browser e2e (deterministic) | agent-browser + `run.ts` | `e2e-web.yml` | yes (stack) |
 | mcp | `mcp/` | unit, contract, protocol, stdio, architecture | vitest | `mcp.yml`, job `tests` | no |
 | mcp API smoke | `mcp/` | built server against a real seeded API, **CI only** | vitest | `mcp.yml`, job `api-smoke` | yes (Postgres) |
+| harness evals | `evals/` | skill, agent and workflow evals on a model, paid; not in `verify.sh`, CI or by hand | vitest | `evals.yml` | no |
 
 ## What each suite covers
 
@@ -80,6 +81,18 @@ seeded database with no provider key or GitHub token. See
 > review run, which costs money if the API has a provider key. Its guard refuses
 > to run outside GitHub Actions. Do not get around that refusal, for example by
 > setting `GITHUB_ACTIONS` by hand.
+
+**harness evals** — the evals of `.claude/` skills and agents in [`evals/`](evals/README.md),
+run on OpenRouter with the `OPENROUTER_API_KEY` Actions secret. `evals/scripts/ci-detect.mjs`
+maps the PR's changed files to suites. Each changed skill with evals runs on
+`deepseek/deepseek-chat` and each changed agent with evals on `anthropic/claude-haiku-4.5`,
+one agent at a time; a failure in either fails the PR's checks. These are not required status
+checks, so a red eval does not stop a merge by itself. A change to any `AGENTS.md` or
+`CLAUDE.md`, an agent, the workflow cases or the engine also runs the workflow tier, which only
+reports. A changed skill or agent without evals is listed as SKIP. The engine's typecheck and
+`src/` unit tests run on every such PR without a model or key. Without the secret, for example
+on a fork PR, the model jobs are skipped. Each run spends OpenRouter credit, so `scripts/verify.sh` never runs these
+suites; run one locally as described in [evals/README.md](evals/README.md#runners-claude-code-default-vs-openrouter).
 
 ## Running locally
 

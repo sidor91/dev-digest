@@ -174,6 +174,7 @@ path filter — full strategy in **[`TESTING.md`](TESTING.md)**.
 | web e2e (agent-browser, real stack) | `e2e-web.yml` | yes |
 | mcp (vitest, hermetic) | `mcp.yml`, job `tests` | no |
 | mcp API smoke (CI only) | `mcp.yml`, job `api-smoke` | yes |
+| harness evals of skills, agents and the workflow (paid; CI or by hand) | `evals.yml` | no |
 
 Server tests split by filename: `*.it.test.ts` are DB-backed (testcontainers
 Postgres); everything else is hermetic. The browser e2e flows live in

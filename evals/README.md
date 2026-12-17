@@ -196,6 +196,10 @@ workflow cases:
 
 ### Wiring it into GitHub Actions (per-PR)
 
+This repository's own workflow is [`.github/workflows/evals.yml`](../.github/workflows/evals.yml):
+it runs only the suites `scripts/ci-detect.mjs` picks, with the tool tiers on `anthropic/*`
+models, so it needs no proxy. The template below is the general recipe with the proxy.
+
 The engine is CI-ready: bring the proxy up as a step, wait for it, run the tier, tear it down. Put
 the OpenRouter key in the repo's **Actions secrets** as `OPENROUTER_API_KEY` (Settings → Secrets and
 variables → Actions). Create `.github/workflows/<name>.yml` in your repo:

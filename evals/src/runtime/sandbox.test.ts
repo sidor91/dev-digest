@@ -2,6 +2,10 @@ import { describe, it, expect, vi } from "vitest";
 
 /** S5 (plans/18-security-fixes.md) — the model under test runs read-only and without secrets. */
 
+// env.ts reads the backend when it loads; test the subscription path whatever the shell sets,
+// since EVAL_BACKEND=openrouter without a key makes runClaude throw before it calls the SDK.
+vi.hoisted(() => vi.stubEnv("EVAL_BACKEND", "subscription"));
+
 const captured: { options?: Record<string, unknown> } = {};
 vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
   query: ({ options }: { options: Record<string, unknown> }) => {
