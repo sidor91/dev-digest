@@ -11,7 +11,7 @@ swapped for mocks in tests.
 > memory, plugins, …) — each is a self-contained `modules/<name>/` plugin plus,
 > usually, a slot it starts feeding the reviewer prompt. The DB schema already
 > contains **every** table; the unused ones simply sit empty until a milestone fills
-> them. (`blast` has landed: `modules/blast/`, `GET /pulls/:id/blast`; so has `brief`: `modules/brief/`, `GET`/`POST /pulls/:id/brief`.)
+> them. (`blast` has landed: `modules/blast/`, `GET /pulls/:id/blast`; so has `brief`: `modules/brief/`, `GET`/`POST /pulls/:id/brief`; so has `ci` (Export to CI): `modules/ci/`, see [Export to CI](#export-to-ci).)
 
 - **Stack:** Fastify 5 (`@fastify/helmet`, `@fastify/rate-limit`, `@fastify/cors`,
   `fastify-sse-v2` for streaming run traces), Drizzle ORM, `postgres`, pgvector.
@@ -97,6 +97,9 @@ flowchart TB
     brief["brief<br/>/pulls/:id/brief"]
     onboarding["onboarding<br/>/repos/:id/onboarding-tour · /generate"]
   end
+  subgraph Ci["Export to CI"]
+    ci["ci<br/>/agents/:id/ci(/preview|/export|/export/events/:operationId|/collect)<br/>/ci/runs(/collect)"]
+  end
   subgraph Platform["Platform"]
     settings["settings<br/>/settings · /providers"]
     workspace["workspace<br/>/workspace"]
@@ -119,6 +122,7 @@ flowchart TB
 | `PROJECT_CONTEXT_PATTERN` | `**/{specs,docs,insights}/**/*.md **/INSIGHTS.md` | globs (separated by spaces; a glob may contain commas) that select the documents users can attach; empty uses the default; an invalid glob stops startup |
 | `PROJECT_CONTEXT_MAX_TOKENS` | `16000` | per-run token limit for attached documents; positive integer, empty uses the default; both project-context settings need a restart |
 | `DEVDIGEST_CLONE_DIR` | `./clones` | imported-repo checkouts (git-ignored) |
+| `CI_RUNNER_BUNDLE_DIR` | `<repo root>/agent-runner/dist` | built agent-runner that Export to CI copies into `.devdigest/runner/`; relative paths resolve against the API's working directory. Read on each request. A missing folder is not a startup error: preview reports the runner as unavailable and install is refused (`runner_bundle_unavailable`) |
 | `LOG_LEVEL` | `info` (`silent` in test) | pino level |
 | `PROMPT_ASSEMBLY_VERBOSE` | off | Set to `1` for local terminal diagnostics during interactive development |
 | `NODE_ENV` | `development` | `test` → silent logs + global rate-limit disabled |
@@ -373,6 +377,56 @@ copy).
 - **Estimates.** Each item of `GET /agents` has an optional
   `estimate: { duration_ms, cost_usd, runs_used }` (`agents/domain/estimate.ts`);
   `stats_7d` is unchanged.
+## Export to CI
+
+`modules/ci/` exports one agent to one GitHub repository as a workflow plus a
+config, installs it by pull request or as a zip, then collects the results of
+the workflow runs back into DevDigest. Spec:
+[Export to CI](../docs/specs/2026-12-17-export-to-ci/spec.md); the channel that
+brings results back (the server pulls them from GitHub Actions artifacts):
+[ADR 0001](../docs/adr/0001-ci-result-ingest-channel.md). Layers: `domain/`
+(workflow rules, secret shapes, verdict, slug, files), `application/`
+(`preview.ts`, `export.ts`, `collect.ts`, `overview.ts`, ports),
+`infrastructure/` (`ci-store.ts`, GitHub publish and Actions readers, zip and
+artifact reader, runner bundle, manifest), `http/routes.ts`, wired in
+`composition.ts`. Storage: `ci_installations` and `ci_runs`, reshaped by
+migration `0026_ci_export.sql` (it refuses to run while either table holds rows
+and deletes nothing).
+
+| Endpoint | Behavior |
+|----------|----------|
+| `POST /agents/:id/ci/preview` | Generated files, check name, runner bundle availability, and the installation it would replace. Writes nothing. |
+| `POST /agents/:id/ci/export` | Validates the (possibly edited) workflow against the safety rules, then either opens or updates a pull request from branch `devdigest/ci` or returns the files as a zip. Records the installation as `pending`. A replacement of another agent's installation in the same repository needs explicit confirmation (`409 replace_not_confirmed`). |
+| `GET /agents/:id/ci/export/events/:operationId` | SSE replay of the install steps of one export, ending with its result or error. |
+| `GET /agents/:id/ci` | Eligibility (OpenRouter agents only), the agent's `ci_fail_on`, its installations (with `outdated`), and recent runs. |
+| `POST /agents/:id/ci/collect` | Collects runs of this agent's installations. Limit 20 per minute. |
+| `GET /ci/runs` | All CI runs of the workspace, newest first. No limit parameter yet. |
+| `POST /ci/runs/collect` | Collects every installation of the workspace. Limit 20 per minute. |
+
+Errors use the API envelope; notable codes: `422 agent_not_eligible`,
+`workflow_rules`, `generated_secret` (names the file, never the value),
+`runner_bundle_unavailable`, `github_token_missing`,
+`workflow_scope_required`; `409 replace_not_confirmed`; a GitHub failure is an
+external-service error.
+
+- **Installation** (one agent in one repository, unique per repository) is
+  `pending` until a real review of it is collected, then `active`. A running run
+  or one whose artifact is missing does not activate it.
+- **Verdict** of a run: `running`, `passed`, `blocked`, `error`. `blocked` means
+  the agent's `ci_fail_on` gate tripped; collection reads the run's result
+  artifact and the manifest on the base branch and never reads Actions secrets.
+- **GitHub token** (`GITHUB_TOKEN` or Settings): installing by pull request
+  writes `.github/workflows/`, so a classic token needs the `workflow` scope
+  (fine-grained: Workflows write plus Contents and Pull requests write);
+  collecting needs read access to Actions and artifacts. Without the scope the
+  API answers `workflow_scope_required` and the zip path still works.
+- **Runner:** the workflow runs the agent-runner bundle copied from
+  `CI_RUNNER_BUNDLE_DIR`. The contract between the generated workflow and the
+  runner (for example the `DEVDIGEST_MANIFEST` variable) is not yet confirmed
+  against the real agent-runner, which is developed separately.
+- **Known limits (deferred):** a transient GitHub error aborts that repository's
+  collection pass; re-exporting the same agent resets its installation history;
+  two tabs exporting to one repository can race on replacement.
 
 ## Testing
 
