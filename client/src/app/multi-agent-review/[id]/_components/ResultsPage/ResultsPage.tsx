@@ -1,6 +1,7 @@
 /* Multi-agent results page (spec SPEC-2026-12-17-multi-agent-review, "Results page"): reads the
    multi-run (polled every 2 s while in progress, AC-48 and AC-49), shows the header, the chosen
-   mode and the run trace drawer, and owns the cancel and finding actions. */
+   mode, "Where agents disagree" under both modes (AC-61) and the run trace drawer, and owns the
+   cancel and finding actions. */
 "use client";
 
 import React from "react";
@@ -12,6 +13,7 @@ import { ApiError } from "@/lib/api";
 import { useCancelRuns, useMultiRun } from "@/lib/hooks/multi-run";
 import { isActiveRunStatus } from "@/lib/hooks/reviews";
 import { ColumnsView } from "../ColumnsView/ColumnsView";
+import { DisagreeBlock } from "../DisagreeBlock/DisagreeBlock";
 import { TabsView, type TabsViewProps } from "../TabsView/TabsView";
 import { hasActiveRun, type ViewMode } from "../helpers";
 import { ResultsHeader } from "./ResultsHeader";
@@ -60,6 +62,7 @@ function LoadedResults({ run }: { run: MultiRunRead }) {
         onFindingAction={(findingId, action) => void findingActions.act([findingId], action)}
         onClusterAction={findingActions.act}
       />
+      <DisagreeBlock columns={run.columns} clusters={run.clusters} />
       {traceColumn && (
         <RunTraceDrawer
           key={traceColumn.run_id}

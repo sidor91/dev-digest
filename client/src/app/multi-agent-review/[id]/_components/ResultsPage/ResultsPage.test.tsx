@@ -591,3 +591,73 @@ describe("ResultsPage actions offered (AC-59, AC-60)", () => {
     noForbiddenText();
   });
 });
+
+describe("ResultsPage Where agents disagree (AC-61, AC-62, AC-63)", () => {
+  const conflict = finding("f1", "r1", { title: "Magic number 3600", file: "src/limit.ts" });
+  const takes = [
+    { run_id: "r1", agent_id: "agent-r1", agent_name: "Security", take: "WARNING" as const },
+    {
+      run_id: "r2",
+      agent_id: "agent-r2",
+      agent_name: "Performance",
+      take: "did_not_flag" as const,
+    },
+  ];
+
+  it("shows the block in Columns and in Tabs, with the switch off", async () => {
+    stubApi({
+      reads: [
+        multiRun({
+          columns: [
+            column("r1", "Security", { findings: [conflict] }),
+            column("r2", "Performance"),
+          ],
+          clusters: [cluster("f1", [conflict], { takes, conflict: true })],
+        }),
+      ],
+    });
+    renderPage();
+    await screen.findByRole("region", { name: "Security" });
+
+    // The Columns mode shows the block with the cluster and one cell per agent take.
+    const block = screen.getByRole("region", { name: "Where agents disagree" });
+    expect(within(block).getByRole("row", { name: /Magic number 3600/ })).toHaveTextContent(
+      "Warningdid not flag",
+    );
+    // The switch is off when the page opens.
+    expect(within(block).getByRole("switch", { name: "Show only conflicts" })).not.toBeChecked();
+
+    fireEvent.click(screen.getByRole("button", { name: "Tabs" }));
+
+    // The Tabs mode shows the block too.
+    expect(screen.getByRole("region", { name: "Where agents disagree" })).toBeInTheDocument();
+  });
+
+  it("shows No findings in both modes when every agent failed", async () => {
+    stubApi({
+      reads: [
+        multiRun({
+          columns: [
+            column("r1", "Security", { status: "failed", score: null, error: "Review failed" }),
+            column("r2", "Performance", { status: "failed", score: null, error: "Review failed" }),
+          ],
+          clusters: [],
+        }),
+      ],
+    });
+    renderPage();
+    await screen.findByRole("region", { name: "Security" });
+    const blockText = () =>
+      within(screen.getByRole("region", { name: "Where agents disagree" })).getByText(
+        "No findings",
+      );
+
+    // Every column failed, so the Columns mode block reads "No findings".
+    expect(blockText()).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Tabs" }));
+
+    // The Tabs mode block reads "No findings" too.
+    expect(blockText()).toBeInTheDocument();
+  });
+});

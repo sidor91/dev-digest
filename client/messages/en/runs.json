@@ -49,8 +49,13 @@
   "conflicts": {
     "title": "Where agents disagree",
     "onlyConflicts": "Show only conflicts",
-    "empty": "No conflicts — the agents agree on every flagged location.",
-    "didNotFlag": "did not flag"
+    "noDisagreements": "No disagreements",
+    "noFindings": "No findings",
+    "cluster": "Cluster",
+    "location": "{file}:{line}",
+    "didNotFlag": "did not flag",
+    "failed": "failed",
+    "pending": "pending"
   },
   "tabs": {
     "label": "Results by agent",
