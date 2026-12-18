@@ -110,6 +110,17 @@ describe('readResultArtifact (AC-38, AC-39)', () => {
   });
 
   it.each([
+    ['an infinite cost (1e999)', '{"findings_count":0,"cost_usd":1e999,"agent":"A"}'],
+    ['a negative cost', json({ ...result, cost_usd: -0.5 })],
+    ['a negative count', json({ ...result, critical: -1 })],
+    ['a count above int32', json({ ...result, findings_count: 2 ** 31 })],
+  ])('refuses a result with %s', (_label, body) => {
+    const read = readResultArtifact(zip({ ...valid, 'devdigest-result.json': body }));
+    expect(read).toMatchObject({ ok: false, code: 'invalid_result' });
+    expect(read.ok ? '' : read.reason).not.toMatch(/1e999|-0\.5|2147483648/);
+  });
+
+  it.each([
     ['an upper-case commit SHA', { ...meta, commit_sha: 'A'.repeat(40) }],
     ['a short commit SHA', { ...meta, commit_sha: 'a'.repeat(39) }],
     ['a repository without owner', { ...meta, repository: 'shop' }],

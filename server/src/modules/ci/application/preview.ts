@@ -1,4 +1,4 @@
-import { CI_CHECK_NAME, RUNNER_DIR, type CiPostAs, type CiTrigger } from '../domain/constants.js';
+import { CI_CHECK_NAME, isCiEligibleProvider, RUNNER_DIR, type CiPostAs, type CiTrigger } from '../domain/constants.js';
 import type {
   CiAgent,
   CiAgentSource,
@@ -51,9 +51,6 @@ export type ExportSubject =
   | { kind: 'not_eligible' }
   | { kind: 'found'; agent: CiAgent; repo: CiRepo; skills: CiSkill[] };
 
-/** The runner in CI calls OpenRouter only (spec AC-2). */
-const CI_PROVIDER = 'openrouter';
-
 /**
  * Loads the agent, then the repository, both inside the workspace, and refuses
  * an agent the CI runner cannot run (AC-2) before any file is generated.
@@ -61,7 +58,7 @@ const CI_PROVIDER = 'openrouter';
 export async function loadExportSubject(source: CiAgentSource, scope: CiScope, repoId: string): Promise<ExportSubject> {
   const agent = await source.agent(scope.workspaceId, scope.agentId);
   if (!agent) return { kind: 'not_found', entity: 'agent' };
-  if (agent.provider !== CI_PROVIDER) return { kind: 'not_eligible' };
+  if (!isCiEligibleProvider(agent.provider)) return { kind: 'not_eligible' };
   const repo = await source.repo(scope.workspaceId, repoId);
   if (!repo) return { kind: 'not_found', entity: 'repo' };
   const skills = await source.enabledSkills(scope.workspaceId, agent.id);

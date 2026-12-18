@@ -1,8 +1,5 @@
-import type { CiFailOn } from '../domain/constants.js';
+import { isCiEligibleProvider, type CiFailOn } from '../domain/constants.js';
 import type { CiAgentSource, CiFileCodec, CiRunView, CiStore, InstallationView } from './ports.js';
-
-/** The runner in CI calls OpenRouter only (AC-2); the same rule as the export's in `preview.ts`. */
-const CI_PROVIDER = 'openrouter';
 
 /** How many runs the CI tab lists (AC-56). */
 export const OVERVIEW_RUN_LIMIT = 10;
@@ -38,7 +35,7 @@ export async function agentCiOverview(
 ): Promise<CiOverviewView | null> {
   const agent = await deps.source.agent(workspaceId, agentId);
   if (!agent) return null;
-  const eligible = agent.provider === CI_PROVIDER;
+  const eligible = isCiEligibleProvider(agent.provider);
   const [installations, runs, skills] = await Promise.all([
     deps.store.listInstallations(workspaceId, { agentId }),
     deps.store.listRuns(workspaceId, { agentId, limit: OVERVIEW_RUN_LIMIT }),

@@ -16,6 +16,7 @@ import {
   CiRun,
   CiCollectResult,
   AgentCiOverview,
+  CiResultArtifact,
 } from '@devdigest/shared';
 
 const SHA = 'a'.repeat(40);
@@ -317,5 +318,29 @@ describe('CiCollectResult and AgentCiOverview (AC-35, AC-51, AC-55)', () => {
     };
     expect(AgentCiOverview.parse(o).reason).toBe('provider_not_openrouter');
     expect(AgentCiOverview.safeParse({ ...o, reason: 'other' }).success).toBe(false);
+  });
+});
+
+describe('CiResultArtifact bounds (untrusted devdigest-result.json, AC-38)', () => {
+  const ok = { findings_count: 3, critical: 1, warning: 1, suggestion: 1, cost_usd: 0.5, duration_ms: 10, agent: 'A' };
+
+  it('accepts zero, the int32 maximum and a null cost', () => {
+    expect(CiResultArtifact.safeParse({ ...ok, findings_count: 0, critical: 0, duration_ms: 2 ** 31 - 1 }).success).toBe(true);
+    expect(CiResultArtifact.safeParse({ ...ok, cost_usd: null }).success).toBe(true);
+  });
+
+  it.each([
+    ['a negative critical count', { critical: -1 }],
+    ['a negative warning count', { warning: -1 }],
+    ['a negative suggestion count', { suggestion: -1 }],
+    ['a negative findings count', { findings_count: -1 }],
+    ['a negative duration', { duration_ms: -1 }],
+    ['a negative cost', { cost_usd: -0.5 }],
+    ['a findings count above int32', { findings_count: 2 ** 31 }],
+    ['a duration above int32', { duration_ms: 2 ** 31 }],
+    ['an infinite cost', { cost_usd: Infinity }],
+    ['an infinite cost parsed from 1e999', { cost_usd: JSON.parse('1e999') as number }],
+  ])('refuses %s', (_label, patch) => {
+    expect(CiResultArtifact.safeParse({ ...ok, ...patch }).success).toBe(false);
   });
 });

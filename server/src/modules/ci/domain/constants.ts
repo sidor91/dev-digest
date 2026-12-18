@@ -13,6 +13,14 @@ export type CiTrigger = (typeof CI_TRIGGERS)[number];
 export const CI_POST_AS = ['github_review', 'pr_comment', 'none'] as const;
 export type CiPostAs = (typeof CI_POST_AS)[number];
 
+/** The only provider the CI runner can call (spec AC-2). */
+export const CI_PROVIDER = 'openrouter';
+
+/** Whether an agent on this provider can be exported to CI (AC-2). */
+export function isCiEligibleProvider(provider: string): boolean {
+  return provider === CI_PROVIDER;
+}
+
 /** The agent's "Fail CI on" level. */
 export const CI_FAIL_ON = ['never', 'critical', 'warning', 'any'] as const;
 export type CiFailOn = (typeof CI_FAIL_ON)[number];

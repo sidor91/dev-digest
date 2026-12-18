@@ -15,6 +15,8 @@ import { readRunnerBundle } from './infrastructure/runner-bundle.js';
 import { checkWorkflowText } from './infrastructure/yaml-codec.js';
 import { zipFiles } from './infrastructure/zip.js';
 import { WORKFLOW_PATH } from './domain/constants.js';
+import type { SecretKey } from '@devdigest/shared';
+import { SECRET_KEY_BY_PROVIDER } from '../settings/constants.js';
 
 /** File generation, workflow rules and zip from the CI infrastructure, behind the use-case port. */
 const codec: CiFileCodec = {
@@ -35,8 +37,14 @@ const codec: CiFileCodec = {
   zip: zipFiles,
 };
 
-/** Secret keys whose configured values must never reach a generated file or a message (AC-58). */
-const SECRET_KEYS = ['OPENROUTER_API_KEY', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'GITHUB_TOKEN'] as const;
+/**
+ * Secret keys whose configured values must never reach a generated file or a
+ * message (AC-58): every key a connection can persist, so a provider added to
+ * the settings map is covered without editing this list.
+ */
+export function ciSecretKeys(byProvider: Record<string, SecretKey> = SECRET_KEY_BY_PROVIDER): SecretKey[] {
+  return [...new Set(Object.values(byProvider))];
+}
 
 /**
  * Wires Export to CI (spec docs/specs/2026-12-17-export-to-ci). The runner
@@ -51,7 +59,7 @@ export const ci: FastifyPluginAsync = async (app) => {
 
   const secrets: CiSecrets = {
     values: async () => {
-      const values = await Promise.all(SECRET_KEYS.map((key) => container.secrets.get(key)));
+      const values = await Promise.all(ciSecretKeys().map((key) => container.secrets.get(key)));
       return values.filter((value): value is string => typeof value === 'string' && value.trim() !== '');
     },
     hasGithubToken: async () => Boolean((await container.secrets.get('GITHUB_TOKEN'))?.trim()),

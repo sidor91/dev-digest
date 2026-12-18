@@ -240,17 +240,20 @@ export const AgentCiOverview = z.object({
 });
 export type AgentCiOverview = z.infer<typeof AgentCiOverview>;
 
+/** A count or duration read from untrusted JSON: a non-negative integer that fits Postgres `integer`. */
+const Int32Count = z.number().int().nonnegative().max(2_147_483_647);
+
 /**
  * The artifact shape uploaded by the CI action (`devdigest-result.json`).
  * Ingested back on refresh to populate `ci_runs` (L06).
  */
 export const CiResultArtifact = z.object({
-  findings_count: z.number().int(),
-  critical: z.number().int().nullish(),
-  warning: z.number().int().nullish(),
-  suggestion: z.number().int().nullish(),
-  cost_usd: z.number().nullable(),
-  duration_ms: z.number().int().nullish(),
+  findings_count: Int32Count,
+  critical: Int32Count.nullish(),
+  warning: Int32Count.nullish(),
+  suggestion: Int32Count.nullish(),
+  cost_usd: z.number().nonnegative().finite().nullable(),
+  duration_ms: Int32Count.nullish(),
   agent: z.string(),
   version: z.string().nullish(),
   pr_number: z.number().int().nullish(),
