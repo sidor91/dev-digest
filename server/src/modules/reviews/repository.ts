@@ -80,7 +80,8 @@ export class ReviewRepository {
   }
 
   /** On boot: any run still 'queued' or 'running' is orphaned (its process died /
-   *  restarted), so mark it failed. Prevents permanently stuck runs in the UI. */
+   *  restarted), so mark it failed, and end any cancelled run its dead runner
+   *  never saved. Prevents permanently stuck runs in the UI. */
   reapStaleRunningRuns(): Promise<number> {
     return runRepo.reapStaleRunningRuns(this.db);
   }

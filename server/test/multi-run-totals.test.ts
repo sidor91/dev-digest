@@ -11,15 +11,17 @@ function run(overrides: Partial<TotalsRun> = {}): TotalsRun {
     tokens_out: 100,
     cost_usd: 0.01,
     finished_at: new Date('2026-01-01T00:00:10Z'),
+    duration_ms: 9_000,
     model_call_count: 1,
     intent: null,
     ...overrides,
   };
 }
 
-/** A run that never reached a model call: no tokens, no model call, no cost. */
+/** A run that never reached a model call: no tokens, no model call, no cost; an ended one was saved with 0 ms. */
 function notStarted(status: TotalsRun['status']): TotalsRun {
-  return run({ status, tokens_in: 0, tokens_out: 0, cost_usd: null, model_call_count: 0, finished_at: null });
+  const waiting = status === 'queued' || status === 'running';
+  return run({ status, tokens_in: 0, tokens_out: 0, cost_usd: null, model_call_count: 0, finished_at: null, duration_ms: waiting ? null : 0 });
 }
 
 describe('multiRunTotals when every run has ended (AC-20)', () => {
@@ -123,5 +125,34 @@ describe('multiRunTotals while a run is queued or running (AC-21)', () => {
     ]);
     // Only ended runs count while the multi-run is in progress.
     expect(totals.cost_usd).toBeCloseTo(0.01, 10);
+  });
+});
+
+describe('multiRunTotals after a running run is cancelled (AC-16, AC-21)', () => {
+  /** Cancelled while running: the row is cancelled, but its runner has not saved the in-flight call yet. */
+  const stillEnding = run({
+    status: 'cancelled', tokens_in: null, tokens_out: null, cost_usd: null, model_call_count: 0,
+    finished_at: new Date('2026-01-01T00:00:20Z'), duration_ms: null,
+  });
+
+  it('reports in progress with no wall time until the runner saves the cancelled run', () => {
+    const totals = multiRunTotals(LAUNCHED_AT, [run({ tokens_in: 1000, tokens_out: 100, cost_usd: 0.01 }), stillEnding]);
+    // The cancelled run's model call may still add tokens and cost, so the multi-run has not ended.
+    expect(totals).toMatchObject({ in_progress: true, wall_time_ms: null, tokens_in: 1000, tokens_out: 100, cost_partial: false });
+    expect(totals.cost_usd).toBeCloseTo(0.01, 10);
+  });
+
+  it('counts the cancelled run as ended once its runner saved its duration and usage', () => {
+    const saved = run({ status: 'cancelled', tokens_in: 100, tokens_out: 50, cost_usd: 0.001, finished_at: new Date('2026-01-01T00:00:30Z'), duration_ms: 25_000 });
+    const totals = multiRunTotals(LAUNCHED_AT, [run({ tokens_in: 1000, tokens_out: 100, cost_usd: 0.01 }), saved]);
+    // The saved call is in the totals, and the wall time ends at the runner's write.
+    expect(totals).toMatchObject({ in_progress: false, wall_time_ms: 30_000, tokens_in: 1100, tokens_out: 150 });
+    expect(totals.cost_usd).toBeCloseTo(0.011, 10);
+  });
+
+  it('counts a run cancelled before it started as ended at once', () => {
+    const totals = multiRunTotals(LAUNCHED_AT, [run(), { ...notStarted('cancelled'), finished_at: new Date('2026-01-01T00:00:05Z') }]);
+    // A queued run that was cancelled never calls a model, so it ends with the cancel.
+    expect(totals).toMatchObject({ in_progress: false, wall_time_ms: 10_000 });
   });
 });

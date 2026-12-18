@@ -10,6 +10,9 @@
 /** Saved when the API finds a run left `queued` or `running` by an earlier process. */
 export const INTERRUPTED_BY_RESTART = 'Interrupted by an API restart';
 
+/** Saved for a run the user cancelled. */
+export const CANCELLED_BY_USER = 'Cancelled by user';
+
 /** Saved for every run of a launch whose pull request diff could not be loaded. */
 export const FAILED_TO_LOAD_DIFF = 'Failed to load PR diff';
 

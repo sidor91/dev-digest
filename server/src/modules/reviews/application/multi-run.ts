@@ -230,6 +230,7 @@ function toView<F extends MultiRunFindingInput>(stored: StoredMultiRun<F>): Mult
     tokens_out: run.tokens_out,
     cost_usd: run.cost_usd,
     finished_at: run.finished_at,
+    duration_ms: run.duration_ms,
     model_call_count: run.model_call_count,
     intent: run.intent,
   })));

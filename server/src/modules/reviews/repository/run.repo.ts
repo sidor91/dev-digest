@@ -1,11 +1,11 @@
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Db } from '../../../db/client.js';
 import { parseContextAttachments } from '../../../db/rows.js';
 import * as t from '../../../db/schema.js';
 import type { RunCostSource, RunSummary, RunTrace } from '@devdigest/shared';
 import type { RunSkill, RunSkillSnapshot } from '../application/run-skill.js';
 import { RUN_CONCURRENCY } from '../constants.js';
-import { INTERRUPTED_BY_RESTART } from '../domain/failure-reason.js';
+import { CANCELLED_BY_USER, INTERRUPTED_BY_RESTART } from '../domain/failure-reason.js';
 import type { EnqueueReview, QueuedReviewRun } from '../application/intent-launch.js';
 import { combineAttachments, type RunContextAttachment, type SkillContextAttachments } from '../domain/project-context.js';
 
@@ -119,11 +119,24 @@ export async function deleteAgentRun(
   });
 }
 
-/** Mark a queued or running run as cancelled (no-op if it already finished). */
+/**
+ * Mark a queued or running run as cancelled (no-op if it already finished).
+ * A queued run never calls a model, so it gets its final 0 duration and tokens
+ * now. A running run keeps `duration_ms` null until its runner saves the usage
+ * of the model call that was out at the cancel; the multi-run read treats it
+ * as still ending until then.
+ */
 export async function cancelRunIfRunning(db: Db, runId: string): Promise<boolean> {
+  const wasQueued = sql`${t.agentRuns.status} = 'queued'`;
   const rows = await db
     .update(t.agentRuns)
-    .set({ status: 'cancelled', finishedAt: sql`now()` })
+    .set({
+      status: 'cancelled',
+      finishedAt: sql`now()`,
+      durationMs: sql`case when ${wasQueued} then 0 else ${t.agentRuns.durationMs} end`,
+      tokensIn: sql`case when ${wasQueued} then 0 else ${t.agentRuns.tokensIn} end`,
+      tokensOut: sql`case when ${wasQueued} then 0 else ${t.agentRuns.tokensOut} end`,
+    })
     .where(and(eq(t.agentRuns.id, runId), inArray(t.agentRuns.status, UNFINISHED)))
     .returning({ id: t.agentRuns.id });
   return rows.length > 0;
@@ -141,14 +154,26 @@ export async function claimQueuedRun(db: Db, runId: string): Promise<boolean> {
 }
 
 /** On boot: any run still 'queued' or 'running' is orphaned (its process died /
- *  restarted), so mark it failed. Prevents permanently stuck runs in the UI. */
+ *  restarted), so mark it failed. Prevents permanently stuck runs in the UI.
+ *  Also ends a cancelled run its dead runner never saved (see below). */
 export async function reapStaleRunningRuns(db: Db): Promise<number> {
   const rows = await db
     .update(t.agentRuns)
     .set({ status: 'failed', error: INTERRUPTED_BY_RESTART, finishedAt: sql`now()` })
     .where(inArray(t.agentRuns.status, UNFINISHED))
     .returning({ id: t.agentRuns.id });
-  return rows.length;
+  // A run cancelled while running whose process died before its runner saved
+  // it has no duration, so the multi-run read would show it ending forever.
+  // End it with the time it ran until the cancel; its usage stays unknown.
+  const cancelled = await db
+    .update(t.agentRuns)
+    .set({
+      durationMs: sql`greatest(0, round(extract(epoch from (${t.agentRuns.finishedAt} - ${t.agentRuns.ranAt})) * 1000))::int`,
+      error: sql`coalesce(${t.agentRuns.error}, ${CANCELLED_BY_USER})`,
+    })
+    .where(and(eq(t.agentRuns.status, 'cancelled'), isNull(t.agentRuns.durationMs)))
+    .returning({ id: t.agentRuns.id });
+  return rows.length + cancelled.length;
 }
 
 // ---- observability: agent_runs + run_traces -------------------------------

@@ -16,7 +16,7 @@ import { unavailableIntent, type IntentTraceData, type ModelCall } from './domai
 import { createPromptAssemblyReporter, promptLogModel, type WriteVerbosePromptLog } from './application/prompt-logging.js';
 import type { ReadProjectDocuments } from './application/project-context.js';
 import { selectWithinLimit, type ProjectContextSelection, type RunContextAttachment } from './domain/project-context.js';
-import { FAILED_TO_LOAD_DIFF, REVIEW_FAILED, failureReason } from './domain/failure-reason.js';
+import { CANCELLED_BY_USER, FAILED_TO_LOAD_DIFF, REVIEW_FAILED, failureReason } from './domain/failure-reason.js';
 import { removedFindings, type RemovedFinding } from './domain/removed-findings.js';
 
 /** Thrown by a run when the user cancels it mid-flight (before its next model call). */
@@ -289,7 +289,7 @@ export class ReviewRunExecutor {
   ): Promise<void> {
     const { agent, runId, skillsUsed } = job;
     const cancelled = this.container.runBus.isCancelled(runId);
-    const error = cancelled ? 'Cancelled by user' : REVIEW_FAILED;
+    const error = cancelled ? CANCELLED_BY_USER : REVIEW_FAILED;
     parentLog.forRun(runId, { agent: agent.name }).error(cancelled ? 'Run cancelled by user' : `Run failed: ${error}`);
     await this.repo
       .finishUnsuccessfulRun(runId, {
@@ -535,7 +535,7 @@ export class ReviewRunExecutor {
       // reason comes from a fixed list, never from the error's text (AC-72).
       const cancelled = err instanceof RunCancelledError || this.container.runBus.isCancelled(runId);
       const status = cancelled ? 'cancelled' : 'failed';
-      const msg = cancelled ? 'Cancelled by user' : failureReason(err);
+      const msg = cancelled ? CANCELLED_BY_USER : failureReason(err);
       runLog.error(cancelled ? 'Run cancelled by user' : `Run failed: ${msg}`);
       await this.repo
         .finishUnsuccessfulRun(runId, {

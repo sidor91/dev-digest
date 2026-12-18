@@ -507,6 +507,112 @@ d('multi-run launch, results read and latest (Testcontainers pg)', () => {
     }
   });
 
+  it('AC-16, AC-21: keeps a multi-run in progress after a running run is cancelled until its runner saves the in-flight call', async () => {
+    const [cancelled] = names('Cancelled mid-call');
+    const provider = scriptedProvider({}, { hold: true });
+    const app = await appWith(provider.llm);
+    const pr = await pull();
+    const created = await agents([cancelled!]);
+    try {
+      const launched = (await launch(app, pr.id, { agent_ids: created.map(({ id }) => id) })).json<MultiRunLaunchResponse>();
+      const runId = launched.runs[0]!.run_id;
+      await vi.waitFor(() => expect(provider.reviewCalls).toEqual([cancelled]));
+      expect((await app.inject({ method: 'POST', url: `/runs/${runId}/cancel` })).statusCode).toBe(200);
+      const during = (await readRun(app, launched.id)).json<MultiRunRead>();
+
+      // While the cancelled run's model call is still out, the multi-run is in progress with no wall time.
+      expect({ in_progress: during.in_progress, wall_time_ms: during.totals.wall_time_ms }).toEqual({ in_progress: true, wall_time_ms: null });
+
+      provider.releaseAll();
+      const after = await readEnded(app, launched.id);
+      const [row] = await db.select().from(t.agentRuns).where(eq(t.agentRuns.id, runId));
+      const [multi] = await db.select().from(t.multiAgentRuns).where(eq(t.multiAgentRuns.id, launched.id));
+
+      // Once the runner saves it, the cancelled column carries the returned call's tokens and cost.
+      expect(after.columns.map(({ status, tokens_in, tokens_out, cost_usd }) => ({ status, tokens_in, tokens_out, cost_usd }))).toEqual([
+        { status: 'cancelled', tokens_in: 100, tokens_out: 50, cost_usd: row!.costUsd },
+      ]);
+      expect(row!.costUsd).toBeGreaterThan(0);
+      // The totals include that call, and the wall time ends at the runner's write.
+      expect(after.totals).toMatchObject({
+        tokens_in: 100,
+        tokens_out: 50,
+        cost_usd: expect.closeTo(row!.costUsd!, 10),
+        wall_time_ms: row!.finishedAt!.getTime() - multi!.ranAt.getTime(),
+      });
+    } finally {
+      provider.releaseAll();
+      await waitForPrRuns(db, pr.id, { expected: 1 });
+      await app.close();
+    }
+  });
+
+  it('AC-15, AC-21: saves a queued run cancelled before it started as ended at once, with no model call', async () => {
+    const provider = scriptedProvider({}, { hold: true });
+    const app = await appWith(provider.llm);
+    const pr = await pull();
+    const created = await agents(names('Slot A', 'Slot B', 'Slot C', 'Slot D', 'Waiting'));
+    try {
+      const launched = (await launch(app, pr.id, { agent_ids: created.map(({ id }) => id) })).json<MultiRunLaunchResponse>();
+      const queued = launched.runs[4]!;
+      expect(queued.status).toBe('queued');
+      await vi.waitFor(() => expect(provider.reviewCalls).toHaveLength(4));
+      expect((await app.inject({ method: 'POST', url: `/runs/${queued.run_id}/cancel` })).statusCode).toBe(200);
+      const during = (await readRun(app, launched.id)).json<MultiRunRead>();
+
+      // The cancelled queued run reads as ended with the cancel: no duration to wait for, no tokens, no cost.
+      expect(during.columns[4]).toMatchObject({ status: 'cancelled', duration_ms: 0, tokens_in: 0, tokens_out: 0, cost_usd: null });
+
+      provider.releaseAll();
+      const after = await readEnded(app, launched.id);
+      // Its review never called a model, and its column keeps the values saved at the cancel.
+      expect(provider.reviewCalls).toHaveLength(4);
+      expect(after.columns[4]).toMatchObject({ status: 'cancelled', duration_ms: 0, tokens_in: 0, tokens_out: 0, cost_usd: null });
+    } finally {
+      provider.releaseAll();
+      await waitForPrRuns(db, pr.id, { expected: 5 });
+      await app.close();
+    }
+  });
+
+  it('AC-17, AC-21: ends a cancelled run at the next API start when its runner died before saving it', async () => {
+    const [orphan] = names('Cancelled then restarted');
+    const provider = scriptedProvider({}, { hold: true });
+    const app = await appWith(provider.llm);
+    let restarted: App | undefined;
+    const pr = await pull();
+    const created = await agents([orphan!]);
+    try {
+      const launched = (await launch(app, pr.id, { agent_ids: created.map(({ id }) => id) })).json<MultiRunLaunchResponse>();
+      const runId = launched.runs[0]!.run_id;
+      await vi.waitFor(() => expect(provider.reviewCalls).toEqual([orphan]));
+      expect((await app.inject({ method: 'POST', url: `/runs/${runId}/cancel` })).statusCode).toBe(200);
+      // A new API process starts on the same database while the old runner never saved the cancelled run.
+      restarted = await appWith();
+      const read = (await readRun(restarted, launched.id)).json<MultiRunRead>();
+      const [row] = await db.select().from(t.agentRuns).where(eq(t.agentRuns.id, runId));
+      const [multi] = await db.select().from(t.multiAgentRuns).where(eq(t.multiAgentRuns.id, launched.id));
+
+      // The multi-run is no longer in progress, and its wall time ends at the cancel.
+      expect({ in_progress: read.in_progress, wall_time_ms: read.totals.wall_time_ms }).toEqual({
+        in_progress: false, wall_time_ms: row!.finishedAt!.getTime() - multi!.ranAt.getTime(),
+      });
+      // The run stays cancelled with the time it ran until the cancel, and no usage is invented for it.
+      expect(read.columns).toMatchObject([{
+        status: 'cancelled', error: 'Cancelled by user', tokens_in: null, tokens_out: null, cost_usd: null,
+        duration_ms: row!.finishedAt!.getTime() - row!.ranAt!.getTime(),
+      }]);
+    } finally {
+      provider.releaseAll();
+      await vi.waitFor(async () => {
+        const [row] = await db.select().from(t.agentRuns).where(eq(t.agentRuns.prId, pr.id));
+        expect(row!.tokensIn).toBe(100);
+      }, { timeout: 10_000, interval: 50 });
+      await restarted?.close();
+      await app.close();
+    }
+  });
+
   it('AC-19: answers 404 for an unknown id, a non-UUID id and a multi-run of another workspace', async () => {
     const app = await appWith();
     const foreignPr = await pull(otherWorkspaceId);

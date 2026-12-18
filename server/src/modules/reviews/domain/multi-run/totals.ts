@@ -9,6 +9,12 @@ export interface TotalsRun {
   cost_usd: number | null;
   /** When the run reached a terminal status. */
   finished_at: Date | null;
+  /**
+   * Set by the runner when it saves the run's result and usage. A run
+   * cancelled while running has none until its runner saves the in-flight
+   * model call; a run cancelled while queued gets 0 with the cancel.
+   */
+  duration_ms: number | null;
   /** Number of `model_calls` entries in the run's trace. */
   model_call_count: number;
   /** The trace's PR Intent usage, when the trace has one. */
@@ -26,7 +32,13 @@ export interface MultiRunTotals {
   cost_partial: boolean;
 }
 
+/**
+ * A cancelled run without a duration is still ending: its runner has not yet
+ * saved the tokens and cost of the model call that was out at the cancel
+ * (AC-16), so counting it would fix totals that leave that call out.
+ */
 function isEnded(run: TotalsRun): boolean {
+  if (run.status === 'cancelled') return run.duration_ms !== null;
   return run.status !== 'queued' && run.status !== 'running';
 }
 
@@ -48,8 +60,8 @@ function wallTimeMs(launchedAt: Date, runs: readonly TotalsRun[]): number | null
 }
 
 /**
- * Totals over the ended runs. While any run is queued or running the
- * multi-run is in progress and has no wall time (AC-21).
+ * Totals over the ended runs. While any run is queued, running, or cancelled
+ * but still ending, the multi-run is in progress and has no wall time (AC-21).
  */
 export function multiRunTotals(launchedAt: Date, runs: readonly TotalsRun[]): MultiRunTotals {
   const ended = runs.filter(isEnded);
