@@ -172,11 +172,15 @@ users need.
   number, head commit SHA, repository, and the "Post results as" choice to its
   steps only through environment variables, and has no `${{ … }}` expression
   inside any `run` script. (Source: US-6, G-2. Verify: unit.)
-- AC-16: The system shall generate a workflow that, after the review step and
-  even when that step fails, writes `devdigest-run.json` with the commit SHA,
-  repository, and pull request number from the GitHub event, and uploads it
-  together with the runner's `devdigest-result.json` as the artifact
-  `devdigest-result`. (Source: US-5, G-4. Verify: unit.)
+- AC-16: The system shall generate a workflow that, when the pull request's
+  base commit contains the installed DevDigest configuration (`.devdigest/`
+  with the manifest and `runner/index.js`, restored from the base commit as in
+  AC-63), after the review step and even when that step fails, writes
+  `devdigest-run.json` with the commit SHA, repository, and pull request
+  number from the GitHub event, and uploads it together with the runner's
+  `devdigest-result.json` as the artifact `devdigest-result`. When the base
+  commit has no installed configuration, the job skips the review and the
+  upload (AC-66). (Source: US-5, G-4. Verify: unit.)
 - AC-17: The system shall generate a workflow whose review job has the fixed
   name `DevDigest Review`, and shall show that name in the wizard as the check
   to make required. (Source: US-5, G-3. Verify: unit.)
@@ -341,8 +345,9 @@ users need.
 
 - AC-51: The agent page shall have a CI tab. (Source: US-4. Verify: unit.)
 - AC-52: The CI tab shall show "Active in N repos", where N is the number of
-  the agent's installations with at least one collected run. (Source: US-4.
-  Verify: integration.)
+  the agent's installations with at least one collected run that finished a
+  review, that is, a run whose verdict is not `running` and not `error` with
+  the reason "artifact missing". (Source: US-4. Verify: integration.)
 - AC-53: The CI tab shall list each installation of the agent with the
   repository, the target GitHub Actions, the state `pending` or `active`, the
   verdict and time of its last collected run, the installed config version,
