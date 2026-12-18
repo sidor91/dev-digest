@@ -44,7 +44,8 @@
       "title": "Multi-agent review not found",
       "body": "It does not exist, or it was deleted with its pull request."
     },
-    "loadError": "Could not load the multi-agent review"
+    "loadError": "Could not load the multi-agent review",
+    "refreshError": "Could not refresh the results. Retrying…"
   },
   "conflicts": {
     "title": "Where agents disagree",

@@ -26,14 +26,16 @@ export function ResultsPage({ id }: { id: string }) {
   const { data: run, isLoading, error, refetch } = useMultiRun(id);
 
   if (isLoading) return <Skeleton height={320} />;
+  // A failed background refetch keeps the previous data: stay on the loaded page and only note it.
+  if (run) return <LoadedResults run={run} refreshFailed={error !== null} />;
   if (error instanceof ApiError && error.status === 404) {
     return <EmptyState icon="Search" title={t("notFound.title")} body={t("notFound.body")} />;
   }
-  if (error || !run) return <ErrorState title={t("loadError")} onRetry={() => void refetch()} />;
-  return <LoadedResults run={run} />;
+  return <ErrorState title={t("loadError")} onRetry={() => void refetch()} />;
 }
 
-function LoadedResults({ run }: { run: MultiRunRead }) {
+function LoadedResults({ run, refreshFailed }: { run: MultiRunRead; refreshFailed: boolean }) {
+  const t = useTranslations("runs.results");
   const [mode, setMode] = useViewMode();
   const [traceRunId, setTraceRunId] = React.useState<string | null>(null);
   const cancel = useCancelRuns(run.id);
@@ -53,6 +55,11 @@ function LoadedResults({ run }: { run: MultiRunRead }) {
         onCancelAll={hasActiveRun(run.columns) ? () => cancelRuns(run.columns) : undefined}
         cancelling={cancel.isPending}
       />
+      {refreshFailed && (
+        <p role="status" className={styles.refreshNote}>
+          {t("refreshError")}
+        </p>
+      )}
       <ModeContent
         mode={mode}
         run={run}

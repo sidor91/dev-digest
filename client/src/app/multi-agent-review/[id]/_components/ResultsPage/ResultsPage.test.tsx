@@ -40,6 +40,8 @@ interface ApiStub {
   /** Successive answers of `GET /multi-agent-runs/mr1`; the last one repeats. */
   reads?: MultiRunRead[];
   readStatus?: number;
+  /** Reads past this count answer 500, as a failed background poll does. */
+  failReadsAfter?: number;
   /** Status of `POST /findings/:id/:action`. */
   actionStatus?: number;
   /** Findings whose action answers 404 while the others succeed. */
@@ -49,6 +51,7 @@ interface ApiStub {
 function stubApi({
   reads = [multiRun()],
   readStatus = 200,
+  failReadsAfter = Infinity,
   actionStatus = 200,
   failFindings = [],
 }: ApiStub = {}) {
@@ -61,6 +64,13 @@ function stubApi({
           {
             status: readStatus,
           },
+        );
+      }
+      if (readCount >= failReadsAfter) {
+        readCount += 1;
+        return Response.json(
+          { error: { code: "internal_error", message: "Boom" } },
+          { status: 500 },
         );
       }
       const read = reads[Math.min(readCount, reads.length - 1)]!;
@@ -393,6 +403,37 @@ describe("ResultsPage read states", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Could not load the multi-agent review");
     expect(within(alert).getByRole("button", { name: /Retry/ })).toBeInTheDocument();
+  });
+
+  it("keeps the loaded page, its tab and its trace drawer when a background refresh fails", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    localStorage.setItem(VIEW_MODE_STORAGE_KEY, "tabs");
+    stubApi({
+      reads: [
+        multiRun({
+          in_progress: true,
+          columns: [column("r1", "Security", { status: "running", score: null })],
+        }),
+      ],
+      failReadsAfter: 1,
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole("tab", { name: /^Security/ }));
+    fireEvent.click(screen.getByRole("button", { name: "View trace" }));
+    await screen.findByRole("dialog");
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_000);
+    });
+
+    // The note says the refresh failed and will be retried.
+    expect(await screen.findByText("Could not refresh the results. Retrying…")).toBeVisible();
+    // The failed poll does not replace the loaded page with the load error.
+    expect(screen.queryByText("Could not load the multi-agent review")).toBeNull();
+    expect(screen.getByRole("banner", { name: "Multi-Agent Review" })).toBeInTheDocument();
+    // The selected agent tab and the open trace drawer stay.
+    expect(screen.getByRole("tab", { name: /^Security/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("dialog")).toHaveTextContent("Agent run · Security");
   });
 });
 

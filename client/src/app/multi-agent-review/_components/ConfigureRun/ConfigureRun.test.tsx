@@ -80,14 +80,17 @@ const AGENTS = [
 interface ApiStub {
   pulls?: PrMeta[];
   agents?: AgentListItem[];
+  launch?: () => Response | Promise<Response>;
 }
 
-function stubApi({ pulls = PULLS, agents = AGENTS }: ApiStub = {}) {
+function stubApi({ pulls = PULLS, agents = AGENTS, launch }: ApiStub = {}) {
   const fetch = vi.fn(async (url: string, _init?: RequestInit) => {
     if (url.endsWith("/repos/r1/pulls")) return Response.json(pulls);
     if (url.endsWith("/agents")) return Response.json(agents);
     if (url.endsWith("/pulls/pr1/multi-agent-run")) {
-      return Response.json({ id: "mr1", pr_id: "pr1", runs: [] }, { status: 201 });
+      return launch
+        ? launch()
+        : Response.json({ id: "mr1", pr_id: "pr1", runs: [] }, { status: 201 });
     }
     return Response.json({ error: { message: `unexpected ${url}` } }, { status: 500 });
   });
@@ -237,6 +240,51 @@ describe("ConfigureRun", () => {
     // Checked agents go in the order of the agent list.
     expect(JSON.parse(String(launch?.[1]?.body))).toEqual({ agent_ids: ["a1", "a2"] });
     expect(fetch.mock.calls.filter(([url]) => url.endsWith("/multi-agent-run"))).toHaveLength(1);
+  });
+
+  it("keeps the run button disabled and starts no second multi-run while the results page loads", async () => {
+    // `router.push` is a no-op here: the App Router transition to the results page is still running.
+    const fetch = stubApi();
+    renderPage();
+    await pickPull(/#482/);
+    await screen.findByRole("checkbox", { name: /Security/ });
+
+    fireEvent.click(screen.getByRole("button", { name: "Run multi-agent review (2)" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/multi-agent-review/mr1"));
+    const run = screen.getByRole("button", { name: "Run multi-agent review (2)" });
+    await waitFor(() => expect(run).toBeDisabled());
+    fireEvent.click(run);
+
+    // After the launch succeeded the button stays disabled until the page unmounts.
+    expect(run).toBeDisabled();
+    // A second click starts no second paid multi-run.
+    expect(fetch.mock.calls.filter(([url]) => url.endsWith("/multi-agent-run"))).toHaveLength(1);
+  });
+
+  it("lets the user retry after a failed launch", async () => {
+    let attempts = 0;
+    const fetch = stubApi({
+      launch: () => {
+        attempts += 1;
+        return attempts === 1
+          ? Response.json(
+              { error: { code: "internal_error", message: "Try later" } },
+              { status: 500 },
+            )
+          : Response.json({ id: "mr1", pr_id: "pr1", runs: [] }, { status: 201 });
+      },
+    });
+    renderPage();
+    await pickPull(/#482/);
+    await screen.findByRole("checkbox", { name: /Security/ });
+
+    fireEvent.click(screen.getByRole("button", { name: "Run multi-agent review (2)" }));
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: "Run multi-agent review (2)" }));
+
+    // The retry after a failure starts the multi-run and opens its results page.
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/multi-agent-review/mr1"));
+    expect(fetch.mock.calls.filter(([url]) => url.endsWith("/multi-agent-run"))).toHaveLength(2);
   });
 
   it("shows an empty state with a link to Pull Requests and a disabled run button when there are no pull requests (AC-41)", async () => {

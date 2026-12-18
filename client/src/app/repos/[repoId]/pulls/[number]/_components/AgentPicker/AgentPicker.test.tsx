@@ -212,6 +212,51 @@ describe("AgentPicker", () => {
     expect(launchCalls(fetch)[0]![1]!.method).toBe("POST");
   });
 
+  it("keeps the run button busy and starts no second multi-run while the results page loads", async () => {
+    // `router.push` is a no-op here: the App Router transition to the results page is still running.
+    const fetch = stubApi();
+    renderPicker();
+    const dialog = await openPicker();
+    await within(dialog).findByRole("checkbox", { name: /Security Reviewer/ });
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Run multi-agent review (2)" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/multi-agent-review/mr1"));
+    const run = within(dialog).getByRole("button", { name: "Run multi-agent review (2)" });
+    await waitFor(() => expect(run).toBeDisabled());
+    fireEvent.click(run);
+
+    // After the launch succeeded the button stays disabled until the page unmounts.
+    expect(run).toBeDisabled();
+    // A second click starts no second paid multi-run.
+    expect(launchCalls(fetch)).toHaveLength(1);
+  });
+
+  it("lets the user retry after a failed launch", async () => {
+    let attempts = 0;
+    const fetch = stubApi({
+      launch: () => {
+        attempts += 1;
+        return attempts === 1
+          ? Response.json(
+              { error: { code: "internal_error", message: "Try later" } },
+              { status: 500 },
+            )
+          : Response.json({ id: "mr1", pr_id: "pr1", runs: [] }, { status: 201 });
+      },
+    });
+    renderPicker();
+    const dialog = await openPicker();
+    await within(dialog).findByRole("checkbox", { name: /Security Reviewer/ });
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Run multi-agent review (2)" }));
+    await within(dialog).findByRole("alert");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Run multi-agent review (2)" }));
+
+    // The retry after a failure starts the multi-run and opens its results page.
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/multi-agent-review/mr1"));
+    expect(launchCalls(fetch)).toHaveLength(2);
+  });
+
   it("shows why a launch failed and stays on the page", async () => {
     const fetch = stubApi({
       launch: () =>
