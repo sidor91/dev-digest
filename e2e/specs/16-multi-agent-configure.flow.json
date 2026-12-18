@@ -1,0 +1,26 @@
+{
+  "name": "Multi-Agent Review sidebar item opens Configure run with no pull request picked",
+  "description": "From the studio root, opens the sidebar item 'Multi-Agent Review' (GLOBAL group) and checks that it opens the Configure run page at /multi-agent-review and is marked active, while the neighbouring 'Eval Dashboard' item is not (SPEC-2026-12-17-multi-agent-review AC-35; the active marker has no aria attribute, so the check reads the computed font weight the NavItem sets for the active item, 600 against 500). Checks step 1 'Pull request' with its picker and step 2 'Agents to run' (AC-36). With no pull request picked it checks that step 2 shows 'Pick a pull request first' and that the run button 'Run multi-agent review (N)' is disabled (AC-37). Never picks a pull request and never presses the run button, so no multi-run starts and no model call happens (hence no needsKeylessApi). It starts with a 62-second pause: flows 01-15 send many API requests per minute and the API allows 120 per minute per client (server/src/app.ts; e2e INSIGHTS 2026-12-14), and this flow loads the pull request list and the agents right after flow 15. Results-page marking (AC-35 second half) is covered by component tests and the results page has no seeded multi-run to open.",
+  "steps": [
+    { "cmd": ["wait", "31000"], "label": "pause so the API's 120-requests-per-minute window of the earlier flows expires (first half)" },
+    { "cmd": ["wait", "31000"], "label": "pause so the API's 120-requests-per-minute window of the earlier flows expires (second half)" },
+    { "cmd": ["open", "{BASE}/"], "label": "load the studio" },
+    { "cmd": ["wait", "--url", "**/pulls"], "label": "root redirects to the seeded repo's PRs" },
+    { "cmd": ["wait", "--text", "#482"], "label": "the active repo has loaded" },
+    { "cmd": ["eval", "String(document.querySelector(\"a[href='/multi-agent-review']\") !== null)"], "assert": { "stdoutIncludes": "true" }, "label": "the sidebar has the Multi-Agent Review link to /multi-agent-review" },
+    { "cmd": ["eval", "String(document.querySelector(\"a[href='/multi-agent-review']\").firstElementChild.style.fontWeight === '500')"], "assert": { "stdoutIncludes": "true" }, "label": "off the page, the sidebar item is not marked active" },
+    { "cmd": ["find", "role", "link", "click", "--name", "Multi-Agent Review", "--exact"], "label": "open Multi-Agent Review from the sidebar" },
+    { "cmd": ["wait", "--url", "**/multi-agent-review"], "label": "the Configure run route is reached" },
+    { "cmd": ["wait", "--load", "networkidle"], "label": "the pull request and agent fetches settle" },
+    { "cmd": ["find", "role", "heading", "hover", "--name", "Run a Multi-Agent Review", "--exact"], "label": "the Configure run page shows its title" },
+    { "cmd": ["eval", "String(document.querySelector(\"a[href='/multi-agent-review']\").firstElementChild.style.fontWeight === '600')"], "assert": { "stdoutIncludes": "true" }, "label": "the Multi-Agent Review sidebar item is marked active (bold)" },
+    { "cmd": ["eval", "String(document.querySelector(\"a[href='/evals']\").firstElementChild.style.fontWeight === '500')"], "assert": { "stdoutIncludes": "true" }, "label": "the Eval Dashboard sidebar item next to it is not marked active" },
+    { "cmd": ["find", "role", "heading", "hover", "--name", "Pull request", "--exact"], "label": "step 1 'Pull request' is shown" },
+    { "cmd": ["wait", "--text", "Select a pull request"], "label": "step 1 offers the pull request picker, with none picked" },
+    { "cmd": ["find", "role", "heading", "hover", "--name", "Agents to run", "--exact"], "label": "step 2 'Agents to run' is shown" },
+    { "cmd": ["wait", "--text", "Pick a pull request first"], "label": "step 2 asks to pick a pull request first" },
+    { "cmd": ["eval", "String(document.querySelectorAll(\"input[type='checkbox']\").length === 0)"], "assert": { "stdoutIncludes": "true" }, "label": "no agent card is listed before a pull request is picked" },
+    { "cmd": ["eval", "String([...document.querySelectorAll('button')].filter((b) => b.textContent.trim().startsWith('Run multi-agent review')).length === 1)"], "assert": { "stdoutIncludes": "true" }, "label": "the page has exactly one 'Run multi-agent review (N)' button" },
+    { "cmd": ["eval", "String([...document.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith('Run multi-agent review')).disabled === true)"], "assert": { "stdoutIncludes": "true" }, "label": "the run button is disabled while no pull request is picked" }
+  ]
+}
