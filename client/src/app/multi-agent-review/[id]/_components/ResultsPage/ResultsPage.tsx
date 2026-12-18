@@ -12,6 +12,7 @@ import { ApiError } from "@/lib/api";
 import { useCancelRuns, useMultiRun } from "@/lib/hooks/multi-run";
 import { isActiveRunStatus } from "@/lib/hooks/reviews";
 import { ColumnsView } from "../ColumnsView/ColumnsView";
+import { TabsView, type TabsViewProps } from "../TabsView/TabsView";
 import { hasActiveRun, type ViewMode } from "../helpers";
 import { ResultsHeader } from "./ResultsHeader";
 import { useFindingActions } from "./useFindingActions";
@@ -57,6 +58,7 @@ function LoadedResults({ run }: { run: MultiRunRead }) {
         onOpenTrace={(column) => setTraceRunId(column.run_id)}
         onCancel={(column) => cancelRuns([column])}
         onFindingAction={(findingId, action) => void findingActions.act([findingId], action)}
+        onClusterAction={findingActions.act}
       />
       {traceColumn && (
         <RunTraceDrawer
@@ -73,11 +75,9 @@ function LoadedResults({ run }: { run: MultiRunRead }) {
   );
 }
 
-type ModeContentProps = React.ComponentProps<typeof ColumnsView> & { mode: ViewMode };
+type ModeContentProps = TabsViewProps & { mode: ViewMode };
 
-function ModeContent({ mode, ...columnsProps }: ModeContentProps) {
-  const t = useTranslations("runs.results");
+function ModeContent({ mode, onClusterAction, ...columnsProps }: ModeContentProps) {
   if (mode === "columns") return <ColumnsView {...columnsProps} />;
-  // Tabs slot: T15 replaces this placeholder with the Tabs view (All findings and agent tabs).
-  return <p className={styles.placeholder}>{t("tabsPending")}</p>;
+  return <TabsView {...columnsProps} onClusterAction={onClusterAction} />;
 }

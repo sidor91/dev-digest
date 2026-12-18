@@ -69,3 +69,53 @@ export function failureReasonOf(column: MultiRunColumn, fallback: string): strin
 export function hasActiveRun(columns: MultiRunColumn[]): boolean {
   return columns.some((column) => isActiveRunStatus(column.status));
 }
+
+/** The action saved on one finding: Accept, Dismiss, or none yet ("open"). */
+export type FindingActionStatus = "accepted" | "dismissed" | "open";
+
+/** AC-55 and AC-57: the status of a cluster from its originals, "mixed" when they differ. */
+export interface ClusterStatus {
+  status: FindingActionStatus | "mixed";
+  counts: Record<FindingActionStatus, number>;
+}
+
+export function findingActionStatus(
+  finding: Pick<MultiRunFinding, "accepted_at" | "dismissed_at">,
+): FindingActionStatus {
+  if (finding.accepted_at != null) return "accepted";
+  if (finding.dismissed_at != null) return "dismissed";
+  return "open";
+}
+
+export function clusterStatus(
+  findings: Pick<MultiRunFinding, "accepted_at" | "dismissed_at">[],
+): ClusterStatus {
+  const counts: Record<FindingActionStatus, number> = { accepted: 0, dismissed: 0, open: 0 };
+  for (const finding of findings) counts[findingActionStatus(finding)] += 1;
+  const present = (Object.keys(counts) as FindingActionStatus[]).filter((key) => counts[key] > 0);
+  const status = present.length > 1 ? "mixed" : (present[0] ?? "open");
+  return { status, counts };
+}
+
+/** One author chip of a cluster: an agent run with a finding in it. */
+export interface ClusterAgent {
+  runId: string;
+  name: string;
+}
+
+/** AC-53: one chip per agent run with a finding in the cluster, in the multi-run (column) order;
+    two findings of one agent give one chip. */
+export function clusterAgents(
+  cluster: Pick<MultiRunCluster, "findings">,
+  columns: Pick<MultiRunColumn, "run_id" | "agent_name">[],
+): ClusterAgent[] {
+  const authorRuns = new Set(cluster.findings.map((finding) => finding.run_id));
+  return columns
+    .filter((column) => authorRuns.has(column.run_id))
+    .map((column) => ({ runId: column.run_id, name: column.agent_name }));
+}
+
+/** AC-47 and AC-52: a run's score, shown once the run is `done`; null before or without one. */
+export function doneScore(column: Pick<MultiRunColumn, "status" | "score">): number | null {
+  return column.status === "done" ? column.score : null;
+}

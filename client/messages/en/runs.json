@@ -40,7 +40,6 @@
       "tabs": "Tabs"
     },
     "noColumns": "No findings",
-    "tabsPending": "The Tabs view is not available yet.",
     "notFound": {
       "title": "Multi-agent review not found",
       "body": "It does not exist, or it was deleted with its pull request."
@@ -54,7 +53,31 @@
     "didNotFlag": "did not flag"
   },
   "tabs": {
-    "noSummary": "No summary."
+    "label": "Results by agent",
+    "allFindings": "All findings ({count, plural, one {# cluster} other {# clusters}})",
+    "noSummary": "No summary.",
+    "findings": "Findings"
+  },
+  "allFindings": {
+    "empty": "No findings",
+    "agents": "Agents",
+    "originals": "Original findings",
+    "location": "{file}:{lines}",
+    "accept": "Accept",
+    "dismiss": "Dismiss",
+    "status": {
+      "accepted": "Accepted",
+      "dismissed": "Dismissed",
+      "open": "Open"
+    },
+    "mixed": "Mixed: {counts}",
+    "count": {
+      "accepted": "{count} accepted",
+      "dismissed": "{count} dismissed",
+      "open": "{count} open"
+    },
+    "suggestedFix": "Suggested fix",
+    "partialFailure": "The action failed for {failed} of {total} findings."
   },
   "trace": {
     "configuration": "Configuration",

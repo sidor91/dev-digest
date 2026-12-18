@@ -98,9 +98,3 @@
   color: var(--text-primary);
   font-weight: 600;
 }
-
-.placeholder {
-  padding: 40px 16px;
-  text-align: center;
-  color: var(--text-muted);
-}

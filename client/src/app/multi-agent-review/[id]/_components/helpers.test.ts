@@ -3,7 +3,11 @@ import { cluster, column, finding } from "./fixtures";
 import {
   VIEW_MODE_STORAGE_KEY,
   alsoFoundBy,
+  clusterAgents,
+  clusterStatus,
+  doneScore,
   failureReasonOf,
+  findingActionStatus,
   formatRunDuration,
   hasActiveRun,
   readViewMode,
@@ -163,4 +167,84 @@ describe("hasActiveRun (AC-46, AC-70)", () => {
     // A multi-run whose runs were all deleted has nothing to cancel.
     expect(hasActiveRun([])).toBe(false);
   });
+});
+
+const ACCEPTED = { accepted_at: "2026-12-18T10:05:00.000Z", dismissed_at: null };
+const DISMISSED = { accepted_at: null, dismissed_at: "2026-12-18T10:05:00.000Z" };
+const OPEN = { accepted_at: null, dismissed_at: null };
+
+describe("findingActionStatus (AC-55)", () => {
+  it.each([
+    ["accepted", ACCEPTED],
+    ["dismissed", DISMISSED],
+    ["open", OPEN],
+  ] as const)("reads %s from the saved timestamps", (status, saved) => {
+    // A finding's status is the action saved on it, or open when none is.
+    expect(findingActionStatus(saved)).toBe(status);
+  });
+});
+
+describe("clusterStatus (AC-55, AC-57)", () => {
+  it.each([
+    ["accepted", [ACCEPTED, ACCEPTED], { accepted: 2, dismissed: 0, open: 0 }],
+    ["dismissed", [DISMISSED], { accepted: 0, dismissed: 1, open: 0 }],
+    ["open", [OPEN, OPEN], { accepted: 0, dismissed: 0, open: 2 }],
+  ] as const)("is %s when every original has that status", (status, originals, counts) => {
+    // Originals that all share one status give the cluster that status.
+    expect(clusterStatus([...originals])).toEqual({ status, counts });
+  });
+
+  it.each([
+    [[ACCEPTED, OPEN], { accepted: 1, dismissed: 0, open: 1 }],
+    [[ACCEPTED, DISMISSED], { accepted: 1, dismissed: 1, open: 0 }],
+    [[DISMISSED, OPEN, OPEN, ACCEPTED], { accepted: 1, dismissed: 1, open: 2 }],
+  ])("is mixed with the count per status for %j", (originals, counts) => {
+    // Originals with different statuses make the cluster mixed, with a count per status.
+    expect(clusterStatus(originals)).toEqual({ status: "mixed", counts });
+  });
+});
+
+describe("clusterAgents (AC-53)", () => {
+  const columns = [column("r1", "Security"), column("r2", "Performance"), column("r3", "Style")];
+
+  it("gives one chip per agent with a finding, in the multi-run order", () => {
+    const c = cluster("f1", [finding("f3", "r3"), finding("f1", "r1")]);
+    // Each agent with a finding gets a chip, ordered as the columns are.
+    expect(clusterAgents(c, columns)).toEqual([
+      { runId: "r1", name: "Security" },
+      { runId: "r3", name: "Style" },
+    ]);
+  });
+
+  it("gives one chip for two findings of the same agent", () => {
+    const c = cluster("f1", [finding("f1", "r2"), finding("f2", "r2")]);
+    // Two findings of one agent in a cluster give that agent a single chip.
+    expect(clusterAgents(c, columns)).toEqual([{ runId: "r2", name: "Performance" }]);
+  });
+
+  it("leaves out agents with no finding in the cluster", () => {
+    const c = cluster("f1", [finding("f1", "r2")]);
+    // An agent of the multi-run without a finding here gets no chip.
+    expect(clusterAgents(c, columns).map((agent) => agent.name)).toEqual(["Performance"]);
+  });
+});
+
+describe("doneScore (AC-47, AC-52)", () => {
+  it("shows the score of a done run", () => {
+    // A done run shows its score.
+    expect(doneScore(column("r1", "A", { status: "done", score: 64 }))).toBe(64);
+  });
+
+  it("shows no score for a done run without one", () => {
+    // A done run the server saved no score for shows none.
+    expect(doneScore(column("r1", "A", { status: "done", score: null }))).toBeNull();
+  });
+
+  it.each(["queued", "running", "failed", "cancelled"] as const)(
+    "shows no score for a %s run",
+    (status) => {
+      // Only a done run shows a score, even when another status carries one.
+      expect(doneScore(column("r1", "A", { status, score: 50 }))).toBeNull();
+    },
+  );
 });

@@ -9,6 +9,12 @@ import { cluster, column, finding, multiRun } from "../fixtures";
 import { VIEW_MODE_STORAGE_KEY } from "../helpers";
 import { ResultsPage } from "./ResultsPage";
 
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  useRouter: () => router,
+}));
+
 /** Server-sent events stand-in: records which run streams the drawer opened. */
 class FakeEventSource {
   static urls: string[] = [];
@@ -27,6 +33,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   localStorage.clear();
   FakeEventSource.urls = [];
+  vi.clearAllMocks();
 });
 
 interface ApiStub {
@@ -35,9 +42,16 @@ interface ApiStub {
   readStatus?: number;
   /** Status of `POST /findings/:id/:action`. */
   actionStatus?: number;
+  /** Findings whose action answers 404 while the others succeed. */
+  failFindings?: string[];
 }
 
-function stubApi({ reads = [multiRun()], readStatus = 200, actionStatus = 200 }: ApiStub = {}) {
+function stubApi({
+  reads = [multiRun()],
+  readStatus = 200,
+  actionStatus = 200,
+  failFindings = [],
+}: ApiStub = {}) {
   let readCount = 0;
   const fetch = vi.fn(async (url: string, _init?: RequestInit) => {
     if (url.endsWith("/multi-agent-runs/mr1")) {
@@ -58,14 +72,11 @@ function stubApi({ reads = [multiRun()], readStatus = 200, actionStatus = 200 }:
       return Response.json({ error: { code: "not_found", message: "No trace" } }, { status: 404 });
     }
     if (/\/findings\/[^/]+\/(accept|dismiss)$/.test(url)) {
-      return actionStatus === 200
+      const failed = failFindings.some((id) => url.includes(`/findings/${id}/`));
+      const status = failed ? 404 : actionStatus;
+      return status === 200
         ? Response.json({ finding: {} })
-        : Response.json(
-            { error: { code: "not_found", message: "Finding not found" } },
-            {
-              status: actionStatus,
-            },
-          );
+        : Response.json({ error: { code: "not_found", message: "Finding not found" } }, { status });
     }
     if (url.includes("/reviews")) return Response.json([]);
     return Response.json({ error: { message: `unexpected ${url}` } }, { status: 500 });
@@ -382,5 +393,201 @@ describe("ResultsPage read states", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Could not load the multi-agent review");
     expect(within(alert).getByRole("button", { name: /Retry/ })).toBeInTheDocument();
+  });
+});
+
+const SAVED = "2026-12-18T10:05:00.000Z";
+
+describe("ResultsPage Tabs mode cluster actions (AC-55, AC-56, AC-57)", () => {
+  const takes = [
+    { run_id: "r1", agent_id: "agent-r1", agent_name: "Security", take: "WARNING" as const },
+    { run_id: "r2", agent_id: "agent-r2", agent_name: "Performance", take: "WARNING" as const },
+  ];
+  const TITLE = "Retry-After header omitted";
+
+  /** A multi-run whose one cluster holds f1 of Security and f2, f3 of Performance. */
+  function withStatuses(saved: Record<string, "accepted" | "dismissed" | null>) {
+    const mark = (id: string, runId: string) =>
+      finding(id, runId, {
+        title: id === "f1" ? TITLE : `Retry-After ${id}`,
+        accepted_at: saved[id] === "accepted" ? SAVED : null,
+        dismissed_at: saved[id] === "dismissed" ? SAVED : null,
+      });
+    const f1 = mark("f1", "r1");
+    const f2 = mark("f2", "r2");
+    const f3 = mark("f3", "r2");
+    return multiRun({
+      columns: [
+        column("r1", "Security", { findings: [f1] }),
+        column("r2", "Performance", { findings: [f2, f3] }),
+      ],
+      clusters: [cluster("f1", [f1, f2, f3], { takes })],
+    });
+  }
+
+  function clusterArticle() {
+    return screen.getByRole("article", { name: TITLE });
+  }
+
+  function originals() {
+    return within(
+      within(clusterArticle()).getByRole("list", { name: "Original findings" }),
+    ).getAllByRole("listitem");
+  }
+
+  it("accepts every original of a cluster and shows the new status in every mode", async () => {
+    localStorage.setItem(VIEW_MODE_STORAGE_KEY, "tabs");
+    const fetch = stubApi({
+      reads: [withStatuses({}), withStatuses({ f1: "accepted", f2: "accepted", f3: "accepted" })],
+    });
+    renderPage();
+    await screen.findByRole("article", { name: TITLE });
+
+    fireEvent.click(within(clusterArticle()).getByRole("button", { name: "Accept" }));
+    // One accept request goes to each original of the cluster.
+    await waitFor(() =>
+      expect(postsTo(fetch, /\/findings\//).sort()).toEqual([
+        "/findings/f1/accept",
+        "/findings/f2/accept",
+        "/findings/f3/accept",
+      ]),
+    );
+    // The cluster shows the new status once the multi-run is read again.
+    await waitFor(() => expect(clusterArticle()).toHaveTextContent("Accepted"));
+    fireEvent.click(within(clusterArticle()).getByRole("button", { name: new RegExp(TITLE) }));
+    // Each original shows the new status too.
+    expect(originals().map((item) => item.textContent)).toEqual([
+      expect.stringContaining("Accepted"),
+      expect.stringContaining("Accepted"),
+      expect.stringContaining("Accepted"),
+    ]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Columns" }));
+    const performance = screen.getByRole("region", { name: "Performance" });
+    // The Columns mode shows the same new status on each finding.
+    for (const row of within(performance).getAllByRole("listitem")) {
+      expect(row).toHaveTextContent("Accepted");
+    }
+  });
+
+  it("shows an error and each original's actual status when the action failed for some", async () => {
+    localStorage.setItem(VIEW_MODE_STORAGE_KEY, "tabs");
+    stubApi({
+      reads: [withStatuses({}), withStatuses({ f1: "accepted", f3: "accepted" })],
+      failFindings: ["f2"],
+    });
+    renderPage();
+    await screen.findByRole("article", { name: TITLE });
+
+    fireEvent.click(within(clusterArticle()).getByRole("button", { name: "Accept" }));
+    // The cluster reports the failure for one of its three originals.
+    expect(
+      await within(clusterArticle()).findByText("The action failed for 1 of 3 findings."),
+    ).toHaveAttribute("role", "alert");
+    // The cluster reads mixed once the actual statuses are read back.
+    await waitFor(() => expect(clusterArticle()).toHaveTextContent("Mixed: 2 accepted, 1 open"));
+    const [first, failed, third] = originals();
+    // The failed original keeps its old status and shows its error; the others are accepted.
+    expect(failed).toHaveTextContent("Open");
+    expect(within(failed!).getByRole("alert")).toHaveTextContent(
+      "Action failed: Finding not found",
+    );
+    expect(first).toHaveTextContent("Accepted");
+    expect(third).toHaveTextContent("Accepted");
+
+    fireEvent.click(screen.getByRole("button", { name: "Columns" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tabs" }));
+    // The error survives a switch of mode.
+    expect(
+      within(clusterArticle()).getByText("The action failed for 1 of 3 findings."),
+    ).toHaveAttribute("role", "alert");
+  });
+});
+
+describe("ResultsPage agent tab (AC-48, AC-58)", () => {
+  it("accepts only the clicked finding from an agent tab", async () => {
+    localStorage.setItem(VIEW_MODE_STORAGE_KEY, "tabs");
+    const fetch = stubApi({
+      reads: [
+        multiRun({
+          columns: [
+            column("r1", "Security", {
+              findings: [finding("f1", "r1", { title: "First" }), finding("f2", "r1")],
+            }),
+          ],
+        }),
+      ],
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole("tab", { name: /^Security/ }));
+    const panel = screen.getByRole("tabpanel");
+
+    fireEvent.click(within(panel).getByRole("button", { name: /First/ }));
+    fireEvent.click(within(panel).getByRole("button", { name: "Accept" }));
+    // One accept request goes to the clicked finding and none to the others.
+    await waitFor(() => expect(postsTo(fetch, /\/findings\//)).toEqual(["/findings/f1/accept"]));
+  });
+
+  it("shows a running agent tab as done within 5 s without a reload", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    localStorage.setItem(VIEW_MODE_STORAGE_KEY, "tabs");
+    const running = multiRun({
+      in_progress: true,
+      columns: [column("r1", "Security", { status: "running", score: null })],
+    });
+    const ended = multiRun({ columns: [column("r1", "Security", { score: 64 })] });
+    stubApi({ reads: [running, ended] });
+    renderPage();
+    fireEvent.click(await screen.findByRole("tab", { name: /^Security/ }));
+    // While the run is active its tab shows Running.
+    expect(screen.getByRole("tabpanel")).toHaveTextContent("Running");
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_000);
+    });
+
+    // Within 5 s the open tab shows the final status and score.
+    await waitFor(() => expect(screen.getByRole("tabpanel")).toHaveTextContent("Done"));
+    expect(
+      within(screen.getByRole("tabpanel")).getByRole("img", { name: "Score 64" }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("ResultsPage actions offered (AC-59, AC-60)", () => {
+  it("offers Turn into eval case on agent tab cards and no Learn or Reply to author anywhere", async () => {
+    const f1 = finding("f1", "r1", { title: "First", accepted_at: SAVED });
+    const f2 = finding("f2", "r2", { title: "Second" });
+    stubApi({
+      reads: [
+        multiRun({
+          columns: [
+            column("r1", "Security", { findings: [f1] }),
+            column("r2", "Performance", { findings: [f2] }),
+          ],
+          clusters: [cluster("f1", [f1, f2])],
+        }),
+      ],
+    });
+    renderPage();
+    await screen.findByRole("region", { name: "Security" });
+    const forbidden = [prReview.finding.learn, prReview.finding.replyToAuthor];
+    const noForbiddenText = () => {
+      for (const text of forbidden) expect(document.body).not.toHaveTextContent(text);
+    };
+    // The Columns mode offers neither Learn nor "Reply to author".
+    noForbiddenText();
+
+    fireEvent.click(screen.getByRole("button", { name: "Tabs" }));
+    fireEvent.click(screen.getByRole("button", { name: /First/ }));
+    // The expanded cluster in "All findings" offers neither.
+    noForbiddenText();
+
+    fireEvent.click(screen.getByRole("tab", { name: /^Security/ }));
+    fireEvent.click(within(screen.getByRole("tabpanel")).getByRole("button", { name: /First/ }));
+    // An expanded agent tab card offers Turn into eval case for its own agent, and no Learn or Reply.
+    fireEvent.click(screen.getByRole("button", { name: "Turn into eval case" }));
+    expect(router.push).toHaveBeenCalledWith("/agents/agent-r1/evals/new?finding=f1");
+    noForbiddenText();
   });
 });
