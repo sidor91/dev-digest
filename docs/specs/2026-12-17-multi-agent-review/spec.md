@@ -1,7 +1,7 @@
 # Spec: Multi-Agent Review
 
 Spec ID: SPEC-2026-12-17-multi-agent-review
-Status: approved
+Status: implemented
 Supersedes: none
 
 Related documents:
