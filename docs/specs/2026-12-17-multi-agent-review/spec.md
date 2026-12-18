@@ -298,9 +298,13 @@ approved for `GLOSSARY.md`; doc-writer adds them after implementation.
   partial when any agent run that reached a model call has an unknown cost.
   (Source: G-8. Verify: integration.)
 - AC-21 [Build]: WHILE any agent run of a multi-run is `queued` or `running`,
-  the system shall report the multi-run as in progress, with no wall time and
-  with totals over the ended agent runs only. (Source: US-5. Verify:
-  integration.)
+  or was cancelled while running and has not yet saved its duration, tokens
+  and cost, the system shall report the multi-run as in progress, with no
+  wall time and with totals over the ended agent runs only. The runner saves
+  them after the model call in flight returns. A `queued` agent run cancelled
+  before it started ends at once. WHEN the API starts and finds a cancelled
+  agent run whose runner never saved, the system shall end it, leaving its
+  tokens and cost unknown. (Source: US-5. Verify: integration.)
 - AC-22 [Build]: WHEN the client asks for the latest multi-run of a pull
   request, the system shall return the id of its newest multi-run, or 404
   when the pull request has none. (Source: US-4. Verify: integration.)
