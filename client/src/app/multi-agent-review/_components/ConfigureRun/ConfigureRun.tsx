@@ -1,6 +1,7 @@
 /* Configure run — the /multi-agent-review page: pick a pull request, pick agents, launch them as
    one multi-run (spec SPEC-2026-12-17-multi-agent-review, AC-36 to AC-41). The agent selection
-   rules and the launch are the PR page picker's, so both entries behave alike. */
+   rules and the launch are shared with the PR page picker (components/multi-agent), so both
+   entries behave alike. */
 "use client";
 
 import React from "react";
@@ -13,13 +14,13 @@ import {
   checkedInListOrder,
   defaultSelection,
   toggleAgent,
-} from "@/app/repos/[repoId]/pulls/[number]/_components/AgentPicker/helpers";
-import { useLaunch } from "@/app/repos/[repoId]/pulls/[number]/_components/AgentPicker/useLaunch";
+} from "@/components/multi-agent/agent-selection";
+import { useLaunch } from "@/components/multi-agent/useLaunch";
 import { AgentCards } from "./AgentCards";
 import { PullRequestStep } from "./PullRequestStep";
 import { RunBar } from "./RunBar";
 import { Step } from "./Step";
-import { allAgentIds, canRun, pickablePulls, pickedPullId } from "./helpers";
+import { enabledAgentIds, canRun, pickablePulls, pickedPullId } from "./helpers";
 import { s } from "./styles";
 
 function errorText(error: unknown): string {
@@ -44,11 +45,12 @@ export function ConfigureRun() {
   const estimate = launchEstimate(
     agents.filter((agent) => checked.has(agent.id)).map((agent) => agent.estimate),
   );
-  // The launch needs a pull request id; the run button stays disabled until one is picked.
-  const { launch, pending, error } = useLaunch(prId ?? "");
+  const { launch, pending, error } = useLaunch();
 
   function runReview() {
-    void launch(agentIds);
+    // The run button stays disabled until a pull request is picked.
+    if (prId === null) return;
+    void launch(prId, agentIds);
   }
 
   return (
@@ -74,7 +76,7 @@ export function ConfigureRun() {
             <button
               type="button"
               style={s.textButton}
-              onClick={() => setEdited(allAgentIds(agents))}
+              onClick={() => setEdited(enabledAgentIds(agents))}
             >
               {t("selectAll")}
             </button>

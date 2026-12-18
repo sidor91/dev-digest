@@ -192,13 +192,7 @@
     "suggestion": "Suggestion"
   },
   "page": {
-    "title": "Multi-Agent Review",
     "prItem": "#{number} · {title}",
-    "view": {
-      "columns": "columns",
-      "tabs": "tabs"
-    },
-    "meta": "{count} agents · fan-out via p-queue · {duration}s total · {cost}",
     "configure": {
       "crumb": "Configure run",
       "title": "Run a Multi-Agent Review",

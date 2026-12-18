@@ -15,7 +15,7 @@ import type {
   MultiRunRead,
 } from "@devdigest/shared";
 import { api, ApiError } from "../api";
-import { isActiveRunStatus } from "./reviews";
+import { isActiveRunStatus } from "../run-status";
 
 /** Query identity of one multi-run's read, shared by the read and the mutations that change it. */
 export function multiRunKey(id: string | null | undefined) {

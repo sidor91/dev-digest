@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { Badge, Icon, CircularScore, type IconName } from "@devdigest/ui";
 import type { RunSummary, PrCommit } from "@devdigest/shared";
 import { CostValue } from "@/components/review-run/CostValue/CostValue";
-import { isActiveRunStatus } from "@/lib/hooks/reviews";
+import { isActiveRunStatus } from "@/lib/run-status";
 import styles from "./RunHistory.module.css";
 
 /**

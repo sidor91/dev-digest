@@ -4,13 +4,12 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { Badge, Button, CircularScore } from "@devdigest/ui";
+import { CircularScore } from "@devdigest/ui";
 import type { MultiRunCluster, MultiRunColumn } from "@devdigest/shared";
-import { CostValue } from "@/components/review-run/CostValue/CostValue";
 import type { ClusterAction } from "@/lib/hooks/multi-run";
-import { isActiveRunStatus } from "@/lib/hooks/reviews";
-import { STATUS_TONE } from "../ColumnsView/constants";
-import { doneScore, failureReasonOf, formatRunDuration } from "../helpers";
+import { doneScore, failureReasonOf } from "../helpers";
+import { CancelRunButton } from "../RunStatusMeta/CancelRunButton";
+import { RunStatusMeta } from "../RunStatusMeta/RunStatusMeta";
 import { AgentFindings } from "./AgentFindings";
 import styles from "./AgentTab.module.css";
 
@@ -32,11 +31,8 @@ export function AgentTab({
   onFindingAction,
 }: AgentTabProps) {
   const t = useTranslations("runs");
-  const tone = STATUS_TONE[column.status];
-  const duration = formatRunDuration(column.duration_ms);
   const score = doneScore(column);
   const reason = failureReasonOf(column, t("column.reviewFailed"));
-  const cancellable = isActiveRunStatus(column.status);
 
   return (
     <div className={styles.tab}>
@@ -52,27 +48,12 @@ export function AgentTab({
           </h3>
           <p className={styles.summary}>{column.summary ?? t("tabs.noSummary")}</p>
         </div>
-        <div className={styles.meta}>
-          <Badge color={tone.color} bg={tone.bg} icon={tone.icon}>
-            {t(`column.status.${column.status}`)}
-          </Badge>
-          {duration && <span className="tnum">{duration}</span>}
-          <CostValue usd={column.cost_usd} estimated={column.cost_source === "estimated"} />
+        <RunStatusMeta column={column} className={styles.meta}>
           <button type="button" className={styles.linkButton} onClick={onOpenTrace}>
             {t("viewTrace")}
           </button>
-          {cancellable && (
-            <Button
-              type="button"
-              kind="secondary"
-              size="sm"
-              aria-label={t("column.cancelAgent", { agent: column.agent_name })}
-              onClick={onCancel}
-            >
-              {t("column.cancel")}
-            </Button>
-          )}
-        </div>
+          <CancelRunButton column={column} onCancel={onCancel} />
+        </RunStatusMeta>
       </header>
       {reason && <p className={styles.reason}>{reason}</p>}
       <AgentFindings

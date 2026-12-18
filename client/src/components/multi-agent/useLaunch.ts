@@ -1,25 +1,26 @@
-/* Launch a multi-run from the picker and open its results page (AC-31). */
+/* Launch a multi-run from the PR page picker or the Configure run page and open its results
+   page (AC-31). */
 "use client";
 
 import React from "react";
 import { useRouter } from "next/navigation";
 import { useStartMultiRun } from "@/lib/hooks/multi-run";
 
-export function useLaunch(prId: string) {
+export function useLaunch() {
   const router = useRouter();
   const start = useStartMultiRun();
   // `isPending` reaches the button a tick late; the ref stops a fast double click
   // (client INSIGHTS 2026-12-08).
   const launching = React.useRef(false);
 
-  async function launch(agentIds: string[]) {
+  async function launch(prId: string, agentIds: string[]) {
     if (launching.current || agentIds.length === 0) return;
     launching.current = true;
     try {
       const multiRun = await start.mutateAsync({ prId, agentIds });
       router.push(`/multi-agent-review/${multiRun.id}`);
     } catch {
-      // Shown from `error` by the picker.
+      // Shown from `error` by the caller.
     } finally {
       launching.current = false;
     }

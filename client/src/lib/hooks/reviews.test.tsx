@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { isActiveRunStatus, usePrRuns } from "./reviews";
+import { usePrRuns } from "./reviews";
 
 const PR = "pr-1";
 const RUNS_PATH = `/pulls/${PR}/runs`;
@@ -38,21 +38,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
-});
-
-describe("isActiveRunStatus", () => {
-  it.each([
-    ["queued", true],
-    ["running", true],
-    ["done", false],
-    ["failed", false],
-    ["cancelled", false],
-    [null, false],
-    [undefined, false],
-  ])("status %s is active: %s", (status, active) => {
-    // Only a run waiting for a slot or under review has not ended.
-    expect(isActiveRunStatus(status)).toBe(active);
-  });
 });
 
 describe("usePrRuns", () => {

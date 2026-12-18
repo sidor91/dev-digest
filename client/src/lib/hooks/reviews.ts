@@ -5,6 +5,7 @@
 import React from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, API_BASE } from "../api";
+import { isActiveRunStatus } from "../run-status";
 import { notify } from "../toast";
 import type {
   FindingActionKind,
@@ -90,11 +91,6 @@ export function usePrActiveRuns(prId: string | null | undefined) {
     enabled: !!prId,
     refetchInterval: (query) => ((query.state.data?.length ?? 0) > 0 ? 4000 : false),
   });
-}
-
-/** True for an agent run that has not ended: `queued` (waiting for a free slot) or `running`. */
-export function isActiveRunStatus(status: string | null | undefined): boolean {
-  return status === "queued" || status === "running";
 }
 
 // ---- Full run history for a PR (every agent_runs row, any status) ----
@@ -238,7 +234,7 @@ export function useFindingAction() {
 /**
  * Subscribe to a run's SSE event stream. Returns the accumulated RunEvents and a
  * `running` flag (true until the stream closes). Live status for the
- * RunReviewDropdown / Live Log. Multiple runIds are subscribed in parallel.
+ * agent picker's runs / Live Log. Multiple runIds are subscribed in parallel.
  */
 export function useRunEvents(runIds: string[]) {
   const [events, setEvents] = React.useState<RunEvent[]>([]);

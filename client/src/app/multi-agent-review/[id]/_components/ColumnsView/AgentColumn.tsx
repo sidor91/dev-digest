@@ -3,13 +3,12 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { Badge, Button, CircularScore } from "@devdigest/ui";
+import { CircularScore } from "@devdigest/ui";
 import type { MultiRunCluster, MultiRunColumn } from "@devdigest/shared";
-import { CostValue } from "@/components/review-run/CostValue/CostValue";
 import type { ClusterAction } from "@/lib/hooks/multi-run";
-import { isActiveRunStatus } from "@/lib/hooks/reviews";
-import { alsoFoundBy, failureReasonOf, formatRunDuration } from "../helpers";
-import { STATUS_TONE } from "./constants";
+import { alsoFoundBy, doneScore, failureReasonOf } from "../helpers";
+import { CancelRunButton } from "../RunStatusMeta/CancelRunButton";
+import { RunStatusMeta } from "../RunStatusMeta/RunStatusMeta";
 import { FindingRow } from "./FindingRow";
 import styles from "./ColumnsView.module.css";
 
@@ -31,12 +30,9 @@ export function AgentColumn({
   onFindingAction,
 }: AgentColumnProps) {
   const t = useTranslations("runs");
-  const tone = STATUS_TONE[column.status];
-  const duration = formatRunDuration(column.duration_ms);
   // The score ring appears once the run is done (AC-47).
-  const score = column.status === "done" ? column.score : null;
+  const score = doneScore(column);
   const reason = failureReasonOf(column, t("column.reviewFailed"));
-  const cancellable = isActiveRunStatus(column.status);
 
   return (
     <section className={styles.column} aria-label={column.agent_name}>
@@ -45,30 +41,14 @@ export function AgentColumn({
           <h3 className={`${styles.name} ${styles.truncate}`} title={column.agent_name}>
             {column.agent_name}
           </h3>
-          <div className={styles.meta}>
-            <Badge color={tone.color} bg={tone.bg} icon={tone.icon}>
-              {t(`column.status.${column.status}`)}
-            </Badge>
-            {duration && <span className="tnum">{duration}</span>}
-            <CostValue usd={column.cost_usd} estimated={column.cost_source === "estimated"} />
-          </div>
+          <RunStatusMeta column={column} className={styles.meta} />
         </div>
         {score != null && (
           <span role="img" aria-label={t("column.score", { score })}>
             <CircularScore score={score} size={36} stroke={3} />
           </span>
         )}
-        {cancellable && (
-          <Button
-            type="button"
-            kind="secondary"
-            size="sm"
-            aria-label={t("column.cancelAgent", { agent: column.agent_name })}
-            onClick={onCancel}
-          >
-            {t("column.cancel")}
-          </Button>
-        )}
+        <CancelRunButton column={column} onCancel={onCancel} />
       </header>
       {reason && <p className={styles.reason}>{reason}</p>}
       <ul className={styles.findings}>

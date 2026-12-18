@@ -1,7 +1,7 @@
 /* Display rules of the multi-agent results page (spec SPEC-2026-12-17-multi-agent-review). Pure,
    except the view mode, which reads and writes this browser's `localStorage`. */
 import type { MultiRunCluster, MultiRunColumn, MultiRunFinding } from "@devdigest/shared";
-import { isActiveRunStatus } from "@/lib/hooks/reviews";
+import { isActiveRunStatus } from "@/lib/run-status";
 
 export type ViewMode = "columns" | "tabs";
 

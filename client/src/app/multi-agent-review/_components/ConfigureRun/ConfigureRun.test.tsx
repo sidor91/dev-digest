@@ -165,8 +165,13 @@ describe("ConfigureRun", () => {
     // A time without a known cost shows the time alone.
     expect(within(performance.closest("li")!).getByText(/~9s/)).toBeVisible();
 
-    // "Select all" checks every agent, disabled ones too.
+    // "Select all" checks the enabled agents only; a disabled agent stays selectable by hand.
+    fireEvent.click(screen.getByRole("checkbox", { name: /Performance/ }));
     fireEvent.click(screen.getByRole("button", { name: "Select all" }));
+    expect(screen.getByRole("checkbox", { name: /Security/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Performance/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Style/ })).not.toBeChecked();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Style/ }));
     expect(screen.getByRole("checkbox", { name: /Style/ })).toBeChecked();
   });
 

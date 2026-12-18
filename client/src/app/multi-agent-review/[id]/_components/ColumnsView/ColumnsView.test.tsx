@@ -204,6 +204,28 @@ describe("ColumnsView", () => {
     );
   });
 
+  it("shows a dismissed finding as dismissed and an untouched one with no status (AC-58)", () => {
+    const dismissed = finding("f1", "r1", { dismissed_at: "2026-12-18T10:00:00Z" });
+    const open = finding("f2", "r1");
+    renderColumns({
+      columns: [column("r1", "Security", { findings: [dismissed, open] })],
+      clusters: [],
+    });
+    const [first, second] = within(columnOf("Security")).getAllByRole("listitem");
+
+    expect(first).toHaveTextContent("Dismissed");
+    expect(within(first!).getByRole("button", { name: "Dismiss" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(second).not.toHaveTextContent("Dismissed");
+    expect(second).not.toHaveTextContent("Accepted");
+    expect(within(second!).getByRole("button", { name: "Dismiss" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+  });
+
   it("keeps long titles and paths whole on hover and renders them as plain text", () => {
     const title = "<script>alert(1)</script> a very long finding title that will not fit";
     const file = "src/very/long/path/to/some/deeply/nested/module/file.ts";

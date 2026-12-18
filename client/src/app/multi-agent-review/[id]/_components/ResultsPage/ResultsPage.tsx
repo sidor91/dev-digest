@@ -11,7 +11,7 @@ import type { MultiRunColumn, MultiRunRead } from "@devdigest/shared";
 import RunTraceDrawer from "@/components/review-run/RunTraceDrawer";
 import { ApiError } from "@/lib/api";
 import { useCancelRuns, useMultiRun } from "@/lib/hooks/multi-run";
-import { isActiveRunStatus } from "@/lib/hooks/reviews";
+import { isActiveRunStatus } from "@/lib/run-status";
 import { ColumnsView } from "../ColumnsView/ColumnsView";
 import { DisagreeBlock } from "../DisagreeBlock/DisagreeBlock";
 import { TabsView, type TabsViewProps } from "../TabsView/TabsView";

@@ -1,5 +1,6 @@
 import React from "react";
-import { isActiveRunStatus, usePrRuns, type ActiveRun } from "@/lib/hooks/reviews";
+import { usePrRuns, type ActiveRun } from "@/lib/hooks/reviews";
+import { isActiveRunStatus } from "@/lib/run-status";
 
 /** Track launched and server-observed queued or running runs even when this page is remounted. */
 export function useTrackedRuns(
@@ -27,16 +28,12 @@ export function useTrackedRuns(
   }, [active, runs]);
   React.useEffect(() => {
     const terminal = (runs ?? []).filter(
-      (r) => tracked.includes(r.run_id) && ["done", "failed", "cancelled"].includes(r.status ?? ""),
+      (r) => tracked.includes(r.run_id) && r.status != null && !isActiveRunStatus(r.status),
     );
     if (!terminal.length) return;
     for (const run of terminal) completed.current.add(run.run_id);
     if (terminal.some((r) => r.status === "done")) onDone();
     setTracked((ids) => ids.filter((id) => !terminal.some((r) => r.run_id === id)));
   }, [runs, tracked, onDone]);
-  const add = React.useCallback(
-    (ids: string[]) => setTracked((current) => [...new Set([...current, ...ids])]),
-    [],
-  );
-  return { runs, add };
+  return { runs };
 }

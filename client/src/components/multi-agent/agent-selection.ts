@@ -1,5 +1,5 @@
-/* Selection rules of the PR page agent picker (spec SPEC-2026-12-17-multi-agent-review,
-   AC-29 and AC-31). */
+/* Agent selection rules shared by the PR page agent picker and the Configure run page (spec
+   SPEC-2026-12-17-multi-agent-review, AC-29 and AC-31). */
 
 /** The part of an agent the selection rules read. */
 export interface PickableAgent {

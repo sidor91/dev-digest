@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { SEV, SeverityBadge } from "@devdigest/ui";
 import type { MultiRunFinding } from "@devdigest/shared";
 import type { ClusterAction } from "@/lib/hooks/multi-run";
+import { findingActionStatus } from "../helpers";
 import styles from "./ColumnsView.module.css";
 
 export interface FindingRowProps {
@@ -18,17 +19,10 @@ export interface FindingRowProps {
   onAction: (action: ClusterAction) => void;
 }
 
-/** The action already saved on the finding, if any. */
-function savedStatusOf(finding: MultiRunFinding): "accepted" | "dismissed" | null {
-  if (finding.accepted_at != null) return "accepted";
-  if (finding.dismissed_at != null) return "dismissed";
-  return null;
-}
-
 export function FindingRow({ finding, alsoFoundBy, actionError, onAction }: FindingRowProps) {
   const t = useTranslations("runs.column");
   const location = t("fileLine", { file: finding.file, line: finding.start_line });
-  const savedStatus = savedStatusOf(finding);
+  const savedStatus = findingActionStatus(finding);
   const edgeColor = SEV[finding.severity]?.c ?? "var(--border)";
 
   return (
@@ -64,7 +58,7 @@ export function FindingRow({ finding, alsoFoundBy, actionError, onAction }: Find
         >
           {t("dismiss")}
         </button>
-        {savedStatus && <span>{t(savedStatus)}</span>}
+        {savedStatus !== "open" && <span>{t(savedStatus)}</span>}
       </div>
       {actionError && (
         <span role="alert" className={styles.actionError}>

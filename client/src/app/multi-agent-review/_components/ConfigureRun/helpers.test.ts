@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PrMeta } from "@devdigest/shared";
-import { allAgentIds, canRun, pickablePulls, pickedPullId } from "./helpers";
+import { enabledAgentIds, canRun, pickablePulls, pickedPullId } from "./helpers";
 
 function pull(id: string | null | undefined, number: number): PrMeta {
   return {
@@ -43,13 +43,14 @@ describe("pickedPullId", () => {
   });
 });
 
-describe("allAgentIds", () => {
-  it("selects every agent, disabled ones included", () => {
+describe("enabledAgentIds", () => {
+  it("selects the enabled agents only, so a disabled agent stays unchecked", () => {
     const agents = [
       { id: "a1", enabled: true },
       { id: "a2", enabled: false },
+      { id: "a3", enabled: true },
     ];
-    expect([...allAgentIds(agents)]).toEqual(["a1", "a2"]);
+    expect([...enabledAgentIds(agents)]).toEqual(["a1", "a3"]);
   });
 });
 

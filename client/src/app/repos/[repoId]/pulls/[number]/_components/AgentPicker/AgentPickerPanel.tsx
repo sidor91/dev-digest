@@ -6,9 +6,13 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Button, Icon } from "@devdigest/ui";
 import { useAgents } from "@/lib/hooks/agents";
+import {
+  checkedInListOrder,
+  defaultSelection,
+  toggleAgent,
+} from "@/components/multi-agent/agent-selection";
+import { useLaunch } from "@/components/multi-agent/useLaunch";
 import { AgentOption } from "./AgentOption";
-import { checkedInListOrder, defaultSelection, toggleAgent } from "./helpers";
-import { useLaunch } from "./useLaunch";
 import { s } from "./styles";
 
 const AGENTS_HREF = "/agents";
@@ -48,7 +52,7 @@ export function AgentPickerPanel({
 }) {
   const t = useTranslations("prReview.runReview");
   const { data: agents } = useAgents();
-  const { launch, pending, error } = useLaunch(prId);
+  const { launch, pending, error } = useLaunch();
   // Null until the user changes the selection, so the default follows the loaded agents.
   const [edited, setEdited] = React.useState<Set<string> | null>(null);
 
@@ -94,7 +98,7 @@ export function AgentPickerPanel({
             full
             disabled={agentIds.length === 0}
             loading={pending}
-            onClick={() => void launch(agentIds)}
+            onClick={() => void launch(prId, agentIds)}
           >
             {t("runMulti", { count: agentIds.length })}
           </Button>

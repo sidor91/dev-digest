@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkedInListOrder, defaultSelection, toggleAgent } from "./helpers";
+import { checkedInListOrder, defaultSelection, toggleAgent } from "./agent-selection";
 
 const agents = [
   { id: "a1", enabled: true },
