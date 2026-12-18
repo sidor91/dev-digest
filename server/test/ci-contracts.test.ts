@@ -46,6 +46,11 @@ describe('CiRunMeta (AC-38)', () => {
     }
   });
 
+  it('accepts the int32 maximum and rejects a PR number above it (Postgres integer)', () => {
+    expect(CiRunMeta.safeParse({ ...valid, pr_number: 2 ** 31 - 1 }).success).toBe(true);
+    expect(CiRunMeta.safeParse({ ...valid, pr_number: 2 ** 31 }).success).toBe(false);
+  });
+
   it('rejects extra keys (strict)', () => {
     expect(CiRunMeta.safeParse({ ...valid, extra: 1 }).success).toBe(false);
   });
@@ -327,6 +332,7 @@ describe('CiResultArtifact bounds (untrusted devdigest-result.json, AC-38)', () 
   it('accepts zero, the int32 maximum and a null cost', () => {
     expect(CiResultArtifact.safeParse({ ...ok, findings_count: 0, critical: 0, duration_ms: 2 ** 31 - 1 }).success).toBe(true);
     expect(CiResultArtifact.safeParse({ ...ok, cost_usd: null }).success).toBe(true);
+    expect(CiResultArtifact.safeParse({ ...ok, pr_number: 2 ** 31 - 1 }).success).toBe(true);
   });
 
   it.each([
@@ -338,6 +344,7 @@ describe('CiResultArtifact bounds (untrusted devdigest-result.json, AC-38)', () 
     ['a negative cost', { cost_usd: -0.5 }],
     ['a findings count above int32', { findings_count: 2 ** 31 }],
     ['a duration above int32', { duration_ms: 2 ** 31 }],
+    ['a PR number above int32', { pr_number: 2 ** 31 }],
     ['an infinite cost', { cost_usd: Infinity }],
     ['an infinite cost parsed from 1e999', { cost_usd: JSON.parse('1e999') as number }],
   ])('refuses %s', (_label, patch) => {

@@ -62,7 +62,7 @@ export const ci: FastifyPluginAsync = async (app) => {
       const values = await Promise.all(ciSecretKeys().map((key) => container.secrets.get(key)));
       return values.filter((value): value is string => typeof value === 'string' && value.trim() !== '');
     },
-    hasGithubToken: async () => Boolean((await container.secrets.get('GITHUB_TOKEN'))?.trim()),
+    hasGithubToken: async () => Boolean((await container.secrets.get(SECRET_KEY_BY_PROVIDER.github))?.trim()),
   };
   const pullRequests = createGitHubPullRequestPort(() => container.github());
   const deps = { source, store, codec, bundle, pullRequests, secrets };

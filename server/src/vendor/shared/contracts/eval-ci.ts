@@ -212,6 +212,9 @@ export const CiExport = z.object({
 });
 export type CiExport = z.infer<typeof CiExport>;
 
+/** Largest value of a Postgres `integer` column; bounds numbers read from untrusted JSON. */
+const INT32_MAX = 2_147_483_647;
+
 /**
  * Run identity written next to the result by the generated workflow
  * (`devdigest-run.json`, AC-38). Strict: the studio rejects any other key.
@@ -220,7 +223,7 @@ export const CiRunMeta = z
   .object({
     commit_sha: z.string().regex(/^[0-9a-f]{40}$/),
     repository: z.string().regex(/^[^/\s]+\/[^/\s]+$/),
-    pr_number: z.number().int().positive(),
+    pr_number: z.number().int().positive().max(INT32_MAX),
   })
   .strict();
 export type CiRunMeta = z.infer<typeof CiRunMeta>;
@@ -270,7 +273,7 @@ export const AgentCiOverview = z.object({
 export type AgentCiOverview = z.infer<typeof AgentCiOverview>;
 
 /** A count or duration read from untrusted JSON: a non-negative integer that fits Postgres `integer`. */
-const Int32Count = z.number().int().nonnegative().max(2_147_483_647);
+const Int32Count = z.number().int().nonnegative().max(INT32_MAX);
 
 /**
  * The artifact shape uploaded by the CI action (`devdigest-result.json`).
@@ -285,7 +288,7 @@ export const CiResultArtifact = z.object({
   duration_ms: Int32Count.nullish(),
   agent: z.string(),
   version: z.string().nullish(),
-  pr_number: z.number().int().nullish(),
+  pr_number: z.number().int().max(INT32_MAX).nullish(),
 });
 export type CiResultArtifact = z.infer<typeof CiResultArtifact>;
 

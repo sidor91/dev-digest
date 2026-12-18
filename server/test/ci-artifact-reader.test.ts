@@ -114,6 +114,7 @@ describe('readResultArtifact (AC-38, AC-39)', () => {
     ['a negative cost', json({ ...result, cost_usd: -0.5 })],
     ['a negative count', json({ ...result, critical: -1 })],
     ['a count above int32', json({ ...result, findings_count: 2 ** 31 })],
+    ['a pull request number above int32', json({ ...result, pr_number: 2 ** 31 })],
   ])('refuses a result with %s', (_label, body) => {
     const read = readResultArtifact(zip({ ...valid, 'devdigest-result.json': body }));
     expect(read).toMatchObject({ ok: false, code: 'invalid_result' });
@@ -125,6 +126,7 @@ describe('readResultArtifact (AC-38, AC-39)', () => {
     ['a short commit SHA', { ...meta, commit_sha: 'a'.repeat(39) }],
     ['a repository without owner', { ...meta, repository: 'shop' }],
     ['a pull request number of zero', { ...meta, pr_number: 0 }],
+    ['a pull request number above int32', { ...meta, pr_number: 2 ** 31 }],
     ['an extra key', { ...meta, branch: 'main' }],
   ])('refuses run metadata with %s', (_label, value) => {
     expect(rejection({ ...valid, 'devdigest-run.json': json(value) })).toBe('invalid_run_meta');
