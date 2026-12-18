@@ -9,7 +9,7 @@ import type { MultiRunLatestResult, MultiRunLaunchResult, MultiRunView } from '.
 interface Options {
   workspaceId(request: FastifyRequest): Promise<string>;
   launch(input: { workspaceId: string; prId: string; agentIds: string[] }, log: FastifyBaseLogger): Promise<MultiRunLaunchResult>;
-  read(workspaceId: string, id: string): Promise<MultiRunView<object> | undefined>;
+  read(workspaceId: string, id: string, log: FastifyBaseLogger): Promise<MultiRunView<object> | undefined>;
   latest(workspaceId: string, prId: string): Promise<MultiRunLatestResult>;
 }
 
@@ -36,7 +36,7 @@ export const multiRunRoutes: FastifyPluginAsync<Options> = async (base, options)
     },
     async (req) => {
       const body = MultiRunLaunchRequest.safeParse(req.body ?? {});
-      if (!body.success) throw new AppError('invalid_run_request', 'Provide agent_ids with at least one agent id', 400);
+      if (!body.success) throw new AppError('invalid_run_request', 'Provide agent_ids with 1 to 50 agent ids', 400);
       const result = await launch({ workspaceId: await workspaceId(req), prId: req.params.id, agentIds: body.data.agent_ids }, req.log);
       switch (result.kind) {
         case 'agent_not_found':
@@ -56,7 +56,7 @@ export const multiRunRoutes: FastifyPluginAsync<Options> = async (base, options)
     '/multi-agent-runs/:id',
     { schema: { params: z.object({ id: z.string() }) } },
     async (req) => {
-      const result = await read(await workspaceId(req), req.params.id);
+      const result = await read(await workspaceId(req), req.params.id, req.log);
       if (!result) throw new NotFoundError('Multi-run not found');
       return MultiRunRead.parse(result);
     },

@@ -675,6 +675,14 @@ describe('multi-run contracts (SPEC-2026-12-17-multi-agent-review, Module intera
     expect(MultiRunLaunchRequest.safeParse({ agent_ids: [] }).success).toBe(false);
   });
 
+  it('accepts at most 50 agent ids in a launch request', () => {
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => `agent-${i}`);
+    // The limit itself is accepted.
+    expect(MultiRunLaunchRequest.safeParse({ agent_ids: ids(50) }).success).toBe(true);
+    // One more is not a launch request, so the lookup never gets a huge IN list.
+    expect(MultiRunLaunchRequest.safeParse({ agent_ids: ids(51) }).success).toBe(false);
+  });
+
   it('parses a launch response whose runs are queued or running only', () => {
     const response = (status: string) => ({ id: 'm1', pr_id: 'p1', runs: [{ run_id: 'run1', agent_id: 'a1', agent_name: 'Security', status }] });
     // A run starts queued or running.

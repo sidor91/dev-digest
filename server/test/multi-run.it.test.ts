@@ -285,6 +285,20 @@ d('multi-run launch, results read and latest (Testcontainers pg)', () => {
     }
   });
 
+  it('AC-3: answers 400 invalid_run_request and creates nothing for more than 50 agent ids', async () => {
+    const app = await appWith();
+    const pr = await pull();
+    try {
+      const before = await rowCounts();
+      const res = await launch(app, pr.id, { agent_ids: Array.from({ length: 51 }, () => randomUUID()) });
+      // The list is refused before any agent lookup, not answered as "Agent not found".
+      expect({ status: res.statusCode, code: res.json().error?.code }).toEqual({ status: 400, code: 'invalid_run_request' });
+      expect(await rowCounts()).toEqual(before);
+    } finally {
+      await app.close();
+    }
+  });
+
   it('AC-5: creates one agent run for an agent named more than once', async () => {
     const app = await appWith();
     const pr = await pull();
@@ -628,6 +642,39 @@ d('multi-run launch, results read and latest (Testcontainers pg)', () => {
       expect(read.clusters.reduce((sum, { findings }) => sum + findings.length, 0)).toBe(500);
       // The read answers within 1 second on the local stack.
       expect(elapsed).toBeLessThan(1000);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('still answers 200 and leaves out a saved finding the contract cannot describe', async () => {
+    const app = await appWith();
+    const pr = await pull();
+    const created = await agents(names('Readable', 'Odd'));
+    const [multi] = await db.insert(t.multiAgentRuns).values({ workspaceId, prId: pr.id }).returning();
+    for (const [position, agent] of created.entries()) {
+      const [run] = await db.insert(t.agentRuns).values({
+        workspaceId, prId: pr.id, agentId: agent.id, status: 'done', multiRunId: multi!.id, multiRunPosition: position,
+        tokensIn: 10, tokensOut: 5, costUsd: 0.001, costSource: 'reported', finishedAt: new Date(),
+      }).returning();
+      const [row] = await db.insert(t.reviews).values({
+        workspaceId, prId: pr.id, agentId: agent.id, runId: run!.id, kind: 'review', verdict: 'comment', summary: 's', score: 50,
+      }).returning();
+      // The second agent saved a finding with a category outside the contract, next to a valid one.
+      await db.insert(t.findings).values([
+        { reviewId: row!.id, file: 'src/a.ts', startLine: 1, endLine: 2, severity: 'WARNING', category: 'bug', title: `Valid ${position}`, rationale: 'r', confidence: 0.5 },
+        ...(position === 1
+          ? [{ reviewId: row!.id, file: 'src/b.ts', startLine: 3, endLine: 4, severity: 'WARNING', category: 'not-a-category', title: 'Odd category', rationale: 'r', confidence: 0.5 }]
+          : []),
+      ]);
+    }
+    try {
+      const res = await readRun(app, multi!.id);
+      expect(res.statusCode).toBe(200);
+      const read = res.json<MultiRunRead>();
+      // Both columns remain; the finding the contract cannot describe is the only one left out.
+      expect(read.columns.map((column) => column.findings.map(({ title }) => title))).toEqual([['Valid 0'], ['Valid 1']]);
+      expect(read.clusters.flatMap(({ findings }) => findings.map(({ title }) => title)).sort()).toEqual(['Valid 0', 'Valid 1']);
     } finally {
       await app.close();
     }

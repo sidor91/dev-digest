@@ -20,9 +20,9 @@ import { FindingRecord } from './review-api.js';
 // Multi-Agent Review (multi-run)
 // ---------------------------------------------------------------------------
 
-/** Body of POST /pulls/:id/multi-agent-run: the agents to run, at least one. */
+/** Body of POST /pulls/:id/multi-agent-run: the agents to run, one to 50. */
 export const MultiRunLaunchRequest = z.object({
-  agent_ids: z.array(z.string()).min(1),
+  agent_ids: z.array(z.string()).min(1).max(50),
 });
 export type MultiRunLaunchRequest = z.infer<typeof MultiRunLaunchRequest>;
 

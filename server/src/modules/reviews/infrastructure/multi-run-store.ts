@@ -1,9 +1,10 @@
+import { FindingRecord } from '@devdigest/shared';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../../../db/client.js';
 import type { AgentRow } from '../../../db/rows.js';
 import * as t from '../../../db/schema.js';
 import { findingRowToDto, type ReviewDtoFinding } from '../helpers.js';
-import type { StoredMultiRun, StoredMultiRunRun } from '../application/multi-run.js';
+import type { ReadLog, StoredMultiRun, StoredMultiRunRun } from '../application/multi-run.js';
 
 /**
  * Postgres reads of multi-runs (plan T6). Every query is scoped to the
@@ -34,8 +35,12 @@ export function createMultiRunStore(db: Db) {
       return row?.id;
     },
 
-    /** The multi-run, its remaining agent runs in request order, and their reviews and findings. */
-    async load(workspaceId: string, id: string): Promise<StoredMultiRun<ReviewDtoFinding> | undefined> {
+    /**
+     * The multi-run, its remaining agent runs in request order, and their reviews and findings.
+     * A finding the wire contract cannot describe (e.g. a category outside the enum) is left out
+     * with a warning, so one bad row does not fail the whole read.
+     */
+    async load(workspaceId: string, id: string, log?: ReadLog): Promise<StoredMultiRun<ReviewDtoFinding> | undefined> {
       const [multi] = await db.select({
         id: t.multiAgentRuns.id,
         prId: t.multiAgentRuns.prId,
@@ -80,7 +85,10 @@ export function createMultiRunStore(db: Db) {
         const runId = runOfReview.get(finding.reviewId);
         if (!runId) continue;
         const list = findingsOf.get(runId) ?? [];
-        list.push(findingRowToDto(finding));
+        const dto = findingRowToDto(finding);
+        const valid = FindingRecord.safeParse(dto);
+        if (valid.success) list.push(dto);
+        else log?.warn({ multiRunId: id, findingId: finding.id, issues: valid.error.issues.map(({ path, message }) => `${path.join('.')}: ${message}`) }, 'multi-run read left out a finding outside the contract');
         findingsOf.set(runId, list);
       }
 

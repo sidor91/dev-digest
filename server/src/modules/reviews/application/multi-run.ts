@@ -122,9 +122,17 @@ export interface StoredMultiRun<F extends MultiRunFindingInput> {
   runs: StoredMultiRunRun<F>[];
 }
 
+/** The part of the request logger the read needs, to report a saved finding it had to leave out. */
+export interface ReadLog {
+  warn(details: object, message: string): void;
+}
+
 export interface MultiRunReadPorts<F extends MultiRunFindingInput> {
-  /** The workspace's multi-run with its runs, their reviews and findings; undefined when absent. */
-  load(workspaceId: string, id: string): Promise<StoredMultiRun<F> | undefined>;
+  /**
+   * The workspace's multi-run with its runs, their reviews and findings; undefined when absent.
+   * A saved finding the wire contract cannot describe is left out and reported to `log`.
+   */
+  load(workspaceId: string, id: string, log?: ReadLog): Promise<StoredMultiRun<F> | undefined>;
 }
 
 export type AuthoredFinding<F> = F & { agent_id: string | null; run_id: string };
@@ -242,9 +250,9 @@ function toView<F extends MultiRunFindingInput>(stored: StoredMultiRun<F>): Mult
 
 /** AC-18 to AC-21, AC-25, AC-68: undefined when the id is not a UUID or names no multi-run of the workspace (AC-19). */
 export function createReadMultiRun<F extends MultiRunFindingInput>(ports: MultiRunReadPorts<F>) {
-  return async (workspaceId: string, id: string): Promise<MultiRunView<F> | undefined> => {
+  return async (workspaceId: string, id: string, log?: ReadLog): Promise<MultiRunView<F> | undefined> => {
     if (!isUuid(id)) return undefined;
-    const stored = await ports.load(workspaceId, id);
+    const stored = await ports.load(workspaceId, id, log);
     return stored && toView(stored);
   };
 }
