@@ -24,7 +24,7 @@ import { useInstallAction } from "./useInstallAction";
 import { s } from "./styles";
 
 export function InstallStep(props: InstallStepProps) {
-  const { repo, preview, onClose } = props;
+  const { repo, preview, onClose, onLockedChange } = props;
   const t = useTranslations("ci.exportWizard");
   const hasGithubToken = useSecretsStatus().data?.github;
   const [chosen, setChosen] = React.useState<InstallMethod | null>(null);
@@ -35,6 +35,14 @@ export function InstallStep(props: InstallStepProps) {
   const replaces = preview.replaces ?? action.reportedReplaces;
   const runnerAvailable = preview.runner.available;
   const showLog = method === "open_pr" && (busy || events.length > 0);
+  // A running or finished install stays: going Back would drop its state while the server works on,
+  // and Install would then send the export a second time.
+  const locked = busy || outcome !== null;
+
+  React.useEffect(() => {
+    onLockedChange(locked);
+    return () => onLockedChange(false);
+  }, [locked, onLockedChange]);
 
   function useZipInstead() {
     setChosen("files");
@@ -48,7 +56,7 @@ export function InstallStep(props: InstallStepProps) {
         repoName={repo.full_name}
         fileCount={installedFileCount(preview)}
         tokenMissing={hasGithubToken === false}
-        locked={busy || outcome !== null}
+        locked={locked}
         onChange={setChosen}
       />
       {replaces && (

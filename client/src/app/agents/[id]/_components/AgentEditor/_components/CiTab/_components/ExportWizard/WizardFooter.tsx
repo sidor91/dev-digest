@@ -9,6 +9,8 @@ import { s } from "./styles";
 
 interface WizardFooterProps {
   showBack: boolean;
+  /** Back stays visible but cannot be used, e.g. while an install runs. */
+  backDisabled: boolean;
   /** Install, the last step, has its own action instead of Continue. */
   showContinue: boolean;
   continueEnabled: boolean;
@@ -18,6 +20,7 @@ interface WizardFooterProps {
 
 export function WizardFooter({
   showBack,
+  backDisabled,
   showContinue,
   continueEnabled,
   onBack,
@@ -27,7 +30,7 @@ export function WizardFooter({
   return (
     <div style={s.footer}>
       {showBack && (
-        <Button kind="ghost" icon="ChevronLeft" onClick={onBack}>
+        <Button kind="ghost" icon="ChevronLeft" disabled={backDisabled} onClick={onBack}>
           {t("back")}
         </Button>
       )}

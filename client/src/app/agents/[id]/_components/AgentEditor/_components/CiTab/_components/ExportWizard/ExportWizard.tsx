@@ -34,6 +34,8 @@ export function ExportWizard({ agentId, agentName, initialRepoId, onClose }: Exp
   const { choices } = draft;
   const repo = repos.find((candidate) => candidate.id === choices.repoId);
   const [stepIndex, setStepIndex] = React.useState(0);
+  // Set by the Install step while an install runs or is done (see `InstallStep`).
+  const [installLocked, setInstallLocked] = React.useState(false);
   const step: WizardStep = WIZARD_STEPS[stepIndex]!;
   const labels = WIZARD_STEPS.map((id) => t(`steps.${id}`));
   const showContinue = step !== "install";
@@ -62,6 +64,7 @@ export function ExportWizard({ agentId, agentName, initialRepoId, onClose }: Exp
       footer={
         <WizardFooter
           showBack={stepIndex > 0}
+          backDisabled={installLocked}
           showContinue={showContinue}
           continueEnabled={continueEnabled}
           onBack={goBack}
@@ -108,6 +111,7 @@ export function ExportWizard({ agentId, agentName, initialRepoId, onClose }: Exp
             workflow={draft.workflow}
             preview={draft.preview}
             onClose={onClose}
+            onLockedChange={setInstallLocked}
           />
         )}
         {step === "preview" && draft.preview && (

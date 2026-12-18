@@ -62,12 +62,22 @@ interface Api {
 function stubApi({
   repos = REPOS,
   preview = (_body: CiPreviewInputBody) => Response.json(previewFor()),
+  exportAnswer = () => Response.json({ installation: {}, files: [], pr_url: null }),
 }: {
   repos?: Repo[];
   preview?: (body: CiPreviewInputBody) => Response | Promise<Response>;
+  exportAnswer?: () => Response | Promise<Response>;
 } = {}): Api {
   const previews: CiPreviewInputBody[] = [];
   const exports: Record<string, unknown>[] = [];
+  // The PR path opens a progress stream; the Install step tests do not read it.
+  vi.stubGlobal(
+    "EventSource",
+    class {
+      addEventListener() {}
+      close() {}
+    },
+  );
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: string, init?: RequestInit) => {
@@ -80,7 +90,7 @@ function stubApi({
       }
       if (url.pathname === "/agents/ag1/ci/export" && init?.method === "POST") {
         exports.push(JSON.parse(String(init.body)) as Record<string, unknown>);
-        return Response.json({ installation: {}, files: [], pr_url: null });
+        return exportAnswer();
       }
       return Response.json({ error: { code: "not_found", message: "Not found" } }, { status: 404 });
     }),
@@ -525,20 +535,20 @@ it("does not accept edits to the workflow while it is regenerated, so the answer
   expect(editor).toHaveValue("types: [opened, synchronize, reopened]\n");
 });
 
+/** Continue to the Install step. */
+async function openInstall() {
+  await openConfigure();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  return screen.findByRole("button", { name: "Install" });
+}
+
 it("hands the chosen repository, options and the edited workflow to the Install step, which sends them", async () => {
   const api = stubApi({ preview: previewByTriggers });
-  vi.stubGlobal(
-    "EventSource",
-    class {
-      addEventListener() {}
-      close() {}
-    },
-  );
   renderWizard();
   await openConfigure();
   fireEvent.click(screen.getByRole("radio", { name: "PR comment" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled());
-
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
 
   fireEvent.click(await screen.findByRole("button", { name: "Install" }));
@@ -551,8 +561,60 @@ it("hands the chosen repository, options and the edited workflow to the Install 
     workflow: "types: [opened, synchronize]\n",
   });
   expect(screen.queryByRole("button", { name: "Continue" })).not.toBeInTheDocument();
+});
+
+it("keeps Back for a refused install, which keeps the user's choices for a retry", async () => {
+  const api = stubApi({
+    preview: previewByTriggers,
+    exportAnswer: () =>
+      Response.json(
+        { error: { code: "github_token_missing", message: "No token." } },
+        { status: 422 },
+      ),
+  });
+  renderWizard();
+  await openConfigure();
+  fireEvent.click(screen.getByRole("radio", { name: "PR comment" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Install" }));
+  await screen.findByRole("alert");
+  expect(api.exports).toHaveLength(1);
+
+  expect(screen.getByRole("button", { name: "Back" })).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "Back" }));
   expect(screen.getByRole("radio", { name: "PR comment" })).toBeChecked();
+});
+
+it("disables Back while the install runs, so a second export cannot start", async () => {
+  let release: (response: Response) => void = () => {};
+  const api = stubApi({
+    exportAnswer: () => new Promise<Response>((resolve) => (release = resolve)),
+  });
+  renderWizard();
+  fireEvent.click(await openInstall());
+  await waitFor(() => expect(api.exports).toHaveLength(1));
+
+  expect(screen.getByRole("button", { name: "Back" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  expect(screen.getByRole("button", { name: "Installing…" })).toBeInTheDocument();
+  expect(api.exports).toHaveLength(1);
+
+  release(Response.json({ installation: {}, files: [], pr_url: null }));
+  await screen.findByRole("button", { name: "Done" });
+});
+
+it("disables Back after the install finished, so it cannot be exported a second time", async () => {
+  const api = stubApi();
+  renderWizard();
+  fireEvent.click(await openInstall());
+  await screen.findByRole("button", { name: "Done" });
+
+  expect(screen.getByRole("button", { name: "Back" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  expect(screen.getByRole("button", { name: "Done" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Install" })).not.toBeInTheDocument();
+  expect(api.exports).toHaveLength(1);
 });
 
 it("generates the files again for another repository chosen after going Back, even while the first request still runs", async () => {

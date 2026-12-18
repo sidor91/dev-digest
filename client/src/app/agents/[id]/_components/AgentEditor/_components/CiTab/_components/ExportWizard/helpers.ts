@@ -114,6 +114,8 @@ export interface InstallStepProps {
   preview: CiPreview;
   /** Closes the wizard once the install is done. */
   onClose: () => void;
+  /** Tells the wizard whether an install runs or is done, so it keeps the user on this step. */
+  onLockedChange: (locked: boolean) => void;
 }
 
 /** How the files are installed (AC-26). */

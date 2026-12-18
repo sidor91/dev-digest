@@ -135,6 +135,7 @@ function renderInstall(props: Partial<InstallStepProps> = {}) {
           workflow={WORKFLOW}
           preview={previewFor()}
           onClose={onClose}
+          onLockedChange={vi.fn()}
           {...props}
         />
       </QueryClientProvider>
