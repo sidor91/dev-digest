@@ -6,6 +6,7 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@devdigest/ui";
+import { useLaunch } from "@/components/multi-agent/useLaunch";
 import { AgentPickerPanel } from "./AgentPickerPanel";
 import { s } from "./styles";
 
@@ -22,6 +23,9 @@ export function AgentPicker({
   const rootRef = React.useRef<HTMLDivElement>(null);
   const triggerRef = React.useRef<HTMLSpanElement>(null);
   const headingId = React.useId();
+  // Held here, not in the panel: closing the picker unmounts the panel, and a reopened panel must
+  // still see a launch whose results page is loading, or a second click starts a second paid run.
+  const launcher = useLaunch();
 
   // Close on a click outside the picker, like the shared Dropdown.
   React.useEffect(() => {
@@ -61,7 +65,12 @@ export function AgentPicker({
       </span>
       {open && (
         <div role="dialog" aria-labelledby={headingId} style={s.panel}>
-          <AgentPickerPanel prId={prId} warnMerged={warnMerged} headingId={headingId} />
+          <AgentPickerPanel
+            prId={prId}
+            warnMerged={warnMerged}
+            headingId={headingId}
+            launcher={launcher}
+          />
         </div>
       )}
     </div>

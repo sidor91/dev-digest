@@ -231,6 +231,28 @@ describe("AgentPicker", () => {
     expect(launchCalls(fetch)).toHaveLength(1);
   });
 
+  it("keeps the run button busy after the picker is closed and opened again while the results page loads", async () => {
+    // Closing the picker unmounts its panel; the launch state must outlive it.
+    const fetch = stubApi();
+    renderPicker();
+    const dialog = await openPicker();
+    await within(dialog).findByRole("checkbox", { name: /Security Reviewer/ });
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Run multi-agent review (2)" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/multi-agent-review/mr1"));
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    const reopened = await openPicker();
+    await within(reopened).findByRole("checkbox", { name: /Security Reviewer/ });
+    const run = within(reopened).getByRole("button", { name: "Run multi-agent review (2)" });
+    expect(run).toBeDisabled();
+    fireEvent.click(run);
+
+    // A second click after reopening starts no second paid multi-run.
+    expect(launchCalls(fetch)).toHaveLength(1);
+  });
+
   it("lets the user retry after a failed launch", async () => {
     let attempts = 0;
     const fetch = stubApi({

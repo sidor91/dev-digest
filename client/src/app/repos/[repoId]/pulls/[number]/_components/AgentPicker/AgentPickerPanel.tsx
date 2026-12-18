@@ -13,7 +13,7 @@ import {
   exceedsAgentLimit,
   toggleAgent,
 } from "@/components/multi-agent/agent-selection";
-import { useLaunch } from "@/components/multi-agent/useLaunch";
+import type { useLaunch } from "@/components/multi-agent/useLaunch";
 import { AgentOption } from "./AgentOption";
 import { s } from "./styles";
 
@@ -47,14 +47,17 @@ export function AgentPickerPanel({
   prId,
   warnMerged,
   headingId,
+  launcher,
 }: {
   prId: string;
   warnMerged: boolean;
   headingId: string;
+  /** Owned by `AgentPicker`, so the launch state survives closing and reopening the panel. */
+  launcher: ReturnType<typeof useLaunch>;
 }) {
   const t = useTranslations("prReview.runReview");
   const { data: agents } = useAgents();
-  const { launch, pending, error } = useLaunch();
+  const { launch, pending, error } = launcher;
   // Null until the user changes the selection, so the default follows the loaded agents.
   const [edited, setEdited] = React.useState<Set<string> | null>(null);
 
