@@ -57,4 +57,5 @@
 ## Open Questions
 
 - 2026-12-08 — In the PR Brief `/sdd` run, `implementation-planner` reported "No such tool available: Grep" while its Bash guard blocks `grep`. `.claude/agents/implementation-planner.md` lists `tools: Read, Grep, Glob, Bash, Write, Edit`, so the file does not explain it. Next check: launch the role in a new session and read its tool list.
+- 2026-12-18 — Follow-up to the 2026-12-08 question on `implementation-planner` tools: it recurred in the 2026-12-17 Multi-Agent Review `/sdd` run, where the planner again had no Grep or Glob and searched with `git grep`, as `CLAUDE.md` allows. Still unexplained; the next check is unchanged.
 - 2026-12-08 — One `scripts/verify.sh` run hung in `node --test .claude/hooks/*.test.mjs` (about 10 CPU minutes; normally 6 s). A rerun with `--timeout 300` passed in 6 s. Cause unknown. Next check: if it recurs, capture which test file is running when it stalls.
