@@ -161,7 +161,7 @@ export function FindingsTab({
           <EmptyState
             icon="Sparkles"
             title="No findings yet"
-            body="Run a review to generate findings. Use Run Review ▾ above (run all enabled agents or a specific one)."
+            body="Run a review to generate findings. Use Run Review ▾ above to pick the agents to run."
           />
         )
       ) : (

@@ -103,11 +103,6 @@
       "count": 3
     }
   },
-  "src/app/repos/[repoId]/pulls/[number]/_components/PrDetailHeader/PrDetailHeader.tsx": {
-    "no-nested-ternary": {
-      "count": 1
-    }
-  },
   "src/app/repos/[repoId]/pulls/[number]/_components/ReviewFocusList/ReviewFocusList.tsx": {
     "no-nested-ternary": {
       "count": 1

@@ -1,6 +1,6 @@
 /* PR Detail — /repos/:repoId/pulls/:number. F2 shell extended by A2 with:
    - Findings panel (VerdictBanner + FindingCards)
-   - RunReviewDropdown (run all / a specific agent) + live SSE RunStatus
+   - AgentPicker (launch the checked agents as one multi-run) + live SSE RunStatus
    - Basic file-by-file diff viewer in the Files tab
    Tab state lives in query (?tab), and the Files changed target in ?file and ?line. */
 "use client";
@@ -56,7 +56,7 @@ export default function PRDetailPage() {
   const { data: reviews, refetch: refetchReviews } = usePrReviews(prId);
   usePullSmartDiff(pr ? prId : null);
 
-  // Live run tracking is SERVER-SOURCED (agent_runs status='running'): survives
+  // Live run tracking is SERVER-SOURCED (agent_runs status 'queued' or 'running'): survives
   // navigation AND reload, and self-clears via polling when runs finish.
   const qc = useQueryClient();
   const {
@@ -171,12 +171,6 @@ export default function PRDetailPage() {
         findingsCount={findingsCount}
         githubUrl={repoFullName ? githubPrUrl(repoFullName, pr.number) : null}
         onSetTab={setTab}
-        onRunStart={() => setTab("findings")}
-        onRunsStarted={(ids) => {
-          tracked.add(ids);
-          invalidateActiveRuns();
-          invalidateRunHistory();
-        }}
       />
 
       <div
