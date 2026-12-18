@@ -4,7 +4,7 @@
  * a settled run is colored/labelled by its denormalized blocker/finding counts,
  * and shows the review score ring.
  */
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { RunSummary } from "@devdigest/shared";
@@ -34,10 +34,10 @@ function run(o: Partial<RunSummary>): RunSummary {
   };
 }
 
-function renderRuns(runs: RunSummary[]) {
+function renderRuns(runs: RunSummary[], onDelete?: (runId: string) => void) {
   return render(
     <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
-      <RunHistory runs={runs} onOpenTrace={() => {}} />
+      <RunHistory runs={runs} onOpenTrace={() => {}} onDelete={onDelete} />
     </NextIntlClientProvider>,
   );
 }
@@ -73,6 +73,16 @@ describe("RunHistory — outcome badge", () => {
     expect(screen.getByText("running")).toBeInTheDocument();
   });
 
+  it("a queued run reads 'queued'", () => {
+    renderRuns([
+      run({ status: "queued", score: null, blockers: null, tokens_in: 0, tokens_out: 0 }),
+    ]);
+    // A run waiting for a free slot shows its own status, not "running" or an outcome.
+    expect(screen.getByText("queued")).toBeInTheDocument();
+    expect(screen.queryByText("running")).not.toBeInTheDocument();
+    expect(screen.queryByText("approved")).not.toBeInTheDocument();
+  });
+
   it("shows a cost estimate beside the token count and keeps unavailable costs distinct", () => {
     renderRuns([
       run({ tokens_in: 8_000, tokens_out: 1_119, cost_usd: 0.004, cost_source: "estimated" }),
@@ -83,5 +93,19 @@ describe("RunHistory — outcome badge", () => {
     expect(cost.closest(".mono")).toHaveTextContent("9,119 tok · ~$0.004");
     expect(screen.getByText("Cost unavailable")).toBeInTheDocument();
     expect(screen.queryByText("0 tok")).not.toBeInTheDocument();
+  });
+});
+
+describe("RunHistory — delete action", () => {
+  it.each(["queued", "running"])("offers no Delete for a %s run", (status) => {
+    renderRuns([run({ status, score: null, blockers: null })], vi.fn());
+    // A run that has not ended cannot be deleted from the history.
+    expect(screen.queryByRole("button", { name: "Delete run" })).not.toBeInTheDocument();
+  });
+
+  it.each(["done", "failed", "cancelled"])("offers Delete for a %s run", (status) => {
+    renderRuns([run({ status })], vi.fn());
+    // An ended run can be deleted from the history.
+    expect(screen.getByRole("button", { name: "Delete run" })).toBeInTheDocument();
   });
 });

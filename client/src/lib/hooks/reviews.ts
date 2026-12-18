@@ -81,7 +81,7 @@ export function useGeneratePullIntent(prId: string | null | undefined) {
   return { ...mutation, events };
 }
 
-/** In-flight runs for a PR, from the server (agent_runs where status='running').
+/** In-flight runs for a PR, from the server (agent_runs where status is 'queued' or 'running').
    Survives reloads/devices; polls while anything is running so it self-clears. */
 export function usePrActiveRuns(prId: string | null | undefined) {
   return useQuery({
@@ -92,16 +92,21 @@ export function usePrActiveRuns(prId: string | null | undefined) {
   });
 }
 
+/** True for an agent run that has not ended: `queued` (waiting for a free slot) or `running`. */
+export function isActiveRunStatus(status: string | null | undefined): boolean {
+  return status === "queued" || status === "running";
+}
+
 // ---- Full run history for a PR (every agent_runs row, any status) ----
-/** All runs for a PR — done, failed (with error), cancelled, running. Survives
-   reload (DB-backed). Polls while anything is running so it self-updates. */
+/** All runs for a PR — done, failed (with error), cancelled, queued, running. Survives
+   reload (DB-backed). Polls while any run is queued or running so it self-updates. */
 export function usePrRuns(prId: string | null | undefined, waiting = false) {
   return useQuery({
     queryKey: ["pr-runs", prId],
     queryFn: () => api.get<RunSummary[]>(`/pulls/${prId}/runs`),
     enabled: !!prId,
     refetchInterval: (query) =>
-      waiting || (query.state.data ?? []).some((r) => r.status === "running") ? 2000 : false,
+      waiting || (query.state.data ?? []).some((r) => isActiveRunStatus(r.status)) ? 2000 : false,
   });
 }
 

@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { Badge, Icon, CircularScore, type IconName } from "@devdigest/ui";
 import type { RunSummary, PrCommit } from "@devdigest/shared";
 import { CostValue } from "@/components/review-run/CostValue/CostValue";
+import { isActiveRunStatus } from "@/lib/hooks/reviews";
 import styles from "./RunHistory.module.css";
 
 /**
@@ -23,6 +24,8 @@ type Outcome = { key: string; color: string; bg: string; icon: IconName };
 
 function outcomeOf(run: RunSummary): Outcome {
   const status = run.status ?? "";
+  if (status === "queued")
+    return { key: "queued", color: "var(--text-muted)", bg: "var(--bg-hover)", icon: "Clock" };
   if (status === "running")
     return { key: "running", color: "var(--accent)", bg: "var(--accent-bg)", icon: "RefreshCw" };
   if (status === "failed")
@@ -155,6 +158,7 @@ export function RunHistory({
         const r = item.run;
         const o = outcomeOf(r);
         const settled = r.status === "done";
+        const canDelete = onDelete && !isActiveRunStatus(r.status);
         const tokens =
           r.tokens_in == null || r.tokens_out == null ? null : r.tokens_in + r.tokens_out;
         const showTokens = tokens != null && (settled || tokens > 0);
@@ -236,7 +240,7 @@ export function RunHistory({
             >
               <Icon.FileText size={13} />
             </button>
-            {onDelete && r.status !== "running" && (
+            {canDelete && (
               <span
                 role="button"
                 aria-label={t("timeline.deleteRun")}
