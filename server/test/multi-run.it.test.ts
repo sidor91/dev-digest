@@ -6,6 +6,7 @@ import { waitForPrRuns } from './helpers/runs.js';
 import { buildApp } from '../src/app.js';
 import { loadConfig } from '../src/platform/config.js';
 import { seed } from '../src/db/seed.js';
+import { createMultiRunStore } from '../src/modules/reviews/infrastructure/multi-run-store.js';
 import { MockLLMProvider, MockEmbedder, MockGitClient, MockGitHubClient, MockSecretsProvider } from '../src/adapters/mocks.js';
 import * as t from '../src/db/schema.js';
 import type {
@@ -647,11 +648,12 @@ d('multi-run launch, results read and latest (Testcontainers pg)', () => {
     }
   });
 
-  it('still answers 200 and leaves out a saved finding the contract cannot describe', async () => {
-    const app = await appWith();
+  /** A multi-run of two agents whose second agent saved a finding with a category outside the contract, next to a valid one. */
+  async function seedMultiRunWithOddCategory() {
     const pr = await pull();
     const created = await agents(names('Readable', 'Odd'));
     const [multi] = await db.insert(t.multiAgentRuns).values({ workspaceId, prId: pr.id }).returning();
+    const oddFindingIds: string[] = [];
     for (const [position, agent] of created.entries()) {
       const [run] = await db.insert(t.agentRuns).values({
         workspaceId, prId: pr.id, agentId: agent.id, status: 'done', multiRunId: multi!.id, multiRunPosition: position,
@@ -660,16 +662,24 @@ d('multi-run launch, results read and latest (Testcontainers pg)', () => {
       const [row] = await db.insert(t.reviews).values({
         workspaceId, prId: pr.id, agentId: agent.id, runId: run!.id, kind: 'review', verdict: 'comment', summary: 's', score: 50,
       }).returning();
-      // The second agent saved a finding with a category outside the contract, next to a valid one.
-      await db.insert(t.findings).values([
-        { reviewId: row!.id, file: 'src/a.ts', startLine: 1, endLine: 2, severity: 'WARNING', category: 'bug', title: `Valid ${position}`, rationale: 'r', confidence: 0.5 },
-        ...(position === 1
-          ? [{ reviewId: row!.id, file: 'src/b.ts', startLine: 3, endLine: 4, severity: 'WARNING', category: 'not-a-category', title: 'Odd category', rationale: 'r', confidence: 0.5 }]
-          : []),
-      ]);
+      await db.insert(t.findings).values({
+        reviewId: row!.id, file: 'src/a.ts', startLine: 1, endLine: 2, severity: 'WARNING', category: 'bug', title: `Valid ${position}`, rationale: 'r', confidence: 0.5,
+      });
+      if (position === 1) {
+        const odd = await db.insert(t.findings).values({
+          reviewId: row!.id, file: 'src/b.ts', startLine: 3, endLine: 4, severity: 'WARNING', category: 'not-a-category', title: 'Odd category', rationale: 'r', confidence: 0.5,
+        }).returning({ id: t.findings.id });
+        oddFindingIds.push(odd[0]!.id);
+      }
     }
+    return { multiId: multi!.id, oddFindingIds };
+  }
+
+  it('still answers 200 and leaves out a saved finding the contract cannot describe', async () => {
+    const app = await appWith();
+    const { multiId } = await seedMultiRunWithOddCategory();
     try {
-      const res = await readRun(app, multi!.id);
+      const res = await readRun(app, multiId);
       expect(res.statusCode).toBe(200);
       const read = res.json<MultiRunRead>();
       // Both columns remain; the finding the contract cannot describe is the only one left out.
@@ -678,6 +688,34 @@ d('multi-run launch, results read and latest (Testcontainers pg)', () => {
     } finally {
       await app.close();
     }
+  });
+
+  it('warns once through the given logger with the multi-run, the finding and the field that failed, for a finding the contract cannot describe', async () => {
+    const { multiId, oddFindingIds } = await seedMultiRunWithOddCategory();
+    const log = { warn: vi.fn() };
+
+    const stored = await createMultiRunStore(db).load(workspaceId, multiId, log);
+
+    // The finding outside the contract is the only one left out of the stored runs.
+    expect(stored!.runs.map((run) => run.findings.map(({ title }) => title))).toEqual([['Valid 0'], ['Valid 1']]);
+    // One warning names the multi-run and the finding, and the first issue starts with the failing field.
+    expect(log.warn).toHaveBeenCalledTimes(1);
+    expect(log.warn).toHaveBeenCalledWith(
+      { multiRunId: multiId, findingId: oddFindingIds[0], issues: [expect.stringMatching(/^category: /)] },
+      'multi-run read left out a finding outside the contract',
+    );
+  });
+
+  it('does not warn when every saved finding is valid', async () => {
+    const { multiId } = await seedMultiRunWithOddCategory();
+    await db.delete(t.findings).where(eq(t.findings.category, 'not-a-category'));
+    const log = { warn: vi.fn() };
+
+    const stored = await createMultiRunStore(db).load(workspaceId, multiId, log);
+
+    // Every finding is valid, so nothing is left out and nothing is reported.
+    expect(stored!.runs.map((run) => run.findings.length)).toEqual([1, 1]);
+    expect(log.warn).not.toHaveBeenCalled();
   });
 
   // ---- Latest ---------------------------------------------------------------
