@@ -61,3 +61,24 @@ it("lists Onboarding Tour between Pull Requests and Project Context under Worksp
   // EP AC-59: the Skills Lab group ends with the "Eval Dashboard" item, which opens /evals.
   expect(skillsLab.getByRole("link", { name: "Eval Dashboard" })).toHaveAttribute("href", "/evals");
 });
+
+it("shows a Multi-Agent Review item under a Global group that opens Configure run (AC-35)", () => {
+  render(
+    <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ shell: shellMessages }}>
+      <AppShell>
+        <main>Fixture</main>
+      </AppShell>
+    </NextIntlClientProvider>,
+  );
+
+  const global = within(
+    within(screen.getByRole("complementary")).getByRole("group", { name: "GLOBAL" }),
+  );
+  expect(global.getAllByRole("link")).toEqual([
+    global.getByRole("link", { name: "Multi-Agent Review" }),
+  ]);
+  expect(global.getByRole("link", { name: "Multi-Agent Review" })).toHaveAttribute(
+    "href",
+    "/multi-agent-review",
+  );
+});

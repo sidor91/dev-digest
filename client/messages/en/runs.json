@@ -125,26 +125,40 @@
   },
   "page": {
     "title": "Multi-Agent Review",
-    "subtitle": "this PR through every enabled agent in parallel",
-    "selectPr": "Select PR",
     "prItem": "#{number} · {title}",
     "view": {
       "columns": "columns",
       "tabs": "tabs"
     },
-    "runAll": "Run all agents",
-    "running": "Running…",
     "meta": "{count} agents · fan-out via p-queue · {duration}s total · {cost}",
-    "noAgents": {
-      "title": "Enable agents to run reviews",
-      "body": "Multi-agent review runs the PR through every enabled agent in parallel. You have no agents enabled yet.",
-      "cta": "Go to Agents"
-    },
-    "noRun": {
-      "title": "No multi-agent run yet",
-      "bodyReady": "Run all enabled agents on this PR to see N columns + conflicts.",
-      "bodySelect": "Select a PR to begin.",
-      "cta": "Run all agents"
+    "configure": {
+      "crumb": "Configure run",
+      "title": "Run a Multi-Agent Review",
+      "subtitle": "Pick a pull request and choose which agents to run. They run in parallel and you compare their findings side by side.",
+      "stepPullRequest": "Pull request",
+      "stepAgents": "Agents to run",
+      "selectPr": "Select a pull request…",
+      "pickPrFirst": {
+        "title": "Pick a pull request first",
+        "body": "Choose which pull request to review above, then select the agents to run on it."
+      },
+      "selectAll": "Select all",
+      "disabled": "disabled",
+      "noEstimate": "no estimate",
+      "runMulti": "Run multi-agent review ({count})",
+      "parallel": "parallel",
+      "notIncluded": "{count} not included",
+      "launchFailed": "Could not start the review: {message}",
+      "noPulls": {
+        "title": "No pull requests yet",
+        "body": "This repository has no pull requests to review.",
+        "cta": "Go to Pull Requests"
+      },
+      "noAgents": {
+        "title": "No agents yet",
+        "body": "Create an agent to run reviews with.",
+        "cta": "Go to Agents"
+      }
     },
     "crumb": "Multi-Agent Review"
   }
