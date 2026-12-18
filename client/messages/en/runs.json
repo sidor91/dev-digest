@@ -210,6 +210,7 @@
       "runMulti": "Run multi-agent review ({count})",
       "parallel": "parallel",
       "notIncluded": "{count} not included",
+      "tooManyAgents": "Pick at most {max} agents for one run",
       "launchFailed": "Could not start the review: {message}",
       "noPulls": {
         "title": "No pull requests yet",

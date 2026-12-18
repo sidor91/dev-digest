@@ -24,3 +24,12 @@ export function toggleAgent(checked: Set<string>, id: string): Set<string> {
 export function checkedInListOrder(agents: PickableAgent[], checked: Set<string>): string[] {
   return agents.filter((agent) => checked.has(agent.id)).map((agent) => agent.id);
 }
+
+/** The most agents one multi-run may start; the same limit as `agent_ids` in the
+    `MultiRunLaunchRequest` contract (a test keeps the two in step). */
+export const MAX_AGENTS_PER_RUN = 50;
+
+/** True when more agents are checked than one multi-run may start, so the run is blocked. */
+export function exceedsAgentLimit(checkedCount: number): boolean {
+  return checkedCount > MAX_AGENTS_PER_RUN;
+}

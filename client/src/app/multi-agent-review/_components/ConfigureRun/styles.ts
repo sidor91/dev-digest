@@ -110,6 +110,7 @@ export const s = {
     flexWrap: "wrap",
   } satisfies CSSProperties,
   runSummary: { fontSize: 12.5, color: "var(--text-muted)" } satisfies CSSProperties,
+  limitNote: { fontSize: 12.5, color: "var(--warn)" } satisfies CSSProperties,
   error: { fontSize: 13, color: "var(--crit)" } satisfies CSSProperties,
   empty: {
     display: "flex",

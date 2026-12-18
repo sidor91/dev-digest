@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { checkedInListOrder, defaultSelection, toggleAgent } from "./agent-selection";
+import { MultiRunLaunchRequest } from "@devdigest/shared";
+import {
+  MAX_AGENTS_PER_RUN,
+  checkedInListOrder,
+  defaultSelection,
+  exceedsAgentLimit,
+  toggleAgent,
+} from "./agent-selection";
 
 const agents = [
   { id: "a1", enabled: true },
@@ -48,5 +55,29 @@ describe("checkedInListOrder (AC-31)", () => {
   it("lists nothing when nothing is checked", () => {
     // No checked agent means an empty launch list.
     expect(checkedInListOrder(agents, new Set())).toEqual([]);
+  });
+});
+
+describe("exceedsAgentLimit", () => {
+  it.each([
+    [0, false],
+    [1, false],
+    [MAX_AGENTS_PER_RUN, false],
+    [MAX_AGENTS_PER_RUN + 1, true],
+    [200, true],
+  ])("with %i checked agents the run is blocked: %s", (checkedCount, blocked) => {
+    // Up to 50 checked agents may run; 51 or more may not.
+    expect(exceedsAgentLimit(checkedCount)).toBe(blocked);
+  });
+
+  it("is the limit of the launch contract", () => {
+    const ids = (count: number) => Array.from({ length: count }, (_, index) => `a${index}`);
+    // The contract accepts exactly as many agent ids as the picker lets the user check.
+    expect(MultiRunLaunchRequest.safeParse({ agent_ids: ids(MAX_AGENTS_PER_RUN) }).success).toBe(
+      true,
+    );
+    expect(
+      MultiRunLaunchRequest.safeParse({ agent_ids: ids(MAX_AGENTS_PER_RUN + 1) }).success,
+    ).toBe(false);
   });
 });

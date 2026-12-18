@@ -60,4 +60,10 @@ describe("canRun", () => {
     expect(canRun({ prId: null, agentCount: 2 })).toBe(false);
     expect(canRun({ prId: "p1", agentCount: 0 })).toBe(false);
   });
+
+  it("is blocked above the 50 agents one run may start", () => {
+    // 50 agents may run; 51 may not.
+    expect(canRun({ prId: "p1", agentCount: 50 })).toBe(true);
+    expect(canRun({ prId: "p1", agentCount: 51 })).toBe(false);
+  });
 });

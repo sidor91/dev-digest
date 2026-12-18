@@ -6,6 +6,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@devdigest/ui";
 import { CostValue } from "@/components/review-run/CostValue/CostValue";
+import { MAX_AGENTS_PER_RUN, exceedsAgentLimit } from "@/components/multi-agent/agent-selection";
 import { formatEstimateDuration, type LaunchEstimate } from "@/components/multi-agent/estimate";
 import { s } from "./styles";
 
@@ -60,6 +61,9 @@ export function RunBar({
         {t("runMulti", { count })}
       </Button>
       {runnable && <EstimateSummary estimate={estimate} />}
+      {exceedsAgentLimit(count) && (
+        <span style={s.limitNote}>{t("tooManyAgents", { max: MAX_AGENTS_PER_RUN })}</span>
+      )}
     </div>
   );
 }

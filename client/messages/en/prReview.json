@@ -55,6 +55,7 @@
     "runMulti": "Run multi-agent review ({count})",
     "noAgents": "No agents yet",
     "createAgent": "Create an agent",
+    "tooManyAgents": "Pick at most {max} agents for one run",
     "launchFailed": "Could not start the review: {message}",
     "latestMultiRun": "Latest multi-agent review"
   },

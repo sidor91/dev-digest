@@ -162,6 +162,32 @@ describe("AgentPicker", () => {
     ).toBeEnabled();
   });
 
+  it("blocks the run and says why when more than 50 agents are checked", async () => {
+    const many = Array.from({ length: 51 }, (_, index) =>
+      agent(`m${index}`, `Agent ${index}`, true, null),
+    );
+    stubApi({ agents: many });
+    renderPicker();
+    const dialog = await openPicker();
+    await within(dialog).findByRole("checkbox", { name: /Agent 0\b/ });
+
+    // 51 checked agents is one more than the server accepts: the run button is disabled.
+    expect(
+      within(dialog).getByRole("button", { name: "Run multi-agent review (51)" }),
+    ).toBeDisabled();
+    // The picker says why, before the user hits a server error.
+    expect(within(dialog).getByText("Pick at most 50 agents for one run")).toBeVisible();
+
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: /Agent 0\b/ }));
+    // At 50 the run is allowed and the message is gone.
+    expect(
+      within(dialog).getByRole("button", { name: "Run multi-agent review (50)" }),
+    ).toBeEnabled();
+    expect(
+      within(dialog).queryByText("Pick at most 50 agents for one run"),
+    ).not.toBeInTheDocument();
+  });
+
   it("starts a multi-run with the checked agents in listed order and opens its results page (AC-31)", async () => {
     const fetch = stubApi();
     renderPicker();

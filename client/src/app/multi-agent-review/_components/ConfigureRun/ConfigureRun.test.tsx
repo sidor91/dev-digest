@@ -200,6 +200,28 @@ describe("ConfigureRun", () => {
     expect(screen.getByRole("button", { name: "Run multi-agent review (0)" })).toBeDisabled();
   });
 
+  it("blocks the run and says why when more than 50 agents are checked", async () => {
+    const many = Array.from({ length: 51 }, (_, index) =>
+      agent(`m${index}`, `Agent ${index}`, "", true, null),
+    );
+    const fetch = stubApi({ agents: many });
+    renderPage();
+    await pickPull(/#482/);
+    await screen.findByRole("checkbox", { name: /Agent 0$/ });
+
+    // 51 checked agents is one more than the server accepts: the run button is disabled.
+    expect(screen.getByRole("button", { name: "Run multi-agent review (51)" })).toBeDisabled();
+    // The page says why, before the user hits a server error.
+    expect(screen.getByText("Pick at most 50 agents for one run")).toBeVisible();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: /Agent 0$/ }));
+    // At 50 the run is allowed and the message is gone.
+    expect(screen.getByRole("button", { name: "Run multi-agent review (50)" })).toBeEnabled();
+    expect(screen.queryByText("Pick at most 50 agents for one run")).not.toBeInTheDocument();
+    // No launch request was sent while the run was blocked.
+    expect(fetch.mock.calls.filter(([url]) => url.endsWith("/multi-agent-run"))).toHaveLength(0);
+  });
+
   it("starts the multi-run with the picked pull request and checked agents and opens its results page (AC-40)", async () => {
     const fetch = stubApi();
     renderPage();

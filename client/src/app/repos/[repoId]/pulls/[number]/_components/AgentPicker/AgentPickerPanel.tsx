@@ -7,8 +7,10 @@ import { useTranslations } from "next-intl";
 import { Button, Icon } from "@devdigest/ui";
 import { useAgents } from "@/lib/hooks/agents";
 import {
+  MAX_AGENTS_PER_RUN,
   checkedInListOrder,
   defaultSelection,
+  exceedsAgentLimit,
   toggleAgent,
 } from "@/components/multi-agent/agent-selection";
 import { useLaunch } from "@/components/multi-agent/useLaunch";
@@ -60,6 +62,7 @@ export function AgentPickerPanel({
   const noAgents = agents?.length === 0;
   const checked = edited ?? defaultSelection(list);
   const agentIds = checkedInListOrder(list, checked);
+  const overLimit = exceedsAgentLimit(agentIds.length);
 
   return (
     <>
@@ -96,12 +99,15 @@ export function AgentPickerPanel({
             size="sm"
             icon="Users"
             full
-            disabled={agentIds.length === 0}
+            disabled={agentIds.length === 0 || overLimit}
             loading={pending}
             onClick={() => void launch(prId, agentIds)}
           >
             {t("runMulti", { count: agentIds.length })}
           </Button>
+          {overLimit && (
+            <div style={s.limitNote}>{t("tooManyAgents", { max: MAX_AGENTS_PER_RUN })}</div>
+          )}
         </div>
       )}
       {error && (

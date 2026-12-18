@@ -74,6 +74,7 @@ export const s = {
   } satisfies CSSProperties,
   divider: { height: 1, background: "var(--border)", margin: "6px 0" } satisfies CSSProperties,
   runRow: { padding: "2px 2px" } satisfies CSSProperties,
+  limitNote: { padding: "6px 8px", fontSize: 12.5, color: "var(--warn)" } satisfies CSSProperties,
   error: { padding: "6px 8px", fontSize: 12.5, color: "var(--crit)" } satisfies CSSProperties,
   empty: {
     display: "flex",
