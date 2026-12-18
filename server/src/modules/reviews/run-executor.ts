@@ -441,6 +441,9 @@ export class ReviewRunExecutor {
           runLog.info(`Loaded ${skillCount} ${skillLabel} (${tokens.toLocaleString('en-US')} ${tokenLabel})`);
         },
         checkCancelled: stopIfCancelled,
+        // Keep the usage of each returned model call, so a run cancelled or
+        // failed between calls still saves what it paid for.
+        onUsage: (sofar) => { usage = sofar; },
       });
       const { tokensIn, tokensOut, costUsd, costSource, grounding } = outcome;
       usage = { tokensIn, tokensOut, costUsd, costSource };

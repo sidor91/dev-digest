@@ -103,7 +103,16 @@ export interface ReviewInput {
    * type, e.g. the server's RunCancelledError); the engine stays agnostic.
    */
   checkCancelled?: () => void;
+  /**
+   * Called after each completed model call with the run's usage so far, so a
+   * caller that stops the run later (cancel, failure) can still record what
+   * was paid for. A call that throws reports nothing.
+   */
+  onUsage?: (usage: ReviewUsage) => void;
 }
+
+/** Tokens and price of a review's completed model calls. */
+export type ReviewUsage = Pick<ReviewOutcome, 'tokensIn' | 'tokensOut' | 'costUsd' | 'costSource'>;
 
 /** A grounded finding the engine removed after grounding, with the filter that removed it. */
 export interface FilteredFinding {
@@ -210,6 +219,9 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
   let costUsd: number | null = 0;
   let costSource: RunCostSource = 'reported';
   const raws: string[] = [];
+  const usage = (): ReviewUsage => ({
+    tokensIn, tokensOut, costUsd, costSource: costUsd == null ? null : costSource,
+  });
 
   for (const chunk of chunks) {
     // Cancellation checkpoint — stop before the next (expensive) LLM call.
@@ -252,6 +264,7 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
       : costUsd + res.costUsd;
     // Older injected providers may return a price without a source.
     if (res.costSource !== 'reported') costSource = 'estimated';
+    input.onUsage?.(usage());
     raws.push(res.raw);
     partials.push(res.data);
     emit('result', `${chunk.label}: ${res.data.findings.length} candidate finding(s)`);
@@ -299,10 +312,7 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
     mode,
     assembly,
     chunks: chunks.map((c) => ({ label: c.label })),
-    tokensIn,
-    tokensOut,
-    costUsd,
-    costSource: costUsd == null ? null : costSource,
+    ...usage(),
     raw: raws.join('\n---\n'),
   };
 }

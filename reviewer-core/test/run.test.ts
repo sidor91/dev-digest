@@ -329,6 +329,81 @@ describe('reviewPullRequest (engine)', () => {
   });
 });
 
+describe('reviewPullRequest — usage reported after each model call (G-6, AC-77)', () => {
+  const review = { verdict: 'approve', summary: 'ok', score: 100, findings: [] };
+
+  async function twoFileDiff() {
+    const diff = await new MockGitClient().diff();
+    return { ...diff, files: [...diff.files, { ...diff.files[0]!, path: 'src/server.ts' }] };
+  }
+
+  it('reports the running usage of the run after each completed model call', async () => {
+    const llm = new MockLLMProvider('openai', { structured: review });
+    const reported: unknown[] = [];
+
+    await reviewPullRequest({
+      systemPrompt: 'reviewer', model: 'test-model', llm, strategy: 'map-reduce', diff: await twoFileDiff(),
+      onUsage: (usage) => reported.push(usage),
+    });
+
+    // Each map call adds its tokens and price to the run total reported right after it.
+    expect(reported).toEqual([
+      { tokensIn: 100, tokensOut: 50, costUsd: 0.001, costSource: 'estimated' },
+      { tokensIn: 200, tokensOut: 100, costUsd: 0.002, costSource: 'estimated' },
+    ]);
+  });
+
+  it('keeps the usage of a finished map call when the run is cancelled before the next one', async () => {
+    const llm = new MockLLMProvider('openai', { structured: review });
+    const reported: unknown[] = [];
+    let checks = 0;
+
+    const run = reviewPullRequest({
+      systemPrompt: 'reviewer', model: 'test-model', llm, strategy: 'map-reduce', diff: await twoFileDiff(),
+      onUsage: (usage) => reported.push(usage),
+      checkCancelled: () => {
+        if (checks++ === 1) throw new Error('cancelled');
+      },
+    });
+
+    // The cancel stops the run before the second map call.
+    await expect(run).rejects.toThrow('cancelled');
+    expect(llm.calls.filter(({ method }) => method === 'completeStructured')).toHaveLength(1);
+    // The paid first call is still reported.
+    expect(reported).toEqual([{ tokensIn: 100, tokensOut: 50, costUsd: 0.001, costSource: 'estimated' }]);
+  });
+
+  it('reports an unknown price once a call returns no price', async () => {
+    const llm = new MockLLMProvider('openai', { structured: review });
+    const complete = llm.completeStructured.bind(llm);
+    llm.completeStructured = async (req) => ({ ...(await complete(req)), costUsd: null });
+    const reported: unknown[] = [];
+
+    await reviewPullRequest({
+      systemPrompt: 'reviewer', model: 'test-model', llm, diff: await new MockGitClient().diff(),
+      onUsage: (usage) => reported.push(usage),
+    });
+
+    // Tokens are still counted; the price and its source are unknown.
+    expect(reported).toEqual([{ tokensIn: 100, tokensOut: 50, costUsd: null, costSource: null }]);
+  });
+
+  it('reports no usage when the model call fails', async () => {
+    const llm = new MockLLMProvider('openai', { structured: review });
+    llm.completeStructured = async () => { throw new Error('provider down'); };
+    const reported: unknown[] = [];
+
+    const run = reviewPullRequest({
+      systemPrompt: 'reviewer', model: 'test-model', llm, diff: await new MockGitClient().diff(),
+      onUsage: (usage) => reported.push(usage),
+    });
+
+    // A call that returned nothing adds nothing to the reported usage.
+    await expect(run).rejects.toThrow('provider down');
+    expect(reported).toEqual([]);
+  });
+});
+
 describe('reviewPullRequest — project context adds no model call (AC-32)', () => {
   const clean = { verdict: 'approve', summary: 'ok', score: 100, findings: [] };
   const specs = [

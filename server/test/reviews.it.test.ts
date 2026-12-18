@@ -942,6 +942,61 @@ d('parallel review executor: limit of 4, queued runs and cancel (Testcontainers 
     }
   });
 
+  it('saves the tokens and price of the map calls that returned before a running agent run is cancelled', async () => {
+    // Every review call of the mock provider uses 100 tokens in, 50 out and costs $0.001.
+    const held = heldProvider();
+    const app = await appWith(held.llm, new MockGitClient({ diff: TWO_FILE_DIFF }));
+    const { pr } = await setupRepoAndPr(db, workspaceId);
+    await onlyAgents(['Paid cancel'], { strategy: 'map-reduce' });
+    try {
+      const [run] = await launchAll(app, pr.id);
+      await vi.waitFor(() => expect(held.state.reviewCalls).toEqual(['Paid cancel']));
+      expect((await app.inject({ method: 'POST', url: `/runs/${run!.run_id}/cancel` })).statusCode).toBe(200);
+      // The first map call returns after the cancel; the second one never starts.
+      held.releaseAll();
+
+      const trace = await savedTrace(app, run!.run_id);
+      const [row] = await db.select().from(t.agentRuns).where(eq(t.agentRuns.id, run!.run_id));
+      // The run is cancelled after exactly one paid map call.
+      expect(row!.status).toBe('cancelled');
+      expect(held.state.reviewCalls).toEqual(['Paid cancel']);
+      // The run row keeps the usage and price of that call.
+      expect([row!.tokensIn, row!.tokensOut, row!.costUsd, row!.costSource]).toEqual([100, 50, 0.001, 'estimated']);
+      // The trace explains the same usage and price.
+      expect([trace.stats.tokens_in, trace.stats.tokens_out, trace.stats.cost_usd]).toEqual([100, 50, 0.001]);
+    } finally {
+      held.releaseAll();
+      await app.close();
+    }
+  });
+
+  it('saves the tokens and price of the map calls that returned before a running agent run fails', async () => {
+    // Every review call of the mock provider uses 100 tokens in, 50 out and costs $0.001.
+    const llm = new MockLLMProvider('openai', { structured: REVIEW_FIXTURE });
+    const complete = llm.completeStructured.bind(llm);
+    let reviewCalls = 0;
+    llm.completeStructured = async <T>(req: StructuredRequest<T>) => {
+      if (req.schemaName === 'Review' && ++reviewCalls === 2) throw new Error('provider down');
+      return complete(req);
+    };
+    const app = await appWith(llm, new MockGitClient({ diff: TWO_FILE_DIFF }));
+    const { pr } = await setupRepoAndPr(db, workspaceId);
+    await onlyAgents(['Paid failure'], { strategy: 'map-reduce' });
+    try {
+      const [run] = await launchAll(app, pr.id);
+      const trace = await savedTrace(app, run!.run_id);
+      const [row] = await db.select().from(t.agentRuns).where(eq(t.agentRuns.id, run!.run_id));
+      // The run fails on its second map call.
+      expect(row!.status).toBe('failed');
+      expect(reviewCalls).toBe(2);
+      // The run row and the trace keep the usage and price of the first call.
+      expect([row!.tokensIn, row!.tokensOut, row!.costUsd, row!.costSource]).toEqual([100, 50, 0.001, 'estimated']);
+      expect([trace.stats.tokens_in, trace.stats.tokens_out, trace.stats.cost_usd]).toEqual([100, 50, 0.001]);
+    } finally {
+      await app.close();
+    }
+  });
+
   it('sends no schema repair request after a running agent run is cancelled', async () => {
     const held = heldProvider({ schemaRetryFor: 'Retry cancel' });
     const app = await appWith(held.llm);
