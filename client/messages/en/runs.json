@@ -5,7 +5,47 @@
   },
   "column": {
     "noFindings": "No findings.",
-    "findingsCount": "{count, plural, one {# finding} other {# findings}}"
+    "findingsCount": "{count, plural, one {# finding} other {# findings}}",
+    "status": {
+      "queued": "Queued",
+      "running": "Running",
+      "done": "Done",
+      "failed": "Failed",
+      "cancelled": "Cancelled"
+    },
+    "score": "Score {score}",
+    "cancel": "Cancel",
+    "cancelAgent": "Cancel {agent}",
+    "reviewFailed": "Review failed",
+    "fileLine": "{file}:{line}",
+    "alsoFoundBy": "Also found by {agents}",
+    "accept": "Accept",
+    "dismiss": "Dismiss",
+    "accepted": "Accepted",
+    "dismissed": "Dismissed",
+    "actionFailed": "Action failed: {error}"
+  },
+  "results": {
+    "crumb": "Multi-Agent Review",
+    "title": "Multi-Agent Review",
+    "selectedAgents": "{count, plural, one {# selected agent} other {# selected agents}} · parallel",
+    "inProgress": "in progress",
+    "wallTime": "{duration} total",
+    "tokens": "{tokensIn} tokens in · {tokensOut} out",
+    "configureRun": "Configure run",
+    "cancelAll": "Cancel all",
+    "mode": {
+      "label": "Results view",
+      "columns": "Columns",
+      "tabs": "Tabs"
+    },
+    "noColumns": "No findings",
+    "tabsPending": "The Tabs view is not available yet.",
+    "notFound": {
+      "title": "Multi-agent review not found",
+      "body": "It does not exist, or it was deleted with its pull request."
+    },
+    "loadError": "Could not load the multi-agent review"
   },
   "conflicts": {
     "title": "Where agents disagree",

@@ -1,0 +1,83 @@
+/* Multi-agent results page (spec SPEC-2026-12-17-multi-agent-review, "Results page"): reads the
+   multi-run (polled every 2 s while in progress, AC-48 and AC-49), shows the header, the chosen
+   mode and the run trace drawer, and owns the cancel and finding actions. */
+"use client";
+
+import React from "react";
+import { useTranslations } from "next-intl";
+import { EmptyState, ErrorState, Skeleton } from "@devdigest/ui";
+import type { MultiRunColumn, MultiRunRead } from "@devdigest/shared";
+import RunTraceDrawer from "@/components/review-run/RunTraceDrawer";
+import { ApiError } from "@/lib/api";
+import { useCancelRuns, useMultiRun } from "@/lib/hooks/multi-run";
+import { isActiveRunStatus } from "@/lib/hooks/reviews";
+import { ColumnsView } from "../ColumnsView/ColumnsView";
+import { hasActiveRun, type ViewMode } from "../helpers";
+import { ResultsHeader } from "./ResultsHeader";
+import { useFindingActions } from "./useFindingActions";
+import { useViewMode } from "./useViewMode";
+import styles from "./ResultsPage.module.css";
+
+export function ResultsPage({ id }: { id: string }) {
+  const t = useTranslations("runs.results");
+  const { data: run, isLoading, error, refetch } = useMultiRun(id);
+
+  if (isLoading) return <Skeleton height={320} />;
+  if (error instanceof ApiError && error.status === 404) {
+    return <EmptyState icon="Search" title={t("notFound.title")} body={t("notFound.body")} />;
+  }
+  if (error || !run) return <ErrorState title={t("loadError")} onRetry={() => void refetch()} />;
+  return <LoadedResults run={run} />;
+}
+
+function LoadedResults({ run }: { run: MultiRunRead }) {
+  const [mode, setMode] = useViewMode();
+  const [traceRunId, setTraceRunId] = React.useState<string | null>(null);
+  const cancel = useCancelRuns(run.id);
+  const findingActions = useFindingActions(run.id, run.pr_id);
+  const traceColumn = run.columns.find((column) => column.run_id === traceRunId) ?? null;
+
+  function cancelRuns(columns: MultiRunColumn[]) {
+    cancel.mutate(columns.map(({ run_id, status }) => ({ run_id, status })));
+  }
+
+  return (
+    <div className={styles.page}>
+      <ResultsHeader
+        run={run}
+        mode={mode}
+        onModeChange={setMode}
+        onCancelAll={hasActiveRun(run.columns) ? () => cancelRuns(run.columns) : undefined}
+        cancelling={cancel.isPending}
+      />
+      <ModeContent
+        mode={mode}
+        run={run}
+        actionErrors={findingActions.errors}
+        onOpenTrace={(column) => setTraceRunId(column.run_id)}
+        onCancel={(column) => cancelRuns([column])}
+        onFindingAction={(findingId, action) => void findingActions.act([findingId], action)}
+      />
+      {traceColumn && (
+        <RunTraceDrawer
+          key={traceColumn.run_id}
+          runId={traceColumn.run_id}
+          running={isActiveRunStatus(traceColumn.status)}
+          agentName={traceColumn.agent_name}
+          prNumber={run.pr_number}
+          findings={traceColumn.findings}
+          onClose={() => setTraceRunId(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+type ModeContentProps = React.ComponentProps<typeof ColumnsView> & { mode: ViewMode };
+
+function ModeContent({ mode, ...columnsProps }: ModeContentProps) {
+  const t = useTranslations("runs.results");
+  if (mode === "columns") return <ColumnsView {...columnsProps} />;
+  // Tabs slot: T15 replaces this placeholder with the Tabs view (All findings and agent tabs).
+  return <p className={styles.placeholder}>{t("tabsPending")}</p>;
+}
