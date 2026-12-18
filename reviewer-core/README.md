@@ -53,6 +53,23 @@ Exported from `src/index.ts`: `assemblePrompt` / `wrapUntrusted` /
 `reduce`. Contracts (`Review`, `Finding`, `Verdict`, …) come from
 `@devdigest/shared`.
 
+`ReviewOutcome` (the result of `reviewPullRequest`) keeps every finding the
+engine removed, so the caller can show it ([Multi-Agent Review spec](../docs/specs/2026-12-17-multi-agent-review/spec.md)):
+
+- `dropped`: findings the grounding gate removed, each with a reason.
+- `filtered` (`FilteredFinding[]`: `finding`, `filter`, `reason`): grounded
+  findings removed afterwards by the `out_of_scope` filter (a non-critical
+  finding outside the PR Intent's scope) or the `repeated_critical` filter (a
+  critical finding that repeats an earlier one). A finding is in `dropped` or
+  in `filtered`, never both.
+
+`ReviewInput.onUsage` is called after each completed model call with a
+`ReviewUsage` (`tokensIn`, `tokensOut`, `costUsd`, `costSource`: the usage so
+far). A caller that stops the run later, by cancel or failure, can still save
+what was paid for. A call that throws reports nothing, and the first attempt
+before an adapter's schema repair is not counted. `ReviewInput.checkCancelled`
+is checked before each model call.
+
 ## Testing
 
 `npm test` (vitest) — hermetic units with a stubbed `LLMProvider`: prompt

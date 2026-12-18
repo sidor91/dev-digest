@@ -198,7 +198,7 @@ The code is in [`src/tools/run-agent-on-pr.ts`](src/tools/run-agent-on-pr.ts) an
 
 #### Which run it waits for
 
-Only runs of the same agent on this pull request count, and only the status `running` counts as active. The user confirmed the joining rules on 2026-12-04. The rules, in this order ([`src/application/active-run.ts`](src/application/active-run.ts), [tests](test/unit/review-run-join.test.ts), [protocol tests](test/protocol/run-agent-on-pr-join.test.ts)):
+Only runs of the same agent on this pull request count, and only the status `running` counts as active. The API status `queued` (a run of a multi-agent launch that waits for one of 4 slots) is read as `running` at the edge of [`src/api/client.ts`](src/api/client.ts), so such a run is joined and never started again. The user confirmed the joining rules on 2026-12-04. The rules, in this order ([`src/application/active-run.ts`](src/application/active-run.ts), [tests](test/unit/review-run-join.test.ts), [protocol tests](test/protocol/run-agent-on-pr-join.test.ts)):
 
 1. **An active run of this process on the current head** is joined: `reuse` is `active`.
 2. **An active run made elsewhere** (Studio, another MCP process) is joined, unless it is proven stale: `reuse` is `active`, `requested_head_sha` is `null`, and the result carries a `warning`. A run is proven stale only when the head commit is in the commits of the pull request, has an author date, and that date is more than 60 s later than the start of the run. With a date missing it is joined. Of several, the one that started last is taken.
@@ -340,7 +340,7 @@ Only reviews of kind `review` count.
 Without `run_id` the call never waits for a run ([tests](test/protocol/get-findings-runs.test.ts)):
 
 - The result is the saved review with the latest creation time, from any agent, or from `agent` when it is given. A review without a run, as the seed data has it, counts too; its `run_id` and `blockers` are `null`.
-- A run is active here when its status is `running` and it has no saved review. With `agent`, only the runs of that agent count.
+- A run is active here when its status is `running` (or `queued` in the API) and it has no saved review. With `agent`, only the runs of that agent count.
 - If there is a review and also an active run, the result is the review, plus `running_run_id` (the active run that started last) and a `next` sentence. The active run is not necessarily newer than the review.
 - If there is no review but there is an active run, the result is the `running` payload for the run that started last.
 - If there is neither, the call is refused. When the run that started last (of `agent`, if given) failed or was cancelled, the refusal says so, and otherwise that there is no review and no active run.
@@ -604,7 +604,7 @@ Refusals of `run_agent_on_pr`, `get_findings`, and `get_blast_radius` (the last 
 | --- | --- | --- |
 | `Agent not found.` | `agent` is not a UUID, or no listed agent has this id. | Call `list_agents` and pass an id from its result. |
 | `DevDigest does not have this pull request.` | The number is not in the pull request list, or a request for the pull request, its runs, or its reviews, or the POST, answered 404. After a 404 for a cached id from a first read, the id is resolved once more before this refusal. | Find the number with `gh pr list --repo owner/name`. If it is right, check the GitHub token in DevDigest Studio. |
-| `The review run failed.` | The run that the call asked about or waited for failed. In `get_findings` without `run_id`: there is no review and no active run, and the last run failed. | Open DevDigest Studio to see how far the run got. The underlying error is [not recorded](#what-devdigest-can-show). A new run costs money. |
+| `The review run failed.` | The run that the call asked about or waited for failed. In `get_findings` without `run_id`: there is no review and no active run, and the last run failed. | Open DevDigest Studio to see how far the run got. Studio shows a [short failure reason](#what-devdigest-can-show), which this server does not return. A new run costs money. |
 | `The review run was cancelled.` | The same, for a cancelled run. | Ask the user before starting a new run. |
 | `The run finished, but its review was deleted` | The run is `done` without a saved review, or it disappeared while the call waited or before its result was repeated. | Tell the user, and ask before starting a new run. |
 | `The status of the review run is unknown.` | The wait ended and the last read did not show the run as `running`. In `run_agent_on_pr` also any other failure to read the run or to build the reply. | Check that DevDigest is running, then call `get_findings` with the `run_id` in the text. |
@@ -657,8 +657,8 @@ For each final answer with a non-2xx status, stderr gets one line with the statu
 
 - Both pull request reads serve stored data, without saying so, when there is no GitHub token or GitHub fails. `requested_head_sha` can be compared with a checkout, but it does not prove that the data is fresh.
 - A pull request that was never imported and is not among the 50 most recently updated cannot be found. Add the repository in DevDigest Studio.
-- DevDigest does not record why a review run failed. The run stores `Review failed`, or `Failed to load PR diff` when the diff could not be loaded, and the caught error goes neither into the run or its trace nor into the API log. The run's log in Studio shows how far it got, for example a failed provider resolution. A run that an API restart marked failed has no error text. Seen in a [failed paid run](#paid-runs) and read from [`run-executor.ts`](../server/src/modules/reviews/run-executor.ts) (`executeRuns`, `runOneAgent`).
-- A small OpenRouter balance or key limit can make a review fail at once, and the run says only `Review failed`. A review request sets no `max_tokens`, so OpenRouter wants credit for the model's largest output before it accepts the call, and answers HTTP 402 without it ([review call](../reviewer-core/src/review/run.ts), [provider](../reviewer-core/src/llm/openrouter.ts); [observed](#paid-runs)).
+- Since the multi-agent review feature, DevDigest saves a short, fixed failure reason on a failed run (for example `Provider API key missing`, `Insufficient provider credit`, `Failed to load PR diff`, `Interrupted by an API restart`, or `Review failed`), and Studio shows it. It is built from fixed texts, never from the error message ([`failure-reason.ts`](../server/src/modules/reviews/domain/failure-reason.ts)). This MCP server does not read or return it (read from code, not re-run against a live API). The [paid run](#paid-runs) below was made before this change and saw only `Review failed`.
+- A small OpenRouter balance or key limit can make a review fail at once, and the run said only `Review failed` when this was observed (a newer server saves `Insufficient provider credit` for such a failure, read from code and not re-run). A review request sets no `max_tokens`, so OpenRouter wants credit for the model's largest output before it accepts the call, and answers HTTP 402 without it ([review call](../reviewer-core/src/review/run.ts), [provider](../reviewer-core/src/llm/openrouter.ts); [observed](#paid-runs)).
 - This server returns no failure reason and no prompt. The run trace holds no prompt text either.
 - A restart of the API, including a `tsx watch` restart after an edit of the server, marks active runs failed.
 - The API limit of 120 requests per minute is shared with Studio.
@@ -804,7 +804,7 @@ On 2026-12-04 two paid runs were made, each approved separately. Both used a fre
 **The first run failed** after about 1 s, with about 100,000 estimated prompt tokens.
 
 - The server sent one `POST`.
-- DevDigest stored only `Review failed`, with 0 tokens and no cost ([it records no cause](#what-devdigest-can-show)).
+- DevDigest stored only `Review failed`, with 0 tokens and no cost (observed before failure reasons were saved; see [what DevDigest can show](#what-devdigest-can-show)).
 - `run_agent_on_pr` answered with the `The review run failed.` text, `get_findings` gave the same, and the model did not start another run.
 - The cause was found afterwards with one small probe that used the same provider class, model, and request parameters. OpenRouter answered HTTP 402, not enough credits: a review sends no `max_tokens`, so OpenRouter reserves the model's largest output, 131,072 tokens, and about 20,979 were affordable. The rejected probe cost nothing. The account was then topped up.
 

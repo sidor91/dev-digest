@@ -187,7 +187,7 @@ approved for `GLOSSARY.md`; doc-writer adds them after implementation.
 
 | Part | Build or reuse | Where it exists today |
 | --- | --- | --- |
-| Agent picker on the PR page (replaces "one or all") | Build | `RunReviewDropdown` offers one agent or "Run all" |
+| Agent picker on the PR page (replaces "one or all") | Build | `RunReviewDropdown` (deleted by this feature) offered one agent or "Run all" |
 | Configure run page and sidebar item | Build | Only an `activeKeyFor` mapping for `/multi-agent` and unused strings |
 | `POST /pulls/:id/multi-agent-run` | Build | Named in an unused contract comment |
 | Linking agent runs to a multi-run | Build | `multi_agent_runs` table exists with no link from `agent_runs` |
@@ -223,9 +223,9 @@ approved for `GLOSSARY.md`; doc-writer adds them after implementation.
 - AC-2 [Build]: WHEN `agent_ids` holds exactly one agent, the system shall
   still create a multi-run with one agent run. (Source: US-11. Verify:
   integration.)
-- AC-3 [Build]: IF `agent_ids` is missing or empty, THEN the system shall
-  answer 400 with code `invalid_run_request` and create no multi-run and no
-  agent run. (Source: US-4. Verify: integration.)
+- AC-3 [Build]: IF `agent_ids` is missing, empty or holds more than 50
+  values, THEN the system shall answer 400 with code `invalid_run_request`
+  before any query and create no multi-run and no agent run. (Source: US-4. Verify: integration.)
 - AC-4 [Build]: IF any value in `agent_ids` is not the id of an agent of the
   workspace, including a value that is not a UUID, THEN the system shall
   answer 404 "Agent not found" and create no multi-run and no agent run.
@@ -272,6 +272,9 @@ approved for `GLOSSARY.md`; doc-writer adds them after implementation.
 - AC-16 [Build]: WHEN the user cancels a `running` agent run, the system shall
   start no further model call for it after the cancel request, record it as
   `cancelled`, save no review for it, and let the other agent runs continue.
+  The tokens and cost of the model calls that already returned are saved with
+  the run; the same holds for a run that fails while running (the first
+  attempt before an adapter's schema repair is not counted).
   (Source: US-6. Verify: integration.)
 - AC-17 [Build]: WHEN the API starts and finds agent runs left `queued` or
   `running` by an earlier process, the system shall record them as `failed`.
@@ -317,8 +320,10 @@ approved for `GLOSSARY.md`; doc-writer adds them after implementation.
 - AC-25 [Build]: The system shall compute clusters from the saved findings on
   every read, store no cluster, and return every original finding in its
   cluster with its agent, agent run, severity, category, title, file, line
-  range, rationale, suggested fix, confidence and action status. (Source:
-  G-4. Verify: integration.)
+  range, rationale, suggested fix, confidence and action status. A saved
+  finding that no longer fits the read contract is left out of the read with
+  a server warning instead of failing it. (Source: G-4. Verify:
+  integration.)
 - AC-26 [Build]: The system shall give each cluster the highest severity of
   its findings, the title of a finding with that severity (the first agent in
   the multi-run's order wins a tie, then the lowest start line), its file,
@@ -376,11 +381,14 @@ approved for `GLOSSARY.md`; doc-writer adds them after implementation.
   shall list every agent of the workspace as a checkbox card with its name,
   its description, its time and cost estimate or "no estimate", disabled
   agents marked "disabled", enabled agents checked, and a "Select all"
-  action. (Source: US-2. Verify: unit.)
+  action that checks the enabled agents only; a disabled agent stays
+  selectable by hand. (Source: US-2. Verify: unit.)
 - AC-39 [Build]: WHILE a pull request and at least one agent are picked, the
   system shall enable "Run multi-agent review (N)" and show next to it the
-  estimated total time, the estimated total cost and the word "parallel".
-  (Source: US-2. Verify: unit.)
+  estimated total time, the estimated total cost and the word "parallel";
+  WHILE more than 50 agents are checked, the button (here and in the PR page
+  picker) shall be disabled with the message "Pick at most 50 agents for one
+  run". (Source: US-2. Verify: unit.)
 - AC-40 [Build]: WHEN the user clicks "Run multi-agent review (N)" on
   Configure run, the system shall start a multi-run with the picked pull
   request and checked agents and open its results page. (Source: US-2.
@@ -708,7 +716,8 @@ approved for `GLOSSARY.md`; doc-writer adds them after implementation.
   `reapStaleRunningRuns`); covering `queued` is Build.
 - Merged pull request warning in the picker: [reused: run review menu]
   (`client/src/app/repos/[repoId]/pulls/[number]/_components/RunReviewDropdown/RunReviewDropdown.tsx`,
-  `RunReviewDropdown`, `warnMerged`).
+  `RunReviewDropdown`, `warnMerged`; deleted by this feature, the warning moved
+  to `AgentPicker`).
 - Sidebar active key for the new pages: [reused: shell navigation]
   (`client/src/components/app-shell/helpers.ts`, `activeKeyFor`, which
   already maps `/multi-agent`).
@@ -830,10 +839,11 @@ sequenceDiagram
 Contracts (shapes, not code):
 
 - `POST /pulls/:id/multi-agent-run`
-  - Request: `{ agent_ids: string[] }`, at least one id.
+  - Request: `{ agent_ids: string[] }`, 1 to 50 ids (`MultiRunLaunchRequest`,
+    `.min(1).max(50)`).
   - Response 200: `{ id, pr_id, runs: [{ run_id, agent_id, agent_name, status }] }`,
     `status` is `queued` or `running`.
-  - Errors: 400 `invalid_run_request` (AC-3), 404 agent (AC-4), 404 pull
+  - Errors: 400 `invalid_run_request` (AC-3, also above 50 ids), 404 agent (AC-4), 404 pull
     request (AC-6), 429 (AC-8).
 - `GET /multi-agent-runs/:id`
   - Response 200: `{ id, pr_id, pr_number, pr_title, ran_at, in_progress,

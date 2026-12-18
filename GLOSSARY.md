@@ -121,3 +121,25 @@ _Avoid_: Hallucination, bad finding
 **Trial run**:
 A single execution of one Eval case from the case editor or a case row, with the agent's current configuration. Its result is shown and never stored, so it is not part of any Eval run.
 _Avoid_: Test run, dry run
+
+### Multi-Agent Review
+
+**Multi-run**:
+One launch of a chosen set of agents (1 to 50) on one pull request. It groups one agent run per distinct agent. It is the unit the results page shows, and it is not an Eval run ([spec](docs/specs/2026-12-17-multi-agent-review/spec.md)).
+_Avoid_: Batch, multi-agent job
+
+**Finding cluster**:
+A group of findings of one multi-run that the clustering rule treats as the same issue: same file, line ranges that share at least one line, and similar titles. Matching is transitive, and a finding that matches no other is a cluster of one. Clusters are computed on every read and never stored.
+_Avoid_: Duplicate group, merged finding
+
+**Take**:
+One agent's stance on one Finding cluster: the highest severity among its findings in the cluster, `did not flag`, `failed`, or `pending`.
+_Avoid_: Vote, opinion
+
+**Conflict**:
+A Finding cluster where at least one agent flagged it and at least one did not, or where the agents that flagged it gave different severities. The results page shows conflicts under "Where agents disagree".
+_Avoid_: Disagreement (as a name of the data), mismatch
+
+**Removed finding**:
+A finding the model returned that the review engine removed before saving, by one of three filters: the grounding gate, the out-of-scope filter (a non-critical finding outside the PR Intent's scope), or the repeated-critical filter (a critical finding that repeats an earlier one). The run trace lists them with the filter and a reason.
+_Avoid_: Lost finding, hidden finding

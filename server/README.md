@@ -53,7 +53,8 @@ flowchart LR
   (`fastify-type-provider-zod`); invalid input is rejected with a `422` **before**
   the handler runs — handlers no longer hand-roll `Schema.parse(req.body)`.
 - **Rate limiting:** a global 120/min limit (disabled under `NODE_ENV=test`), with
-  tighter per-route caps on expensive endpoints (e.g. `POST /pulls/:id/review`);
+  tighter per-route caps on expensive endpoints (e.g. `POST /pulls/:id/review`,
+  `POST /pulls/:id/multi-agent-run`, 10 per minute);
   SSE and `/health*` are exempt.
 - Modules are registered statically in `src/modules/index.ts` (one import + one
   `app.register` each); the engine reaps orphaned `running` runs on boot.
@@ -81,7 +82,7 @@ flowchart TB
     polling["polling<br/>/repos/:id/poll"]
   end
   subgraph Review["Review & runs"]
-    reviews["reviews<br/>/pulls/:id/review · /reviews · /findings/:id/(accept|dismiss)<br/>/runs/:id/(events|trace)"]
+    reviews["reviews<br/>/pulls/:id/review · /reviews · /findings/:id/(accept|dismiss)<br/>/runs/:id/(events|trace|cancel)<br/>/pulls/:id/multi-agent-run · /multi-agent-runs/:id · /pulls/:id/multi-agent-runs/latest"]
   end
   subgraph Agents["Agents"]
     agents["agents<br/>/agents · /agents/:id"]
@@ -323,6 +324,55 @@ before any case runs. `pnpm db:seed` adds 8 demo cases to the Security Reviewer
 once, recorded in `eval_case_seeds`, so a deleted case stays deleted
 (`src/db/seed-evals.ts`). Tests and the `verify:l06` check:
 [TESTING.md](../TESTING.md#eval-pipeline-checks).
+
+## Multi-agent review
+
+Spec: [multi-agent review](../docs/specs/2026-12-17-multi-agent-review/spec.md).
+Files: `modules/reviews/http/multi-run-routes.ts`, `application/multi-run.ts`
+(launch and read), `application/run-limit.ts` (`runWithLimit`),
+`domain/multi-run/` (`clustering.ts`, `takes.ts`, `totals.ts`),
+`domain/failure-reason.ts`, `domain/removed-findings.ts`,
+`infrastructure/multi-run-store.ts`, and `run-executor.ts`. Schema: migration
+`0025_multi_run_storage.sql` (`agent_runs.multi_run_id`, `multi_run_position`,
+`finished_at`, with indexes) over the existing `multi_agent_runs` table. The
+contracts (`MultiRunLaunchRequest`, `MultiRunRead`, ...) are in
+`src/vendor/shared/contracts/observability.ts` (byte-identical with the client
+copy).
+
+| Endpoint | Behavior |
+|----------|----------|
+| `POST /pulls/:id/multi-agent-run` | Body `{ agent_ids }`, 1 to 50 ids. Creates one multi-run and one agent run per distinct agent and answers `{ id, pr_id, runs: [{ run_id, agent_id, agent_name, status }] }` before any run ends. A disabled agent runs like an enabled one. `400 invalid_run_request` (missing, empty or more than 50 ids, before any query), `404` unknown agent or pull request, `429` above 10 per minute. |
+| `GET /multi-agent-runs/:id` | One column per agent run, finding clusters with a take per agent, `conflict`, and totals (wall time, tokens, cost, partial flag). Clusters are computed on every read and never stored. A saved finding outside the read contract is left out with a server warning instead of failing the read. `404` for an unknown or non-UUID id. |
+| `GET /pulls/:id/multi-agent-runs/latest` | `{ id }` of the newest multi-run of the pull request, or `404`. |
+| `POST /runs/:id/cancel` | Existing route, used once per agent run by the results page. It stops a `queued` run before any model call, and a `running` run before its next model call. |
+
+- **Parallel runs.** Every launch, including `POST /pulls/:id/review`, runs at
+  most `RUN_CONCURRENCY` (4) agent runs at the same time (`runWithLimit`). A
+  run waiting for a slot has the status `queued` in every run read and the live
+  log, then `running`. The diff, the PR Intent and the project-context reader
+  are prepared once per launch. The boot sweep marks runs left `queued` or
+  `running` by a stopped API as `failed`.
+- **Cancel.** `RunBus.complete` keeps the cancel flag until the runner has
+  written its terminal state (`forgetCancel`), so a cancel stops the model
+  calls of a running run.
+- **Tokens and cost of an ended run.** A run cancelled or failed while running
+  saves what its returned model calls cost (`ReviewInput.onUsage` of
+  [reviewer-core](../reviewer-core/README.md#public-api)); the first attempt
+  before an adapter's schema repair is not counted.
+- **Failure reason.** `agent_runs.error` holds a fixed text from
+  `domain/failure-reason.ts` (for example `Provider API key missing`,
+  `Insufficient provider credit`, `Provider rate limit reached`,
+  `Failed to load PR diff`, `Interrupted by an API restart`, `Review failed`),
+  with the provider's HTTP status added when the error carries one. It is
+  never built from an error message. Both run reads and the multi-run read
+  return it as `error`.
+- **Removed findings.** The run trace has an optional `removed_findings`
+  (`filter`: `grounding`, `out_of_scope` or `repeated_critical`, with file,
+  lines, title, severity and reason), filled from the engine's `dropped` and
+  `filtered` lists. Older traces without it stay valid.
+- **Estimates.** Each item of `GET /agents` has an optional
+  `estimate: { duration_ms, cost_usd, runs_used }` (`agents/domain/estimate.ts`);
+  `stats_7d` is unchanged.
 
 ## Testing
 

@@ -32,6 +32,8 @@ flowchart TD
   AGENTS["/agents"] --> AGENT["/agents/:id<br/>editor (config · Context tab)"]
   SKILLS["/skills"] --> SKILL["skill editor<br/>(Context tab)"]
   SETTINGS["/settings/:section<br/>API keys · models"]
+  MAR["/multi-agent-review<br/>Configure run"] --> MARRES["/multi-agent-review/:id<br/>results"]
+  PR -->|"agent picker"| MARRES
 
   PULLS -->|"GET /repos/:id/pulls · /repos/:id/index-state"| API
   PR -->|"GET /pulls/:id · /reviews · /pulls/:id/comments<br/>POST /pulls/:id/review · /findings/:id/(accept|dismiss)"| API
@@ -49,6 +51,8 @@ flowchart TD
   EVALS -->|"/eval-dashboard · POST /eval-runs/all"| API
   EVALAGENT -->|"/agents/:id/eval-dashboard · /eval-runs/compare · POST …/promote"| API
   SKILL -->|"GET|PUT /skills/:id/context"| API
+  MAR -->|"GET /agents · POST /pulls/:id/multi-agent-run"| API
+  MARRES -->|"GET /multi-agent-runs/:id · POST /runs/:id/cancel · /findings/:id/(accept|dismiss)"| API
   SETTINGS -->|"/settings · /providers"| API
 ```
 
@@ -102,6 +106,28 @@ estimated cost ("Estimate unavailable" before a finished run). Hooks:
 `src/lib/hooks/evals.ts`; shared pieces: `src/components/evals`; the page
 folders keep their own `_components`. The contracts in
 `src/vendor/shared/contracts/eval.ts` are byte-identical with the server copy.
+
+**Multi-Agent Review** (spec:
+[multi-agent review](../docs/specs/2026-12-17-multi-agent-review/spec.md); server
+behavior: [server/README.md](../server/README.md#multi-agent-review)). Sidebar item
+"Multi-Agent Review" (GLOBAL group), active on both pages below.
+
+| Route | What it shows |
+|-------|---------------|
+| `/multi-agent-review` | Configure run: step 1 picks a pull request of the active repository, step 2 lists the agents as checkbox cards with a time and cost estimate. "Select all" checks enabled agents only; a disabled agent can still be checked by hand. "Run multi-agent review (N)" shows the estimated total time and cost, and is disabled with no pull request, no agent, or more than 50 agents ("Pick at most 50 agents for one run"). Empty states link to the Pull Requests or Agents page. |
+| `/multi-agent-review/[id]` | Results, polled every 2 s while a run is `queued` or `running`. Header with totals and "Cancel all"; a Columns view (one column per agent) or a Tabs view (one tab per agent), the mode kept in this browser's `localStorage`; "All findings" grouped into clusters with Accept and Dismiss per cluster; "Where agents disagree" under both modes; per-agent Cancel; the run trace drawer. |
+
+The PR page's Run Review button opens the `AgentPicker` (it replaced
+`RunReviewDropdown`): checkboxes for every agent, "Run multi-agent review (N)"
+(same 50-agent limit), and the merged-PR warning. Once the pull request has a
+multi-run, its header links to the latest results (`PrDetailHeader`). Shared code lives in
+`src/components/multi-agent` (`agent-selection.ts`, `estimate.ts`, `useLaunch.ts`)
+and hooks in `src/lib/hooks/multi-run.ts`. `isActiveRunStatus`
+(`src/lib/run-status.ts`) counts `queued` as active. The run trace drawer now
+lives in `src/components/review-run` and also lists the findings the engine
+removed, with the failure reason of a failed run. The contracts in
+`src/vendor/shared/contracts/observability.ts` are byte-identical with the server
+copy.
 
 Cross-cutting chrome lives in `src/components/app-shell` (nav, breadcrumbs,
 `g`-then-key shortcuts). Pages are thin; feature logic sits in colocated
