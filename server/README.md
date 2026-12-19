@@ -421,9 +421,12 @@ external-service error.
   collecting needs read access to Actions and artifacts. Without the scope the
   API answers `workflow_scope_required` and the zip path still works.
 - **Runner:** the workflow runs the agent-runner bundle copied from
-  `CI_RUNNER_BUNDLE_DIR`. The contract between the generated workflow and the
-  runner (for example the `DEVDIGEST_MANIFEST` variable) is not yet confirmed
-  against the real agent-runner, which is developed separately.
+  `CI_RUNNER_BUNDLE_DIR` (default `agent-runner/dist`). Build it with
+  `cd agent-runner && pnpm build`; `scripts/dev.sh` builds it when
+  `dist/index.js` is missing. Without it the wizard's Install stays disabled.
+  The runner reads the single manifest in `.devdigest/agents/` and ignores
+  `DEVDIGEST_MANIFEST`, so replacing an installed agent with another one breaks
+  the next CI run (see the spec's runner contract).
 - **Known limits (deferred):** a transient GitHub error aborts that repository's
   collection pass; re-exporting the same agent resets its installation history;
   two tabs exporting to one repository can race on replacement.

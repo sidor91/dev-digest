@@ -78,6 +78,13 @@ install_if_needed server
 # reviewer-core's RAW source is imported by the API at runtime (tsconfig alias);
 # without its deps the API crashes at boot with ERR_MODULE_NOT_FOUND. It uses npm.
 [ -d reviewer-core/node_modules ] || { log "installing deps in reviewer-core"; (cd reviewer-core && npm ci); }
+# Export to CI copies the built agent-runner into the target repository; without
+# agent-runner/dist the wizard's Install stays disabled (spec AC-19). Built only
+# when missing: after a runner change, rebuild with `cd agent-runner && pnpm build`.
+if [ ! -f agent-runner/dist/index.js ]; then
+  log "building agent-runner"
+  (cd agent-runner && { [ -d node_modules ] || pnpm install --frozen-lockfile; } && pnpm build)
+fi
 
 # --- migrate + seed ----------------------------------------------------------
 log "applying migrations"

@@ -561,9 +561,10 @@ users need.
 - Sidebar and texts: [reused: app shell] (`client/src/vendor/ui/nav.ts`:
   `NAV`; `client/src/components/app-shell/helpers.ts`: `activeKeyFor`, key
   `ci-runs`; `client/messages/en/ci.json`).
-- Runner bundle: [NEEDS CLARIFICATION: the agent-runner is developed in
-  another worktree and is not in this checkout; this feature depends on the
-  contract in Module interactions.]
+- Runner bundle: [reused: agent-runner] (`agent-runner/src/index.ts`:
+  `main`), built by `pnpm build` in `agent-runner/` into `agent-runner/dist`,
+  the default `CI_RUNNER_BUNDLE_DIR`. The contract in Module interactions was
+  confirmed against it on 2026-12-19.
 - Review in CI: made by the agent-runner with reviewer-core inside GitHub
   Actions. DevDigest itself makes no model call for this feature:
   [new: 0 LLM calls].
@@ -792,9 +793,10 @@ a reason), its `ci_fail_on`, its installations, and its 10 newest CI runs.
 
 ### External dependency: agent-runner contract
 
-The agent-runner is developed in a separate worktree and lands separately.
-This feature assumes the following and works against a stub bundle until it
-lands. Each item still needs confirmation against the runner:
+The agent-runner was developed in a separate worktree and is now in
+`agent-runner/` (imported from the upstream lesson-7-lab branch). Each item
+below was confirmed against its source and an `ncc` build on 2026-12-19, with
+the exceptions listed after the list:
 
 1. The built runner is a directory of files (an `ncc` build with chunks) that
    runs as `node .devdigest/runner/index.js` with Node.js available on
@@ -816,6 +818,19 @@ lands. Each item still needs confirmation against the runner:
    writes no valid result.
 7. It never prints or writes secret values.
 
+Exceptions found in the confirmation:
+
+- Item 2: the runner does not read the manifest path the workflow names
+  (`DEVDIGEST_MANIFEST`). It loads the single `*.yaml` in
+  `$DEVDIGEST_DIR/agents/` and fails when there is more than one. An install
+  writes its files over the repository's tree and deletes nothing, so
+  replacing one agent with another in the same repository (AC-7) leaves both
+  manifests and the next CI run fails. A first install is not affected.
+- Item 3: `GITHUB_REPOSITORY` and `GITHUB_EVENT_PATH` come from the GitHub
+  Actions defaults, not from the workflow's `env`.
+- Item 6: the runner writes `devdigest-result.json` before it posts the
+  review. If posting fails, it exits non-zero and the valid result file stays.
+
 Testing before the runner lands:
 
 - Server tests use a fixture bundle directory with stub files, and GitHub
@@ -830,4 +845,5 @@ Testing before the runner lands:
 
 ## [NEEDS CLARIFICATION: ...]
 
-- [NEEDS CLARIFICATION: The agent-runner is developed in another worktree and is not in this checkout; each item of the runner contract in [Module interactions](#external-dependency-agent-runner-contract) must be confirmed against it when it lands; options: confirm against the landed runner, adjust this feature to the runner's actual contract through a superseding spec]
+None open. The runner contract was confirmed on 2026-12-19; see the
+exceptions in [Module interactions](#external-dependency-agent-runner-contract).
