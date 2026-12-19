@@ -38,11 +38,23 @@ export function buildLineIndex(diff: UnifiedDiff): Map<string, Set<number>> {
   return idx;
 }
 
-function rangeIntersects(lines: Set<number>, start: number, end: number): boolean {
+/**
+ * True when a line of `sorted` (ascending) lies in `[start, end]`, in either
+ * order. A binary search, so a model-reported range as long as
+ * `Number.MAX_SAFE_INTEGER` costs no more than a one-line range.
+ */
+function rangeIntersects(sorted: readonly number[], start: number, end: number): boolean {
   const lo = Math.min(start, end);
   const hi = Math.max(start, end);
-  for (let n = lo; n <= hi; n++) if (lines.has(n)) return true;
-  return false;
+  // The first line that is not below `lo`.
+  let low = 0;
+  let high = sorted.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (sorted[middle]! < lo) low = middle + 1;
+    else high = middle;
+  }
+  return low < sorted.length && sorted[low]! <= hi;
 }
 
 /**
@@ -50,7 +62,8 @@ function rangeIntersects(lines: Set<number>, start: number, end: number): boolea
  * Returns the kept findings and the dropped ones with reasons (for the trace).
  */
 export function groundFindings(findings: Finding[], diff: UnifiedDiff): GroundingResult {
-  const lineIndex = buildLineIndex(diff);
+  const sortedLines = new Map<string, number[]>();
+  for (const [file, lines] of buildLineIndex(diff)) sortedLines.set(file, [...lines].sort((a, b) => a - b));
   const filesInDiff = new Set(diff.files.map((f) => f.path));
   const kept: Finding[] = [];
   const dropped: { finding: Finding; reason: string }[] = [];
@@ -69,7 +82,7 @@ export function groundFindings(findings: Finding[], diff: UnifiedDiff): Groundin
       continue;
     }
 
-    const lines = lineIndex.get(finding.file) ?? new Set<number>();
+    const lines = sortedLines.get(finding.file) ?? [];
     if (rangeIntersects(lines, finding.start_line, finding.end_line)) {
       kept.push(finding);
     } else {

@@ -71,3 +71,53 @@ _Avoid_: Hotspots, reading list (the Onboarding tour's Reading path is a differe
 **Risk area**:
 One concrete risk of a pull request, with a title, severity, explanation, and files from the pull request or its blast radius. Shown in the Intent card.
 _Avoid_: Risk chip (the Intent's own short risk labels), finding (a reviewer agent's result)
+
+### Eval pipeline
+
+**Eval case**:
+A saved input of one reviewer agent: a unified diff, the pull request title and description, and expectations about what the agent must find and must not flag. It is stored with the agent and can be made from a finding or written by hand.
+_Avoid_: Test case, fixture (the eval cases of the `evals/` package test Claude Code skills and agents, not product agents)
+
+**Expectation**:
+A statement in an Eval case about one file and a range of new-side lines of its diff. It is either `must_find` or `must_not_flag`.
+_Avoid_: Assertion, label
+
+**must_find**:
+An Expectation that the agent must report a problem touching its file and line range. A kept finding that overlaps the range counts as found.
+_Avoid_: Positive case, expected finding
+
+**must_not_flag**:
+An Expectation that a report touching its file and line range is a mistake. A kept finding that overlaps the range counts as a false positive.
+_Avoid_: Negative case, false-positive guard
+
+**Expect no findings**:
+A flag of an Eval case meaning that any kept finding in the case is a mistake.
+_Avoid_: Clean case, empty case
+
+**Eval run**:
+One execution of an agent's frozen Eval cases under a frozen copy of its configuration, with 1 to 5 trials. It copies the cases, the configuration, and the Scoring rule version when it starts and is scored only from those copies.
+_Avoid_: Eval job, benchmark, review run (a review run reviews a pull request)
+
+**Case-trial**:
+One execution of one Eval case inside an Eval run. A run has cases × trials of them.
+_Avoid_: Attempt, sample
+
+**Dataset version**:
+The identity of an Eval run's frozen case set: a content fingerprint and a per-agent number, shown for example as `v3 · ds-1a2b3c`. Runs with the same fingerprint used the same cases.
+_Avoid_: Case set version, snapshot
+
+**Scoring rule version**:
+The version of the match and metric rules that scored an Eval run, for example `file-line-overlap/1` ([ADR-0001](docs/adr/0001-mechanical-eval-scoring.md)): a finding matches an Expectation when it has the same file and an overlapping line range. Runs scored by different versions are not directly comparable.
+_Avoid_: Metric version, scorer version
+
+**Grounding pass rate**:
+The kept findings of an Eval run divided by its kept and dropped findings. The review engine keeps a finding whose range touches a hunk of its file and drops the rest; dropped findings do not count toward recall, precision, or whether a case passes.
+_Avoid_: Accuracy, citation score
+
+**Invalid citation**:
+A dropped finding: one whose cited range does not touch a hunk of its file in the diff. An Eval run reports their number next to the Grounding pass rate.
+_Avoid_: Hallucination, bad finding
+
+**Trial run**:
+A single execution of one Eval case from the case editor or a case row, with the agent's current configuration. Its result is shown and never stored, so it is not part of any Eval run.
+_Avoid_: Test run, dry run

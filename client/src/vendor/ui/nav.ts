@@ -54,6 +54,7 @@ export const NAV: NavGroup[] = [
         icon: "ListChecks",
         href: "/repos/:repoId/conventions",
       },
+      { key: "eval", label: "Eval Dashboard", icon: "Gauge", href: "/evals" },
     ],
   },
 ];

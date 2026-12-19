@@ -1,0 +1,217 @@
+import type { CSSProperties } from "react";
+import type { DeltaTone } from "@/components/evals/helpers";
+
+/** Co-located styles for the agent editor's Evals tab. */
+
+const TONE_COLOR: Record<DeltaTone, string> = {
+  good: "var(--ok)",
+  bad: "var(--crit)",
+  neutral: "var(--text-muted)",
+};
+
+const RESULT_COLOR = {
+  passed: "var(--ok)",
+  failed: "var(--crit)",
+  errored: "var(--warn, var(--crit))",
+  not_run: "var(--text-muted)",
+} as const;
+
+const sectionLabel = {
+  fontSize: 11.5,
+  fontWeight: 600,
+  letterSpacing: "0.08em",
+  textTransform: "uppercase",
+  color: "var(--text-muted)",
+  margin: 0,
+} satisfies CSSProperties;
+
+const ellipsis = {
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
+} satisfies CSSProperties;
+
+export const s = {
+  tab: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 28,
+    padding: "24px var(--agent-editor-tabs-gutter, 24px) 40px",
+    minWidth: 0,
+  } satisfies CSSProperties,
+  section: { display: "flex", flexDirection: "column", gap: 14 } satisfies CSSProperties,
+  sectionHeader: {
+    display: "flex",
+    alignItems: "center",
+    gap: 12,
+    flexWrap: "wrap",
+  } satisfies CSSProperties,
+  sectionLabel,
+  dashboardLink: {
+    marginLeft: "auto",
+    fontSize: 13,
+    color: "var(--text-secondary)",
+    fontFamily: "var(--font-mono, monospace)",
+  } satisfies CSSProperties,
+  cards: {
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+    gap: 12,
+  } satisfies CSSProperties,
+  card: {
+    background: "var(--bg-elevated)",
+    border: "1px solid var(--border)",
+    borderRadius: 9,
+    padding: 16,
+    display: "flex",
+    flexDirection: "column",
+    gap: 10,
+    minWidth: 0,
+  } satisfies CSSProperties,
+  cardLabel: { ...sectionLabel, fontSize: 11 } satisfies CSSProperties,
+  cardValueRow: {
+    display: "flex",
+    alignItems: "baseline",
+    gap: 8,
+    flexWrap: "wrap",
+  } satisfies CSSProperties,
+  cardValue: { fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em" } satisfies CSSProperties,
+  change: (tone: DeltaTone): CSSProperties => ({
+    fontSize: 13,
+    fontWeight: 600,
+    color: TONE_COLOR[tone],
+  }),
+  newCaseSet: { fontSize: 12.5, color: "var(--text-muted)" } satisfies CSSProperties,
+  muted: { fontSize: 13, color: "var(--text-muted)", margin: 0 } satisfies CSSProperties,
+  heading: { fontSize: 16, fontWeight: 700, margin: 0 } satisfies CSSProperties,
+  passing: {
+    fontSize: 12.5,
+    fontWeight: 600,
+    color: "var(--ok)",
+    background: "var(--ok-bg, var(--bg-hover))",
+    borderRadius: 6,
+    padding: "2px 8px",
+  } satisfies CSSProperties,
+  actions: {
+    marginLeft: "auto",
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    flexWrap: "wrap",
+  } satisfies CSSProperties,
+  list: {
+    listStyle: "none",
+    margin: 0,
+    padding: 0,
+    display: "flex",
+    flexDirection: "column",
+    gap: 8,
+  } satisfies CSSProperties,
+  row: {
+    display: "flex",
+    alignItems: "center",
+    gap: 12,
+    padding: "12px 14px",
+    background: "var(--bg-elevated)",
+    border: "1px solid var(--border)",
+    borderRadius: 9,
+    minWidth: 0,
+  } satisfies CSSProperties,
+  resultIcon: (result: keyof typeof RESULT_COLOR): CSSProperties => ({
+    color: RESULT_COLOR[result],
+    flexShrink: 0,
+  }),
+  rowMain: {
+    flex: 1,
+    minWidth: 0,
+    display: "flex",
+    flexDirection: "column",
+    gap: 3,
+  } satisfies CSSProperties,
+  rowName: {
+    ...ellipsis,
+    fontFamily: "var(--font-mono, monospace)",
+    fontSize: 14,
+    fontWeight: 600,
+  } satisfies CSSProperties,
+  rowMeta: { ...ellipsis, fontSize: 12.5, color: "var(--text-secondary)" } satisfies CSSProperties,
+  chip: {
+    ...ellipsis,
+    maxWidth: 220,
+    fontSize: 12,
+    color: "var(--text-secondary)",
+    background: "var(--bg-hover)",
+    borderRadius: 6,
+    padding: "3px 8px",
+    flexShrink: 0,
+  } satisfies CSSProperties,
+  rowActions: {
+    display: "flex",
+    alignItems: "center",
+    gap: 2,
+    flexShrink: 0,
+  } satisfies CSSProperties,
+  iconLink: {
+    width: 30,
+    height: 30,
+    display: "inline-grid",
+    placeItems: "center",
+    borderRadius: 6,
+    color: "var(--text-muted)",
+  } satisfies CSSProperties,
+  activeRun: {
+    display: "flex",
+    alignItems: "center",
+    gap: 12,
+    flexWrap: "wrap",
+    padding: "12px 14px",
+    border: "1px solid var(--accent)",
+    borderRadius: 9,
+    background: "var(--accent-bg, var(--bg-elevated))",
+    fontSize: 13.5,
+  } satisfies CSSProperties,
+  primaryLink: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 6,
+    padding: "5px 10px",
+    fontSize: 12.5,
+    fontWeight: 500,
+    borderRadius: 6,
+    background: "var(--accent)",
+    color: "#fff",
+    textDecoration: "none",
+    whiteSpace: "nowrap",
+  } satisfies CSSProperties,
+  iconButton: {
+    width: 30,
+    height: 30,
+    display: "inline-grid",
+    placeItems: "center",
+    borderRadius: 6,
+    border: "1px solid transparent",
+    background: "transparent",
+    color: "var(--text-muted)",
+    cursor: "pointer",
+  } satisfies CSSProperties,
+  trialLine: {
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    flexWrap: "wrap",
+    fontSize: 12.5,
+    color: "var(--text-secondary)",
+  } satisfies CSSProperties,
+  trialLabel: {
+    fontSize: 11,
+    fontWeight: 600,
+    textTransform: "uppercase",
+    letterSpacing: "0.06em",
+    color: "var(--accent)",
+  } satisfies CSSProperties,
+  trialOutcome: (outcome: "passed" | "failed" | "errored"): CSSProperties => ({
+    color: RESULT_COLOR[outcome],
+  }),
+  trialError: { color: "var(--crit)", overflowWrap: "anywhere" } satisfies CSSProperties,
+  label: { fontSize: 12.5, color: "var(--text-secondary)" } satisfies CSSProperties,
+};

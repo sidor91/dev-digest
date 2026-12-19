@@ -14,6 +14,9 @@
     "dismiss": "Dismiss",
     "learn": "Learn",
     "replyToAuthor": "Reply to author",
+    "turnIntoEvalCase": "Turn into eval case",
+    "evalCaseUndecided": "Accept or dismiss this finding first",
+    "evalCaseAgentDeleted": "The agent that produced this finding was deleted",
     "replyPlaceholder": "Reply to the author about this finding…",
     "sendReply": "Send reply",
     "cancel": "Cancel"

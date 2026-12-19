@@ -8,6 +8,7 @@ import { Toggle, EmptyState, SEV } from "@devdigest/ui";
 import type { FindingRecord, Severity } from "@devdigest/shared";
 import { FindingCard } from "../FindingCard";
 import { useFindingAction } from "../../../../../../../lib/hooks/reviews";
+import { useAgents } from "../../../../../../../lib/hooks/agents";
 import { FINDING_SEVERITIES, KEY_TO_ACTION } from "./constants";
 import { countBySeverity, visibleFindings } from "./helpers";
 import { s } from "./styles";
@@ -17,14 +18,22 @@ export function FindingsPanel({
   prId,
   repoFullName,
   headSha,
+  agentId,
 }: {
   findings: FindingRecord[];
   prId: string;
   repoFullName?: string | null;
   headSha?: string | null;
+  /** The review's agent (null once deleted); enables "Turn into eval case" on the cards. */
+  agentId?: string | null;
 }) {
   const t = useTranslations("prReview");
   const action = useFindingAction();
+  const agents = useAgents();
+  const evalAgent =
+    agentId === undefined
+      ? undefined
+      : { id: agentId, exists: agents.data?.some((agent) => agent.id === agentId) };
   const [hideLow, setHideLow] = React.useState(false);
   const [selectedSeverity, setSelectedSeverity] = React.useState<Severity | null>(null);
   const [focusIdx, setFocusIdx] = React.useState(0);
@@ -109,6 +118,7 @@ export function FindingsPanel({
               pending={action.isPending}
               repoFullName={repoFullName}
               headSha={headSha}
+              evalAgent={evalAgent}
               onAction={(act) => action.mutate({ findingId: f.id, action: act, prId })}
             />
           ))

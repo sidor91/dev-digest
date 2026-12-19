@@ -162,6 +162,20 @@
       "when": 1796678482410,
       "tag": "0022_onboarding_tour",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797197827807,
+      "tag": "0023_eval_pipeline",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797242047901,
+      "tag": "0024_eval_case_seeds",
+      "breakpoints": true
     }
   ]
 }

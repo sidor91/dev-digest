@@ -5,9 +5,10 @@
  *  - contracts/findings   Review, Finding, Severity, Verdict, FindingAction, trifecta
  *  - contracts/brief      Intent, BlastRadius, Risks, PrHistory, SmartDiff, PrBrief/PrBriefState,
  *                         ReviewFocusItem, BriefInputs, BriefErrorCode
- *  - contracts/knowledge  Conformance, OnboardingTour/OnboardingTourState, EvalRun/EvalCase,
+ *  - contracts/knowledge  Conformance, OnboardingTour/OnboardingTourState,
  *                         MemoryItem,
  *                         Skill/CommunitySkill, ConventionCandidate, Agent
+ *  - contracts/eval       Eval cases, runs, results, comparison, dashboards (eval pipeline)
  *  - contracts/trace      RunTrace, RunEvent, RunLogLine (single-document trace)
  *  - contracts/platform   Settings, ConnTestResult, Repo, PrMeta/PrDetail, SpecFile, …
  *  - adapters             adapter interfaces + ModelInfo
@@ -25,6 +26,7 @@ export * from './contracts/trace.js';
 export * from './contracts/platform.js';
 export * from './contracts/why.js';
 export * from './contracts/eval-ci.js';
+export * from './contracts/eval.js';
 export * from './contracts/observability.js';
 export * from './contracts/productionize.js';
 export * from './contracts/project-context.js';

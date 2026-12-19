@@ -1,0 +1,17 @@
+#!/bin/sh
+# Git pre-push hook: aborts the push while scripts/verify.sh fails, cannot run
+# or runs longer than 8 minutes. The decision and the reason are the same as
+# in the Claude Code hook (.claude/hooks/push-test-gate.mjs).
+#
+# Enable it once per clone; the setting applies to every worktree:
+#   git config core.hooksPath .githooks
+#
+# Git runs this hook from the root of the checkout being pushed. The ref lines
+# git writes to stdin are not needed and stay unread.
+#
+# Git exports variables such as GIT_DIR so that git commands in a hook find
+# the repository. Clear them, as the githooks documentation advises for git
+# commands in other repositories: the tests that scripts/verify.sh runs create
+# temporary repositories, and with GIT_DIR set they would change this one.
+unset $(git rev-parse --local-env-vars)
+exec node .claude/hooks/push-test-gate.mjs --pre-push

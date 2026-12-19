@@ -10,6 +10,7 @@ import {
 import { seedTestQualityReviewer } from './seed-test-quality.js';
 import { seedOnboardingTour } from './seed-onboarding.js';
 import { seedPrBrief } from './seed-brief.js';
+import { seedSecurityEvalCases } from './seed-evals.js';
 
 /** Default provider/model for the built-in reviewer agents. */
 const DEFAULT_PROVIDER = 'openrouter' as const;
@@ -22,7 +23,7 @@ const DEFAULT_MODEL = 'deepseek/deepseek-v4-flash';
  * Seeds: default workspace + system user + membership, default settings,
  * demo repo (acme/payments-api), PR #482 with files/commits, a sample review
  * with a few findings, a PR Brief for it, and the built-in reviewer agents. Test Quality Reviewer starts
- * with three ordered skills in the workspace catalog.
+ * with three ordered skills in the workspace catalog. Security Reviewer gets a set of eval cases.
  */
 
 export const DEFAULT_WORKSPACE_NAME = 'default';
@@ -243,6 +244,9 @@ async function seedDefaultWorkspace(db: Parameters<Parameters<Db['transaction']>
   await seedTestQualityReviewer(db, {
     workspaceId, userId, provider: DEFAULT_PROVIDER, model: DEFAULT_MODEL,
   });
+
+  // ---- Security Reviewer eval cases (./seed-evals.ts) ----
+  await seedSecurityEvalCases(db, workspaceId);
 
   return { workspaceId, userId };
 }

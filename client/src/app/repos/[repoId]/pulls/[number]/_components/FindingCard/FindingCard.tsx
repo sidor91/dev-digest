@@ -1,11 +1,12 @@
 /* FindingCard — ported from findings.jsx (createElement → TSX).
    Severity icon+label, category, file:line, confidence, markdown rationale +
-   suggestion, accept/dismiss actions. Accept/dismiss reflect persisted
-   timestamps. */
+   suggestion, accept/dismiss actions and "Turn into eval case". Accept/dismiss
+   reflect persisted timestamps. */
 "use client";
 
 import React from "react";
 import { useTranslations } from "next-intl";
+import { useRouter } from "next/navigation";
 import {
   Icon,
   SeverityBadge,
@@ -19,7 +20,7 @@ import {
 } from "@devdigest/ui";
 import type { FindingRecord, FindingActionKind } from "@devdigest/shared";
 import { SEV_COLOR, SEV_COLOR_FALLBACK } from "./constants";
-import { lineLabel } from "./helpers";
+import { evalCaseAction, lineLabel, type FindingAgent } from "./helpers";
 import { githubBlobUrl } from "../../../../../../../lib/github-urls";
 import { s } from "./styles";
 
@@ -31,6 +32,7 @@ export function FindingCard({
   pending,
   repoFullName,
   headSha,
+  evalAgent,
 }: {
   f: FindingRecord;
   focused?: boolean;
@@ -39,6 +41,9 @@ export function FindingCard({
   pending?: boolean;
   repoFullName?: string | null;
   headSha?: string | null;
+  /** The agent that produced the finding's review; without it the card offers no
+      "Turn into eval case" (EP AC-1..AC-3, AC-7). */
+  evalAgent?: FindingAgent;
 }) {
   const t = useTranslations("prReview");
   const [expanded, setExpanded] = React.useState(defaultExpanded ?? false);
@@ -121,9 +126,58 @@ export function FindingCard({
             >
               {t("finding.dismiss")}
             </Button>
+            {evalAgent && <TurnIntoEvalCaseButton f={f} agent={evalAgent} />}
           </div>
         </div>
       )}
     </div>
+  );
+}
+
+const EVAL_CASE_HINT = {
+  undecided: "finding.evalCaseUndecided",
+  agentDeleted: "finding.evalCaseAgentDeleted",
+} as const;
+
+/** Opens the case editor pre-filled from the finding, or stays disabled with the reason.
+    Navigation only: nothing is saved here (EP AC-2, AC-3). */
+function TurnIntoEvalCaseButton({ f, agent }: { f: FindingRecord; agent: FindingAgent }) {
+  const t = useTranslations("prReview");
+  const router = useRouter();
+  const hintId = React.useId();
+  const action = evalCaseAction(f, agent);
+  const label = t("finding.turnIntoEvalCase");
+
+  if (action.kind === "available") {
+    return (
+      <Button
+        kind="ghost"
+        size="sm"
+        icon="FlaskConical"
+        type="button"
+        onClick={() => router.push(action.href)}
+      >
+        {label}
+      </Button>
+    );
+  }
+  const hint = t(EVAL_CASE_HINT[action.reason]);
+  // A disabled button gets no pointer events in some browsers, so the tooltip sits on a wrapper.
+  return (
+    <span title={hint}>
+      <Button
+        kind="ghost"
+        size="sm"
+        icon="FlaskConical"
+        type="button"
+        disabled
+        aria-describedby={hintId}
+      >
+        {label}
+      </Button>
+      <span id={hintId} hidden>
+        {hint}
+      </span>
+    </span>
   );
 }

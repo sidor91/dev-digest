@@ -11,6 +11,8 @@
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
+    "verify:l06": "vitest run test/eval-scoring.test.ts test/eval-dataset-version.test.ts test/eval-contracts.test.ts test/eval-seed-cases.test.ts test/eval-estimate.test.ts test/eval-snapshot.test.ts test/eval-pipeline.it.test.ts",
+    "verify:evals": "pnpm verify:l06",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
     "db:seed": "tsx src/db/seed.ts"

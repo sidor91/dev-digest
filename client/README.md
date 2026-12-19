@@ -39,6 +39,15 @@ flowchart TD
   CTX -->|"GET /repos/:id/context · POST …/refresh · GET …/document"| API
   TOUR -->|"GET /repos/:id/onboarding-tour · POST …/generate"| API
   AGENT -->|"GET|PUT /agents/:id/context"| API
+  AGENT -->|"?tab=evals"| EVALTAB["/agents/:id?tab=evals<br/>Evals tab"]
+  EVALTAB --> CASE["/agents/:id/evals/new · /agents/:id/evals/:caseId<br/>case editor"]
+  PR -->|"Turn into eval case"| CASE
+  EVALS["/evals<br/>Eval Dashboard"] --> EVALAGENT["/evals/:agentId<br/>agent dashboard"]
+  EVALTAB -->|"View full dashboard"| EVALAGENT
+  EVALTAB -->|"/agents/:id/eval-cases · /eval-runs · /eval-runs/estimate"| API
+  CASE -->|"/eval-cases · …/trial · /findings/:id/eval-case-draft"| API
+  EVALS -->|"/eval-dashboard · POST /eval-runs/all"| API
+  EVALAGENT -->|"/agents/:id/eval-dashboard · /eval-runs/compare · POST …/promote"| API
   SKILL -->|"GET|PUT /skills/:id/context"| API
   SETTINGS -->|"/settings · /providers"| API
 ```
@@ -72,6 +81,27 @@ Review focus item switches to Files changed and scrolls to the file and line
 through the page URL (`usePrPageUrl`); a line that is not in the shown diff gets
 a notice. Strings are in `messages/en/brief.json`. Server behavior:
 [server/README.md](../server/README.md#pr-brief).
+
+**Evals** (spec:
+[eval pipeline](../docs/specs/2026-12-13-eval-pipeline/spec.md); server behavior:
+[server/README.md](../server/README.md#eval-pipeline)):
+
+| Route | What it shows |
+|-------|---------------|
+| `/agents/[id]?tab=evals` | The agent editor's Evals tab: the case list with each case's latest result, the latest run's metrics, run history, "New eval case", "Run evals" with a trial count (1 to 5), and "View full dashboard". Switching tabs keeps the page state, so a case trial in flight survives a `?tab=` change. |
+| `/agents/[id]/evals/new` | The case editor for a new case. `?finding=<id>` fills it from a decided finding (`GET /findings/:id/eval-case-draft`). |
+| `/agents/[id]/evals/[caseId]` | The case editor for a saved case: diff, PR meta, expectations (`must_find`, `must_not_flag`), "Expect no findings", notes, Save, and a trial run that is never stored. |
+| `/evals` | The Eval Dashboard (sidebar item "Eval Dashboard"): every agent with cases or runs, the recent runs of all agents, and "Run all agents". |
+| `/evals/[agentId]` | One agent's dashboard: agent and period pickers (30 days by default), metric cards, failure or drop banner, recall trend, run history, "Run eval", and the run detail, comparison and Promote dialogs. |
+
+The **FindingCard** on the PR Agent runs tab offers "Turn into eval case" when the
+finding's agent still exists. It is disabled with a reason until the finding is
+accepted or dismissed, and it only navigates to `/agents/[id]/evals/new?finding=`;
+nothing is saved there. Starting a run always opens a confirmation with the
+estimated cost ("Estimate unavailable" before a finished run). Hooks:
+`src/lib/hooks/evals.ts`; shared pieces: `src/components/evals`; the page
+folders keep their own `_components`. The contracts in
+`src/vendor/shared/contracts/eval.ts` are byte-identical with the server copy.
 
 Cross-cutting chrome lives in `src/components/app-shell` (nav, breadcrumbs,
 `g`-then-key shortcuts). Pages are thin; feature logic sits in colocated

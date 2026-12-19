@@ -93,7 +93,8 @@ suite('Seeded onboarding tour', () => {
     try {
       const source = new URL('../src/db/migrations/', import.meta.url);
       const journal = JSON.parse(await readFile(new URL('meta/_journal.json', source), 'utf8'));
-      journal.entries = journal.entries.filter(({ tag }: { tag: string }) => !tag.startsWith('0022_'));
+      // The database before 0022: the migrator skips a migration older than the newest applied one.
+      journal.entries = journal.entries.filter(({ idx }: { idx: number }) => idx < 22);
       await mkdir(join(folder, 'meta'));
       await writeFile(join(folder, 'meta/_journal.json'), JSON.stringify(journal));
       for (const { tag } of journal.entries) {

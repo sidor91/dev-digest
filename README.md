@@ -174,10 +174,50 @@ path filter — full strategy in **[`TESTING.md`](TESTING.md)**.
 | web e2e (agent-browser, real stack) | `e2e-web.yml` | yes |
 | mcp (vitest, hermetic) | `mcp.yml`, job `tests` | no |
 | mcp API smoke (CI only) | `mcp.yml`, job `api-smoke` | yes |
+| harness evals of skills, agents and the workflow (paid; CI or by hand) | `evals.yml` | no |
 
 Server tests split by filename: `*.it.test.ts` are DB-backed (testcontainers
 Postgres); everything else is hermetic. The browser e2e flows live in
 [`e2e/`](e2e/README.md) and run deterministically (no LLM).
+
+### Push test gate
+
+A push runs `scripts/verify.sh` first and is refused while a check fails, a
+package is not installed, or the run takes longer than 8 minutes. The refusal
+names the failed checks and their logs, or the install commands. The gate runs
+the script with no arguments in the checkout being pushed (the main checkout or
+a worktree of this repository), so it does not run the Docker integration tests
+or the browser flows. Spec:
+[push test gate](docs/specs/2026-12-13-push-test-gate/spec.md); tests:
+[TESTING.md](TESTING.md#push-test-gate).
+
+- Claude Code sessions in a trusted checkout get the gate from
+  `.claude/settings.json`: a Bash command that runs `git push` is checked
+  before it runs. Untrusted workspaces and `claude -p` sessions run no project
+  hooks, so only the git hook below covers them.
+- Terminal pushes need a one-time setup per clone. It is stored in the shared
+  repository configuration, so it covers the main checkout and every worktree:
+
+  ```sh
+  git config core.hooksPath .githooks
+  ```
+
+  An agent push is checked by both hooks, so the tests run twice.
+
+**Known limits.** The agent hook reads the command text; it does not run or
+expand it. It can miss a push that the text does not show:
+
+- a command that builds `push` without the literal word, for example from a
+  variable or another command's output;
+- a wrapper it does not know. It sees through `env`, `sudo`, `nohup`, `timeout`,
+  `nice`, `doas`, `stdbuf`, `setsid` and `xargs`, but not rarer ones such as
+  `ionice`, `chrt` or `exec -a`;
+- a script or tool that pushes on its own, and git aliases.
+
+The git pre-push hook is the backstop for these, once `core.hooksPath` is set,
+because git runs it for every push. `git push --no-verify` skips the terminal
+hook, as git does for every pre-push hook, and a clone without the setting has
+no terminal gate.
 
 ## Troubleshooting
 

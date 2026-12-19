@@ -14,3 +14,11 @@ it("leaves the other repo routes unchanged", () => {
   expect(activeKeyFor("/repos/x/pulls")).toBe("pulls");
   expect(activeKeyFor("/repos/x/conventions")).toBe("conventions");
 });
+
+it("marks the Eval Dashboard item on its routes but not on an agent's case editor (EP AC-59)", () => {
+  // EP AC-59: /evals and an agent dashboard under it light the "Eval Dashboard" item.
+  expect(activeKeyFor("/evals")).toBe("eval");
+  expect(activeKeyFor("/evals/agent-1")).toBe("eval");
+  // The agent editor's eval case pages stay under Agents.
+  expect(activeKeyFor("/agents/agent-1/evals/new")).toBe("agents");
+});

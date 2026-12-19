@@ -106,6 +106,12 @@ Update it after every stage, gate answer, and agent report.
 To resume, read the run file, `git status`, the plan, and the latest agent
 reports first. Ask the user only what is still open.
 
+After Gate 2, when the main session has taken in many agent reports or
+waited a long time (for example overnight) on the user, recommend going on
+in a new session in the same checkout from the run file, and give the user a
+short resume prompt. Every turn of a long main session rereads its whole
+context (2026-12-14 retro: main session 11.1M input-equivalent).
+
 ## Stages
 
 ### 1. Intake
@@ -268,8 +274,11 @@ Stages 5 to 9 still run with their roles.
 1. Turn the `reviewer` findings into fix items. Each item already has what
    is wrong (file and line), severity, and cost to fix (small, medium,
    large).
-2. Ask the user to pick the items to fix (multi-select). Record the picked
-   and deferred items. Deferred items are not open.
+2. Ask the user to pick the items to fix (multi-select). Offer WARNING and
+   higher items by default and list SUGGESTION items as deferred unless the
+   user asks for them; from round 3 on, offer only items that block an
+   acceptance criterion. Record the picked and deferred items. Deferred
+   items are not open.
 3. Give each picked item, or a group of items in the same files, to a new
    `implementer` with a fix brief: the finding with its file and line, the
    production path its test must use when the finding names one, the task
