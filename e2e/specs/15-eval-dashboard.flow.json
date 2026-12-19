@@ -16,6 +16,7 @@
     { "cmd": ["find", "role", "button", "hover", "--name", "Run all agents", "--exact"], "label": "the page offers Run all agents" },
     { "cmd": ["click", "li[aria-label='Security Reviewer'] a"], "label": "open the agent's dashboard from its row" },
     { "cmd": ["wait", "--url", "**/evals/**"], "label": "the agent dashboard route is reached" },
+    { "cmd": ["wait", "h1[title='Security Reviewer']"], "label": "the agent list has loaded into the heading" },
     { "cmd": ["find", "role", "heading", "hover", "--name", "Security Reviewer", "--exact"], "label": "the dashboard names the agent" },
     { "cmd": ["find", "label", "Agent", "hover", "--exact"], "label": "the dashboard has an agent picker" },
     { "cmd": ["find", "label", "Period", "hover"], "label": "the dashboard has a period filter" },

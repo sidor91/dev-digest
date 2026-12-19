@@ -119,12 +119,17 @@ This script:
 2. creates `server/.env` and `client/.env` from `.env.example` if missing,
 3. installs deps in `server/` and `client/` (only when `node_modules` is absent),
 4. applies DB migrations and seeds demo data,
-5. launches the API (`:3001`) and the web app (`:3000`).
+5. launches the API (`:3001`) and the web app (`:3000`), or the ports in `server/.env`.
 
 Open **http://localhost:3000**. Press **Ctrl-C** to stop the dev servers —
 Postgres keeps running (`docker compose down` to stop it).
 
 Flags: `--no-seed` · `--no-client` · `--db-only` · `--help`.
+
+In a second Git worktree, the first run writes a database of its own
+(`devdigest_<worktree folder>`, created in the same Postgres container) and the
+first free port pair from 3300/3301 into the new `server/.env`. Edit
+`DATABASE_URL`, `API_PORT` and `WEB_PORT` there to choose them yourself.
 
 > Add your keys in `server/.env` (`OPENAI_API_KEY` / `ANTHROPIC_API_KEY`,
 > `GITHUB_TOKEN`) or via the Settings UI at runtime.
