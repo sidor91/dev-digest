@@ -133,14 +133,21 @@ export interface ReviewRunTarget {
 
 export interface QueuedReviewRun {
   runId: string;
+  /** `running` when the run got a free slot at launch, `queued` when it waits for one. */
+  status: 'queued' | 'running';
   skills: RunSkillSnapshot[];
   skillsUsed: RunSkill[];
   /** Launch snapshot of the agent's project context documents in the PR's repository, in combined order. */
   contextAttachments: RunContextAttachment[];
 }
 
-export type EnqueueReview = (workspaceId: string, prId: string, targets: ReviewRunTarget[]) =>
-  Promise<{ attempt: number; queued: QueuedReviewRun[] } | undefined>;
+export interface EnqueueOptions {
+  /** Create a multi-run in the same transaction and link every run to it in target order. */
+  multiRun?: boolean;
+}
+
+export type EnqueueReview = (workspaceId: string, prId: string, targets: ReviewRunTarget[], options?: EnqueueOptions) =>
+  Promise<{ attempt: number; queued: QueuedReviewRun[]; multiRunId?: string } | undefined>;
 
 export type RefreshPullDetail = (input: {
   workspaceId: string;

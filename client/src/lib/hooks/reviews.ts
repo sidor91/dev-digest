@@ -5,6 +5,7 @@
 import React from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, API_BASE } from "../api";
+import { isActiveRunStatus } from "../run-status";
 import { notify } from "../toast";
 import type {
   FindingActionKind,
@@ -81,7 +82,7 @@ export function useGeneratePullIntent(prId: string | null | undefined) {
   return { ...mutation, events };
 }
 
-/** In-flight runs for a PR, from the server (agent_runs where status='running').
+/** In-flight runs for a PR, from the server (agent_runs where status is 'queued' or 'running').
    Survives reloads/devices; polls while anything is running so it self-clears. */
 export function usePrActiveRuns(prId: string | null | undefined) {
   return useQuery({
@@ -93,15 +94,15 @@ export function usePrActiveRuns(prId: string | null | undefined) {
 }
 
 // ---- Full run history for a PR (every agent_runs row, any status) ----
-/** All runs for a PR — done, failed (with error), cancelled, running. Survives
-   reload (DB-backed). Polls while anything is running so it self-updates. */
+/** All runs for a PR — done, failed (with error), cancelled, queued, running. Survives
+   reload (DB-backed). Polls while any run is queued or running so it self-updates. */
 export function usePrRuns(prId: string | null | undefined, waiting = false) {
   return useQuery({
     queryKey: ["pr-runs", prId],
     queryFn: () => api.get<RunSummary[]>(`/pulls/${prId}/runs`),
     enabled: !!prId,
     refetchInterval: (query) =>
-      waiting || (query.state.data ?? []).some((r) => r.status === "running") ? 2000 : false,
+      waiting || (query.state.data ?? []).some((r) => isActiveRunStatus(r.status)) ? 2000 : false,
   });
 }
 
@@ -233,7 +234,7 @@ export function useFindingAction() {
 /**
  * Subscribe to a run's SSE event stream. Returns the accumulated RunEvents and a
  * `running` flag (true until the stream closes). Live status for the
- * RunReviewDropdown / Live Log. Multiple runIds are subscribed in parallel.
+ * agent picker's runs / Live Log. Multiple runIds are subscribed in parallel.
  */
 export function useRunEvents(runIds: string[]) {
   const [events, setEvents] = React.useState<RunEvent[]>([]);

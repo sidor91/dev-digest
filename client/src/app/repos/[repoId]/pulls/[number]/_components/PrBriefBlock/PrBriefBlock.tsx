@@ -16,7 +16,7 @@ import type {
   BriefInputs,
   PrBrief,
 } from "@devdigest/shared/contracts/brief";
-import { CostValue } from "@/app/repos/[repoId]/pulls/_components/CostValue/CostValue";
+import { CostValue } from "@/components/review-run/CostValue/CostValue";
 import {
   useBriefGenerating,
   useGeneratePullBrief,

@@ -280,7 +280,7 @@ describe.each(ERAS)('refusals of get_findings over the %s protocol', (era) => {
     {
       // The wait of 1 s ends before the first poll, which comes after 3 s.
       name: 'E18: a status unknown at the end of the wait',
-      history: { runs: [run('queued')], reviews: [other] },
+      history: { runs: [run('paused')], reviews: [other] },
       args: BY_ID,
       text: STATUS_UNKNOWN,
       requests: READS,

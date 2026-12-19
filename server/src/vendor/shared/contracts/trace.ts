@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { IntentTrace, ModelCall } from './intent.js';
+import { Severity } from './findings.js';
 
 /**
  * Run trace. The ENTIRE trace of one run is persisted as a SINGLE
@@ -113,6 +114,23 @@ export const ProjectContextTrace = z.object({
 });
 export type ProjectContextTrace = z.infer<typeof ProjectContextTrace>;
 
+/** The engine filter that removed a finding the model returned. */
+export const RemovedFindingFilter = z.enum(['grounding', 'out_of_scope', 'repeated_critical']);
+export type RemovedFindingFilter = z.infer<typeof RemovedFindingFilter>;
+
+/** A finding the review engine removed before saving, under the first filter that removed it. */
+export const RemovedFinding = z.object({
+  filter: RemovedFindingFilter,
+  file: z.string(),
+  start_line: z.number().int(),
+  end_line: z.number().int(),
+  title: z.string(),
+  severity: Severity,
+  /** The gate's reason, the out-of-scope reason, or the repeated critical finding's title. */
+  reason: z.string(),
+});
+export type RemovedFinding = z.infer<typeof RemovedFinding>;
+
 /** The single-document trace stored in `run_traces.trace`. */
 export const RunTrace = z.object({
   config: z.object({
@@ -138,6 +156,8 @@ export const RunTrace = z.object({
   /** Paths of the included project context documents, in prompt order. */
   specs_read: z.array(z.string()),
   project_context: ProjectContextTrace.optional(),
+  /** Findings the engine removed. Absent on traces saved before the feature. */
+  removed_findings: z.array(RemovedFinding).optional(),
   log: z.array(RunLogLine),
 });
 export type RunTrace = z.infer<typeof RunTrace>;
@@ -152,7 +172,7 @@ export const RunSummary = z.object({
   agent_name: z.string().nullable(),
   provider: z.string().nullable(),
   model: z.string().nullable(),
-  status: z.string().nullable(), // running | done | failed | cancelled
+  status: z.string().nullable(), // queued | running | done | failed | cancelled
   error: z.string().nullable(),
   duration_ms: z.number().int().nullable(),
   tokens_in: z.number().int().nullable(),

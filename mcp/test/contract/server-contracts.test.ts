@@ -259,6 +259,10 @@ describe('enumerations', () => {
     expect(trace.RunSummary.shape.status.safeParse(null).success).toBe(true);
   });
 
+  it('the run status contract allows queued, which this server reads as running (AC-75)', () => {
+    expect(trace.RunSummary.shape.status.safeParse('queued').success).toBe(true);
+  });
+
   it('would notice a server spelling that no longer matches', () => {
     expect(rejected(zod3.enum(['running', 'done', 'failed', 'canceled']).nullable())).toEqual(['cancelled']);
   });

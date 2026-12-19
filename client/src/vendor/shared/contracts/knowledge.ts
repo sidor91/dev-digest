@@ -250,6 +250,13 @@ export const Agent = z.object({
 });
 export type Agent = z.infer<typeof Agent>;
 
+export const AgentEstimate = z.object({
+  duration_ms: z.number().nullable(),
+  cost_usd: z.number().nullable(),
+  runs_used: z.number().int().nonnegative(),
+});
+export type AgentEstimate = z.infer<typeof AgentEstimate>;
+
 export const AgentListItem = Agent.extend({
   enabled_skill_count: z.number().int().nonnegative(),
   stats_7d: z.object({
@@ -257,6 +264,10 @@ export const AgentListItem = Agent.extend({
     accept_rate: z.number().min(0).max(1).nullable(),
     avg_cost_usd: z.number().nullable(),
   }),
+  // Time and cost estimate from the agent's last 10 `done` studio runs
+  // (`source = local`) in the workspace; null when it has no `done` run. A null
+  // `cost_usd` means none of those runs has a known cost.
+  estimate: AgentEstimate.nullable().optional(),
 });
 export type AgentListItem = z.infer<typeof AgentListItem>;
 

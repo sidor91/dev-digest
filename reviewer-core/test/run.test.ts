@@ -329,6 +329,81 @@ describe('reviewPullRequest (engine)', () => {
   });
 });
 
+describe('reviewPullRequest — usage reported after each model call (G-6, AC-77)', () => {
+  const review = { verdict: 'approve', summary: 'ok', score: 100, findings: [] };
+
+  async function twoFileDiff() {
+    const diff = await new MockGitClient().diff();
+    return { ...diff, files: [...diff.files, { ...diff.files[0]!, path: 'src/server.ts' }] };
+  }
+
+  it('reports the running usage of the run after each completed model call', async () => {
+    const llm = new MockLLMProvider('openai', { structured: review });
+    const reported: unknown[] = [];
+
+    await reviewPullRequest({
+      systemPrompt: 'reviewer', model: 'test-model', llm, strategy: 'map-reduce', diff: await twoFileDiff(),
+      onUsage: (usage) => reported.push(usage),
+    });
+
+    // Each map call adds its tokens and price to the run total reported right after it.
+    expect(reported).toEqual([
+      { tokensIn: 100, tokensOut: 50, costUsd: 0.001, costSource: 'estimated' },
+      { tokensIn: 200, tokensOut: 100, costUsd: 0.002, costSource: 'estimated' },
+    ]);
+  });
+
+  it('keeps the usage of a finished map call when the run is cancelled before the next one', async () => {
+    const llm = new MockLLMProvider('openai', { structured: review });
+    const reported: unknown[] = [];
+    let checks = 0;
+
+    const run = reviewPullRequest({
+      systemPrompt: 'reviewer', model: 'test-model', llm, strategy: 'map-reduce', diff: await twoFileDiff(),
+      onUsage: (usage) => reported.push(usage),
+      checkCancelled: () => {
+        if (checks++ === 1) throw new Error('cancelled');
+      },
+    });
+
+    // The cancel stops the run before the second map call.
+    await expect(run).rejects.toThrow('cancelled');
+    expect(llm.calls.filter(({ method }) => method === 'completeStructured')).toHaveLength(1);
+    // The paid first call is still reported.
+    expect(reported).toEqual([{ tokensIn: 100, tokensOut: 50, costUsd: 0.001, costSource: 'estimated' }]);
+  });
+
+  it('reports an unknown price once a call returns no price', async () => {
+    const llm = new MockLLMProvider('openai', { structured: review });
+    const complete = llm.completeStructured.bind(llm);
+    llm.completeStructured = async (req) => ({ ...(await complete(req)), costUsd: null });
+    const reported: unknown[] = [];
+
+    await reviewPullRequest({
+      systemPrompt: 'reviewer', model: 'test-model', llm, diff: await new MockGitClient().diff(),
+      onUsage: (usage) => reported.push(usage),
+    });
+
+    // Tokens are still counted; the price and its source are unknown.
+    expect(reported).toEqual([{ tokensIn: 100, tokensOut: 50, costUsd: null, costSource: null }]);
+  });
+
+  it('reports no usage when the model call fails', async () => {
+    const llm = new MockLLMProvider('openai', { structured: review });
+    llm.completeStructured = async () => { throw new Error('provider down'); };
+    const reported: unknown[] = [];
+
+    const run = reviewPullRequest({
+      systemPrompt: 'reviewer', model: 'test-model', llm, diff: await new MockGitClient().diff(),
+      onUsage: (usage) => reported.push(usage),
+    });
+
+    // A call that returned nothing adds nothing to the reported usage.
+    await expect(run).rejects.toThrow('provider down');
+    expect(reported).toEqual([]);
+  });
+});
+
 describe('reviewPullRequest — project context adds no model call (AC-32)', () => {
   const clean = { verdict: 'approve', summary: 'ok', score: 100, findings: [] };
   const specs = [
@@ -377,5 +452,113 @@ describe('reviewPullRequest — project context adds no model call (AC-32)', () 
     const block = outcome.assembly.specs!;
     expect(block.startsWith(`## Project context\n${PROJECT_CONTEXT_PREAMBLE}\n\n`)).toBe(true);
     for (const user of users) expect(user).toContain(block);
+  });
+});
+
+/**
+ * AC-64 (engine part): findings removed by the out-of-scope and repeated-critical
+ * filters are reported in `filtered` with the filter name and a reason. Findings
+ * dropped by grounding stay in `dropped` and never appear in `filtered`.
+ */
+describe('reviewPullRequest — findings removed by the scope and repeat filters (AC-64)', () => {
+  const grounded = {
+    id: 'f1',
+    severity: 'CRITICAL',
+    category: 'security',
+    title: 'Hardcoded Stripe secret key',
+    file: 'src/config.ts',
+    start_line: 11,
+    end_line: 11,
+    rationale: 'sk_live in diff',
+    confidence: 0.98,
+    kind: 'finding',
+    issue_id: 'hardcoded-key',
+    scope: 'in_scope',
+  };
+  const outOfScopeWarning = {
+    ...grounded,
+    id: 'style',
+    severity: 'WARNING',
+    category: 'style',
+    title: 'Reformat this line',
+    issue_id: 'formatting',
+    scope: 'out_of_scope',
+  };
+  const intent = {
+    intent: 'Add login',
+    in_scope: ['Login'],
+    out_of_scope: ['Secrets'],
+    confidence: 'high' as const,
+    reason: null,
+  };
+
+  async function run(findings: unknown[], withIntent: boolean) {
+    const llm = new MockLLMProvider('openai', {
+      structured: { verdict: 'comment', summary: 'review', score: 50, findings },
+    });
+    const diff = await new MockGitClient().diff();
+    return reviewPullRequest({
+      systemPrompt: 'security reviewer',
+      model: 'mock',
+      llm,
+      diff,
+      ...(withIntent ? { prIntent: intent } : {}),
+    });
+  }
+
+  it('reports a non-critical out-of-scope finding with the out_of_scope filter and a fixed reason', async () => {
+    const result = await run([grounded, outOfScopeWarning], true);
+
+    // The out-of-scope warning is removed from the kept findings.
+    expect(result.review.findings.map(({ id }) => id)).toEqual(['f1']);
+    // It is reported once, with the filter that removed it and the scope reason.
+    expect(result.filtered).toHaveLength(1);
+    expect(result.filtered![0]!.filter).toBe('out_of_scope');
+    expect(result.filtered![0]!.reason).toBe("Outside the PR Intent's scope");
+    expect(result.filtered![0]!.finding.id).toBe('style');
+  });
+
+  it('keeps an out-of-scope finding and reports nothing when the PR has no saved Intent', async () => {
+    const result = await run([grounded, outOfScopeWarning], false);
+
+    // Without a PR Intent the scope filter does not run, so both findings are kept.
+    expect(result.review.findings.map(({ id }) => id).sort()).toEqual(['f1', 'style']);
+    // Nothing was removed, so the list is present and empty.
+    expect(result.filtered).toEqual([]);
+  });
+
+  it('never filters a CRITICAL finding for being out of scope', async () => {
+    const result = await run([{ ...grounded, scope: 'out_of_scope' }], true);
+
+    // A critical finding outside the scope is still kept.
+    expect(result.review.findings).toHaveLength(1);
+    expect(result.filtered).toEqual([]);
+  });
+
+  it('reports a repeated critical with the repeated_critical filter and the earlier title in the reason', async () => {
+    const repeat = { ...grounded, id: 'repeat', title: 'Credential included in source' };
+    const result = await run([grounded, repeat], true);
+
+    // One of the two criticals survives; the other is reported as a repeat of it.
+    expect(result.review.findings).toHaveLength(1);
+    const kept = result.review.findings[0]!;
+    expect(result.filtered).toHaveLength(1);
+    const [entry] = result.filtered!;
+    expect(entry!.filter).toBe('repeated_critical');
+    // The reason names the title of the earlier critical it repeats (the kept one).
+    expect(entry!.reason).toBe(`Repeats the critical finding "${kept.title}"`);
+    // The removed finding is the other one.
+    expect(entry!.finding.id).not.toBe(kept.id);
+  });
+
+  it('keeps a grounding-dropped finding in dropped only, never in filtered', async () => {
+    const phantom = { ...outOfScopeWarning, id: 'phantom', start_line: 999, end_line: 999 };
+    const result = await run([grounded, phantom], true);
+
+    // The citation gate drops the phantom finding with its own reason.
+    expect(result.dropped.map(({ finding }) => finding.id)).toEqual(['phantom']);
+    // It never reaches the filters, so it is not reported a second time.
+    expect(result.filtered).toEqual([]);
+    expect(result.review.findings.map(({ id }) => id)).toEqual(['f1']);
   });
 });

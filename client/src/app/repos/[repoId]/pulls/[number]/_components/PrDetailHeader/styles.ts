@@ -59,6 +59,15 @@ export const s = {
     gap: 10,
     flexShrink: 0,
   } satisfies CSSProperties,
+  latestLink: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 6,
+    alignSelf: "center",
+    fontSize: 12.5,
+    color: "var(--text-secondary)",
+    textDecoration: "none",
+  } satisfies CSSProperties,
   staleBanner: {
     display: "flex",
     alignItems: "center",

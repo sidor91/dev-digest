@@ -103,11 +103,6 @@
       "count": 3
     }
   },
-  "src/app/repos/[repoId]/pulls/[number]/_components/PrDetailHeader/PrDetailHeader.tsx": {
-    "no-nested-ternary": {
-      "count": 1
-    }
-  },
   "src/app/repos/[repoId]/pulls/[number]/_components/ReviewFocusList/ReviewFocusList.tsx": {
     "no-nested-ternary": {
       "count": 1
@@ -127,22 +122,6 @@
     }
   },
   "src/app/repos/[repoId]/pulls/[number]/_components/RunHistory/RunHistory.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/app/repos/[repoId]/pulls/[number]/_components/RunTraceDrawer/RunTraceDrawer.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "no-nested-ternary": {
-      "count": 2
-    }
-  },
-  "src/app/repos/[repoId]/pulls/[number]/_components/RunTraceDrawer/_components/TraceBody/TraceBody.tsx": {
     "complexity": {
       "count": 1
     },
@@ -215,6 +194,22 @@
   "src/components/diff-viewer/styles.ts": {
     "no-nested-ternary": {
       "count": 2
+    }
+  },
+  "src/components/review-run/RunTraceDrawer/RunTraceDrawer.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "no-nested-ternary": {
+      "count": 2
+    }
+  },
+  "src/components/review-run/RunTraceDrawer/_components/TraceBody/TraceBody.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
     }
   },
   "src/components/showcase/Showcase.tsx": {

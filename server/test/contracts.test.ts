@@ -25,7 +25,13 @@ import {
   ReviewFocusItem,
   BriefInputs,
   BriefErrorCode,
+  MultiRunLaunchRequest,
+  MultiRunLaunchResponse,
+  MultiRunRead,
+  MultiRunTake,
+  MultiRunLatest,
 } from '@devdigest/shared';
+import * as shared from '@devdigest/shared';
 
 /**
  * Contract tests — parse/round-trip the fixtures from data.jsx/data2.jsx
@@ -244,6 +250,54 @@ describe('AI contracts parse fixtures', () => {
       for (const document of [{ ...first, status: 'skipped' }, { ...first, version: 'base' }]) {
         const result = RunTrace.safeParse({ ...base, project_context: { ...projectContext, documents: [document] } });
         expect(result.success).toBe(false);
+      }
+    });
+  });
+
+  describe('removed findings (AC-66, AC-77)', () => {
+    const base = {
+      config: { agent: 'Security Reviewer', model: 'gpt-4.1' },
+      stats: { duration_ms: 10, tokens_in: 1, tokens_out: 1, findings: 1, grounding: '1/2 passed' },
+      prompt_assembly: { system: 's', user: 'u' },
+      tool_calls: [],
+      raw_output: '',
+      memory_pulled: [],
+      specs_read: [],
+      log: [],
+    };
+    const removed = [
+      {
+        filter: 'grounding', file: 'src/config.ts', start_line: 999, end_line: 999, title: 'Phantom line',
+        severity: 'WARNING', reason: "lines 999-999 do not intersect any diff hunk in 'src/config.ts'",
+      },
+      {
+        filter: 'out_of_scope', file: 'src/other.ts', start_line: 3, end_line: 4, title: 'Unrelated style',
+        severity: 'SUGGESTION', reason: "Outside the PR Intent's scope",
+      },
+      {
+        filter: 'repeated_critical', file: 'src/config.ts', start_line: 11, end_line: 11, title: 'Key again',
+        severity: 'CRITICAL', reason: 'Repeats the critical finding "Hardcoded key"',
+      },
+    ];
+
+    it('keeps parsing a trace saved without the removed list', () => {
+      const trace = RunTrace.parse(base);
+      // An old trace parses, keeps its grounding summary and has no removed list.
+      expect(trace.stats.grounding).toBe('1/2 passed');
+      expect(trace.removed_findings).toBeUndefined();
+    });
+
+    it('parses removed findings with filter, location, title, severity and reason', () => {
+      const trace = RunTrace.parse({ ...base, removed_findings: removed });
+      // Every removed finding is read back unchanged.
+      expect(trace.removed_findings).toEqual(removed);
+    });
+
+    it('rejects an unknown filter or severity', () => {
+      const [first] = removed;
+      for (const entry of [{ ...first, filter: 'dedupe' }, { ...first, severity: 'INFO' }]) {
+        // Only the three filters and the finding severities are valid.
+        expect(RunTrace.safeParse({ ...base, removed_findings: [entry] }).success).toBe(false);
       }
     });
   });
@@ -527,5 +581,145 @@ describe('PR Brief wire contract (AC-49)', () => {
       expect(BriefErrorCode.safeParse(code).success).toBe(true);
     }
     expect(BriefErrorCode.safeParse('checkout_unavailable').success).toBe(false);
+  });
+});
+
+describe('multi-run contracts (SPEC-2026-12-17-multi-agent-review, Module interactions)', () => {
+  const finding = (overrides: Record<string, unknown> = {}) => ({
+    id: 'f1',
+    severity: 'WARNING',
+    category: 'bug',
+    title: 'Retry-After header omitted on 429',
+    file: 'src/limit.ts',
+    start_line: 10,
+    end_line: 12,
+    rationale: 'The client cannot back off.',
+    suggestion: null,
+    confidence: 0.8,
+    kind: 'finding',
+    trifecta_components: null,
+    evidence: null,
+    review_id: 'r1',
+    accepted_at: null,
+    dismissed_at: null,
+    agent_id: 'a1',
+    run_id: 'run1',
+    ...overrides,
+  });
+  const column = (overrides: Record<string, unknown> = {}) => ({
+    run_id: 'run1',
+    agent_id: 'a1',
+    agent_name: 'Security',
+    provider: 'openai',
+    model: 'gpt-4.1',
+    status: 'done',
+    verdict: 'request_changes',
+    score: 61,
+    summary: 'One issue.',
+    duration_ms: 1200,
+    tokens_in: 100,
+    tokens_out: 50,
+    cost_usd: 0.001,
+    cost_source: 'reported',
+    error: null,
+    findings: [finding()],
+    ...overrides,
+  });
+  const read = () => ({
+    id: 'm1',
+    pr_id: 'p1',
+    pr_number: 482,
+    pr_title: 'Add rate limiting',
+    ran_at: '2026-12-17T10:00:00.000Z',
+    in_progress: false,
+    agent_count: 2,
+    totals: { wall_time_ms: 5000, tokens_in: 100, tokens_out: 50, cost_usd: 0.001, cost_partial: false },
+    columns: [
+      column(),
+      column({ run_id: 'run2', agent_id: null, agent_name: 'Deleted agent', status: 'failed', verdict: null, score: null,
+        summary: null, tokens_in: null, tokens_out: null, cost_usd: null, cost_source: null,
+        error: 'Insufficient provider credit (HTTP 402)', findings: [] }),
+    ],
+    clusters: [{
+      key: 'f1',
+      file: 'src/limit.ts',
+      start_line: 10,
+      end_line: 12,
+      severity: 'WARNING',
+      title: 'Retry-After header omitted on 429',
+      findings: [finding()],
+      takes: [
+        { run_id: 'run1', agent_id: 'a1', agent_name: 'Security', take: 'WARNING' },
+        { run_id: 'run2', agent_id: null, agent_name: 'Deleted agent', take: 'failed' },
+      ],
+      conflict: false,
+    }],
+  });
+
+  it('replaces the unused multi-agent contracts with the multi-run ones', () => {
+    // The barrel exports every multi-run contract of the spec.
+    for (const name of ['MultiRunLaunchRequest', 'MultiRunLaunchResponse', 'MultiRunRead', 'MultiRunColumn', 'MultiRunCluster', 'MultiRunTake', 'MultiRunLatest']) {
+      expect(shared).toHaveProperty(name);
+    }
+    // The old, unused multi-agent contracts are gone.
+    for (const name of ['MultiAgentRun', 'AgentColumn', 'AgentColumnFinding', 'Conflict', 'ConflictTake']) {
+      expect(shared).not.toHaveProperty(name);
+    }
+  });
+
+  it('parses a launch request with at least one agent id and rejects a missing or empty list', () => {
+    // A request names one or more agents.
+    expect(MultiRunLaunchRequest.safeParse({ agent_ids: ['a1'] }).success).toBe(true);
+    // A missing list and an empty list are not a launch request (AC-3).
+    expect(MultiRunLaunchRequest.safeParse({}).success).toBe(false);
+    expect(MultiRunLaunchRequest.safeParse({ agent_ids: [] }).success).toBe(false);
+  });
+
+  it('accepts at most 50 agent ids in a launch request', () => {
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => `agent-${i}`);
+    // The limit itself is accepted.
+    expect(MultiRunLaunchRequest.safeParse({ agent_ids: ids(50) }).success).toBe(true);
+    // One more is not a launch request, so the lookup never gets a huge IN list.
+    expect(MultiRunLaunchRequest.safeParse({ agent_ids: ids(51) }).success).toBe(false);
+  });
+
+  it('parses a launch response whose runs are queued or running only', () => {
+    const response = (status: string) => ({ id: 'm1', pr_id: 'p1', runs: [{ run_id: 'run1', agent_id: 'a1', agent_name: 'Security', status }] });
+    // A run starts queued or running.
+    expect(MultiRunLaunchResponse.safeParse(response('queued')).success).toBe(true);
+    expect(MultiRunLaunchResponse.safeParse(response('running')).success).toBe(true);
+    // No run has ended when the launch answers (AC-1).
+    expect(MultiRunLaunchResponse.safeParse(response('done')).success).toBe(false);
+  });
+
+  it('parses a results read with columns, clusters with takes, and totals, keeping each finding author', () => {
+    const parsed = MultiRunRead.parse(read());
+    // Every original finding keeps its agent and agent run.
+    expect(parsed.clusters[0]!.findings[0]).toMatchObject({ agent_id: 'a1', run_id: 'run1', review_id: 'r1' });
+    // A deleted agent's column has no agent id, and a failed column carries its failure reason.
+    expect(parsed.columns[1]).toMatchObject({ agent_id: null, error: 'Insufficient provider credit (HTTP 402)' });
+  });
+
+  it('parses an in-progress read with no wall time and an unknown cost', () => {
+    const inProgress = { ...read(), in_progress: true, totals: { wall_time_ms: null, tokens_in: 0, tokens_out: 0, cost_usd: null, cost_partial: false } };
+    // While runs are queued or running there is no wall time yet (AC-21).
+    expect(MultiRunRead.safeParse(inProgress).success).toBe(true);
+    // A queued column has no result yet.
+    expect(MultiRunRead.safeParse({ ...read(), columns: [column({ status: 'queued', verdict: null, findings: [] })] }).success).toBe(true);
+  });
+
+  it('accepts a severity, did_not_flag, failed or pending as a take and nothing else', () => {
+    const take = (value: string) => ({ run_id: 'run1', agent_id: 'a1', agent_name: 'Security', take: value });
+    // The takes of AC-27.
+    for (const value of ['CRITICAL', 'WARNING', 'SUGGESTION', 'did_not_flag', 'failed', 'pending']) {
+      expect(MultiRunTake.safeParse(take(value)).success).toBe(true);
+    }
+    // The old "ignored" take is not a take.
+    expect(MultiRunTake.safeParse(take('ignored')).success).toBe(false);
+  });
+
+  it('parses the latest multi-run of a pull request as its id', () => {
+    // The latest read answers only the id (AC-22).
+    expect(MultiRunLatest.parse({ id: 'm1' })).toEqual({ id: 'm1' });
   });
 });

@@ -7,13 +7,21 @@ import { type ReviewDto, type ReviewDtoFinding } from './helpers.js';
 import { ReviewRunExecutor, type Logger, type ReviewJob, type RunProjectContext } from './run-executor.js';
 import { actOnFinding as actOnFindingImpl } from './findings.js';
 import { reviewToDto } from './helpers.js';
-import type { EnqueueReview, IntentLaunch, RefreshPullDetail } from './application/intent-launch.js';
+import type { EnqueueOptions, EnqueueReview, IntentLaunch, QueuedReviewRun, RefreshPullDetail } from './application/intent-launch.js';
 import type { WriteVerbosePromptLog } from './application/prompt-logging.js';
 
 // Re-export DTO types + converters for backward-compatible imports from
 // './service.js' (these previously lived here; logic now in ./helpers.ts).
 export { findingRowToDto, reviewToDto } from './helpers.js';
 export type { ReviewDto, ReviewDtoFinding } from './helpers.js';
+
+/** An agent run created by a launch, with the status it starts in. */
+export interface LaunchedRun {
+  run_id: string;
+  agent_id: string;
+  agent_name: string;
+  status: QueuedReviewRun['status'];
+}
 
 /**
  * Review service (the core). Orchestrates:
@@ -111,19 +119,46 @@ export class ReviewService {
     targets: AgentRow[],
     logger?: Logger,
   ): Promise<{ runs: { run_id: string; agent_id: string; agent_name: string }[]; reviews: ReviewDto[] }> {
+    const { runs } = await this.launch(workspaceId, prId, targets, logger);
+    return { runs: runs.map(({ run_id, agent_id, agent_name }) => ({ run_id, agent_id, agent_name })), reviews: [] };
+  }
+
+  /**
+   * Start the targets as one multi-run: the multi-run row and its linked agent
+   * runs are created in one transaction, then the runs execute like
+   * `runReview`'s (spec SPEC-2026-12-17-multi-agent-review, AC-1).
+   */
+  async startMultiRun(
+    workspaceId: string,
+    prId: string,
+    targets: AgentRow[],
+    logger?: Logger,
+  ): Promise<{ multiRunId: string; runs: LaunchedRun[] }> {
+    const { multiRunId, runs } = await this.launch(workspaceId, prId, targets, logger, { multiRun: true });
+    if (!multiRunId) throw new NotFoundError('Pull request not found');
+    return { multiRunId, runs };
+  }
+
+  private async launch(
+    workspaceId: string,
+    prId: string,
+    targets: AgentRow[],
+    logger: Logger | undefined,
+    options: EnqueueOptions = {},
+  ): Promise<{ runs: LaunchedRun[]; multiRunId?: string }> {
     const pull = await this.repo.getPull(workspaceId, prId);
     if (!pull) throw new NotFoundError('Pull request not found');
     const repo = await this.repo.getRepo(pull.repoId);
     if (!repo) throw new NotFoundError('Repo not found');
 
-    if (!targets.length) return { runs: [], reviews: [] };
+    if (!targets.length) return { runs: [] };
     // Create the agent_run rows up front so a runId is available IMMEDIATELY —
     // the client persists these in global state and subscribes to the SSE
     // stream. The actual (slow) review runs in the background below.
-    const launch = await this.enqueue(workspaceId, prId, targets);
+    const launch = await this.enqueue(workspaceId, prId, targets, options);
     if (!launch) throw new NotFoundError('Pull request not found');
     const jobs: ReviewJob[] = targets.map((agent, index) => ({ agent, ...launch.queued[index]! }));
-    const runs = jobs.map(({ runId, agent }) => ({ run_id: runId, agent_id: agent.id, agent_name: agent.name }));
+    const runs = jobs.map(({ runId, agent, status }) => ({ run_id: runId, agent_id: agent.id, agent_name: agent.name, status }));
 
     // Fire-and-forget: the HTTP response returns now with the runIds; reviews
     // are persisted as each agent finishes and the client refetches on SSE done.
@@ -131,7 +166,7 @@ export class ReviewService {
       logger?.error({ prId }, 'review: background execution crashed');
     });
 
-    return { runs, reviews: [] };
+    return { runs, ...(launch.multiRunId ? { multiRunId: launch.multiRunId } : {}) };
   }
 
   private publish(runId: string, kind: RunEventKind, msg: string, data?: unknown) {

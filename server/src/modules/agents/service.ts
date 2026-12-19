@@ -10,6 +10,7 @@ import type {
 } from '@devdigest/shared';
 import { AgentsRepository } from './repository.js';
 import { toAgentDto, toAgentVersionDto } from './helpers.js';
+import { agentEstimate, ESTIMATE_RUN_LIMIT, type EstimateRun } from './domain/estimate.js';
 
 /**
  * A2 — agents service. Business logic for the Agents tab + Agent Editor.
@@ -56,11 +57,21 @@ export class AgentsService {
   }
 
   async list(workspaceId: string): Promise<AgentListItem[]> {
-    const rows = await this.repo.list(workspaceId);
+    const [rows, recentRuns] = await Promise.all([
+      this.repo.list(workspaceId),
+      this.repo.recentLocalDoneRuns(workspaceId, ESTIMATE_RUN_LIMIT),
+    ]);
+    const runsByAgent = new Map<string, EstimateRun[]>();
+    for (const run of recentRuns) {
+      const runs = runsByAgent.get(run.agentId) ?? [];
+      runs.push({ duration_ms: run.durationMs, cost_usd: run.costUsd });
+      runsByAgent.set(run.agentId, runs);
+    }
     return rows.map(({ agent, enabledSkillCount, runs, acceptRate, avgCost }) => ({
       ...toAgentDto(agent),
       enabled_skill_count: enabledSkillCount,
       stats_7d: { runs, accept_rate: acceptRate, avg_cost_usd: avgCost },
+      estimate: agentEstimate(runsByAgent.get(agent.id) ?? []),
     }));
   }
 

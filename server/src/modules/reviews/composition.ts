@@ -1,4 +1,4 @@
-import type { FastifyPluginAsync } from 'fastify';
+import type { FastifyBaseLogger, FastifyPluginAsync } from 'fastify';
 import { OctokitGitHubClient } from '../../adapters/github/octokit.js';
 import { shouldWriteVerbosePromptLog } from '../../platform/config.js';
 import { createPullImport } from '../pulls/infrastructure/import-pull.js';
@@ -19,6 +19,10 @@ import { smartDiffStore } from './infrastructure/smart-diff-store.js';
 import { ReviewService } from './service.js';
 import { ReviewRepository } from './repository.js';
 import { loadDiff } from './diff-loader.js';
+import { getContext } from '../_shared/context.js';
+import { createLatestMultiRun, createLaunchMultiRun, createReadMultiRun } from './application/multi-run.js';
+import { createMultiRunStore } from './infrastructure/multi-run-store.js';
+import { multiRunRoutes } from './http/multi-run-routes.js';
 
 export const reviews: FastifyPluginAsync = async (app) => {
   const { container } = app;
@@ -75,14 +79,27 @@ export const reviews: FastifyPluginAsync = async (app) => {
     refresh: refreshPullDetail,
     prepare: launch.prepare,
   });
+  const service = new ReviewService(container, repository, createReviewQueue(container.db), launch, refreshPullDetail, {
+    createReader: () => createProjectContextReader(container.git, container.tokenizer),
+    limitTokens: container.config.projectContextMaxTokens,
+  }, writeVerbosePromptLog);
   await app.register(reviewsRoutes, {
-    service: new ReviewService(container, repository, createReviewQueue(container.db), launch, refreshPullDetail, {
-      createReader: () => createProjectContextReader(container.git, container.tokenizer),
-      limitTokens: container.config.projectContextMaxTokens,
-    }, writeVerbosePromptLog),
+    service,
     readIntent: async (workspaceId: string, prId: string) => readPullIntent(await store.find(workspaceId, prId)),
     generateIntent,
     readSmartDiff: createSmartDiff(smartDiffStore(container.db)),
     writeVerbosePromptLog,
+  });
+
+  const multiRuns = createMultiRunStore(container.db);
+  await app.register(multiRunRoutes, {
+    workspaceId: async (req) => (await getContext(container, req)).workspaceId,
+    launch: createLaunchMultiRun({
+      findAgents: multiRuns.findAgents,
+      pullExists: multiRuns.pullExists,
+      start: (workspaceId, prId, agents, log: FastifyBaseLogger) => service.startMultiRun(workspaceId, prId, agents, log),
+    }),
+    read: createReadMultiRun({ load: multiRuns.load }),
+    latest: createLatestMultiRun({ pullExists: multiRuns.pullExists, latestId: multiRuns.latestId }),
   });
 };

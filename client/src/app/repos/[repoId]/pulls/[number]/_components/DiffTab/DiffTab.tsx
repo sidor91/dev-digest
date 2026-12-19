@@ -18,7 +18,7 @@ import {
 } from "@/lib/hooks/reviews";
 import { notify } from "@/lib/toast";
 import type { PrFile, SmartDiffRole } from "@devdigest/shared";
-import { FindingCard } from "../FindingCard";
+import { FindingCard } from "@/components/review-run/FindingCard";
 import styles from "./DiffTab.module.css";
 
 interface DiffTabProps {

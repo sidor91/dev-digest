@@ -1,10 +1,31 @@
 "use client";
 
-import React, { useCallback } from "react";
+import React from "react";
+import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { Icon, Avatar, Badge, Button, Tabs } from "@devdigest/ui";
-import { RunReviewDropdown } from "../RunReviewDropdown";
+import { useLatestMultiRun } from "@/lib/hooks/multi-run";
+import { AgentPicker } from "../AgentPicker";
 import { s } from "./styles";
 import type { PrDetail } from "@/lib/types";
+
+const STATUS_COLOR: Record<string, string> = {
+  merged: "var(--ok)",
+  closed: "var(--stale)",
+};
+
+/** AC-33: a link to the results page of the pull request's latest multi-run, once it has one. */
+function LatestMultiRunLink({ prId }: { prId: string }) {
+  const t = useTranslations("prReview.runReview");
+  const { data: latest } = useLatestMultiRun(prId);
+  if (!latest) return null;
+  return (
+    <Link href={`/multi-agent-review/${latest.id}`} style={s.latestLink}>
+      <Icon.Users size={13} style={{ flexShrink: 0 }} />
+      {t("latestMultiRun")}
+    </Link>
+  );
+}
 
 interface PrDetailHeaderProps {
   pr: PrDetail;
@@ -14,8 +35,6 @@ interface PrDetailHeaderProps {
   /** github.com PR URL; null when the repo's full_name isn't known yet. */
   githubUrl?: string | null;
   onSetTab: (tab: string) => void;
-  onRunStart: () => void;
-  onRunsStarted: (ids: string[]) => void;
 }
 
 export function PrDetailHeader({
@@ -25,22 +44,9 @@ export function PrDetailHeader({
   findingsCount,
   githubUrl,
   onSetTab,
-  onRunStart,
-  onRunsStarted,
 }: PrDetailHeaderProps) {
-  const handleRunStart = useCallback(() => {
-    onRunStart();
-  }, [onRunStart]);
-
-  const handleRunsStarted = useCallback(
-    (ids: string[]) => {
-      onRunsStarted(ids);
-    },
-    [onRunsStarted],
-  );
-
-  const statusColor =
-    pr.status === "merged" ? "var(--ok)" : pr.status === "closed" ? "var(--stale)" : "var(--warn)";
+  const statusColor = STATUS_COLOR[pr.status] ?? "var(--warn)";
+  const mergedOrClosed = pr.status === "merged" || pr.status === "closed";
 
   return (
     <div style={s.root}>
@@ -86,17 +92,11 @@ export function PrDetailHeader({
           >
             View on GitHub
           </Button>
-          {prId && (
-            <RunReviewDropdown
-              prId={prId}
-              warnMerged={pr.status === "merged" || pr.status === "closed"}
-              onRunStart={handleRunStart}
-              onRunsStarted={handleRunsStarted}
-            />
-          )}
+          {prId && <LatestMultiRunLink prId={prId} />}
+          {prId && <AgentPicker prId={prId} warnMerged={mergedOrClosed} />}
         </div>
       </div>
-      {(pr.status === "merged" || pr.status === "closed") && (
+      {mergedOrClosed && (
         <div style={s.staleBanner}>
           <Icon.AlertTriangle size={13} style={{ color: "var(--warn)", flexShrink: 0 }} />
           <span>

@@ -512,7 +512,9 @@ describe('values', () => {
     ['done', 'done'],
     ['failed', 'failed'],
     ['cancelled', 'cancelled'],
-    ['queued', 'unknown'],
+    // AC-75: a run waiting for a slot is active, so it reads as running.
+    ['queued', 'running'],
+    ['paused', 'unknown'],
     ['DONE', 'unknown'],
     ['', 'unknown'],
     ['constructor', 'unknown'],

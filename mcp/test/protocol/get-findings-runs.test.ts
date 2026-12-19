@@ -179,13 +179,15 @@ describe.each(ERAS)('get_findings and runs over the %s protocol', (era) => {
       ['it has no review yet', { runs: [active(NEW)], reviews: [] }, {}],
       ['an older review exists', { runs: [active(NEW), done(OLD)], reviews: [review(OLD)] }, {}],
       ['agent is the agent of the run', { runs: [active(NEW)], reviews: [] }, { agent: SECURITY_ID }],
+      // AC-75: a run the API lists as queued is active, so it reads as still running.
+      ['the run is queued', { runs: [run(NEW, 'queued')], reviews: [] }, {}],
     ])('answers a running run with exactly status, run_id and next when %s', async (_name, history_, args) => {
       const { result } = await ask(era, history_, { run_id: NEW, ...args });
       expectRunning(result, NEW);
     });
 
     it.each([
-      ['an unrecognised status', 'queued'],
+      ['an unrecognised status', 'paused'],
       ['no status', null],
     ])('does not read a run with %s as finished', async (_name, status) => {
       const { result } = await ask(era, { runs: [run(NEW, status)], reviews: [review(NEW)] }, { run_id: NEW });
@@ -302,7 +304,7 @@ describe.each(ERAS)('get_findings and runs over the %s protocol', (era) => {
       expect(payloadOf(result)).toMatchObject({ run_id: OLD, running_run_id: NEW });
     });
 
-    it.each(['failed', 'cancelled', 'queued', null, 'done'])('does not count a run with status %s as active', async (status) => {
+    it.each(['failed', 'cancelled', 'paused', null, 'done'])('does not count a run with status %s as active', async (status) => {
       const runs = [run(NEW, status), done(OLD)];
       const withReview = await ask(era, { runs, reviews: [review(OLD)] });
       const payload = payloadOf(withReview.result);

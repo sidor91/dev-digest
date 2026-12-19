@@ -5,16 +5,85 @@
   },
   "column": {
     "noFindings": "No findings.",
-    "findingsCount": "{count, plural, one {# finding} other {# findings}}"
+    "findingsCount": "{count, plural, one {# finding} other {# findings}}",
+    "status": {
+      "queued": "Queued",
+      "running": "Running",
+      "done": "Done",
+      "failed": "Failed",
+      "cancelled": "Cancelled"
+    },
+    "score": "Score {score}",
+    "cancel": "Cancel",
+    "cancelAgent": "Cancel {agent}",
+    "reviewFailed": "Review failed",
+    "fileLine": "{file}:{line}",
+    "alsoFoundBy": "Also found by {agents}",
+    "accept": "Accept",
+    "dismiss": "Dismiss",
+    "accepted": "Accepted",
+    "dismissed": "Dismissed",
+    "actionFailed": "Action failed: {error}"
+  },
+  "results": {
+    "crumb": "Multi-Agent Review",
+    "title": "Multi-Agent Review",
+    "selectedAgents": "{count, plural, one {# selected agent} other {# selected agents}} · parallel",
+    "inProgress": "in progress",
+    "wallTime": "{duration} total",
+    "tokens": "{tokensIn} tokens in · {tokensOut} out",
+    "configureRun": "Configure run",
+    "cancelAll": "Cancel all",
+    "mode": {
+      "label": "Results view",
+      "columns": "Columns",
+      "tabs": "Tabs"
+    },
+    "noColumns": "No findings",
+    "notFound": {
+      "title": "Multi-agent review not found",
+      "body": "It does not exist, or it was deleted with its pull request."
+    },
+    "loadError": "Could not load the multi-agent review",
+    "refreshError": "Could not refresh the results. Retrying…"
   },
   "conflicts": {
     "title": "Where agents disagree",
     "onlyConflicts": "Show only conflicts",
-    "empty": "No conflicts — the agents agree on every flagged location.",
-    "didNotFlag": "did not flag"
+    "noDisagreements": "No disagreements",
+    "noFindings": "No findings",
+    "cluster": "Cluster",
+    "location": "{file}:{line}",
+    "didNotFlag": "did not flag",
+    "failed": "failed",
+    "pending": "pending"
   },
   "tabs": {
-    "noSummary": "No summary."
+    "label": "Results by agent",
+    "allFindings": "All findings ({count, plural, one {# cluster} other {# clusters}})",
+    "noSummary": "No summary.",
+    "findings": "Findings"
+  },
+  "allFindings": {
+    "empty": "No findings",
+    "agents": "Agents",
+    "originals": "Original findings",
+    "location": "{file}:{lines}",
+    "accept": "Accept",
+    "dismiss": "Dismiss",
+    "status": {
+      "accepted": "Accepted",
+      "dismissed": "Dismissed",
+      "open": "Open"
+    },
+    "mixed": "Mixed: {counts}",
+    "count": {
+      "accepted": "{count} accepted",
+      "dismissed": "{count} dismissed",
+      "open": "{count} open"
+    },
+    "suggestedFix": "Suggested fix",
+    "partialFailure": "The action failed for {failed} of {total} findings."
   },
   "trace": {
     "configuration": "Configuration",
@@ -26,6 +95,15 @@
     "findings": "Findings",
     "noFindings": "No findings for this run.",
     "suggestedFix": "Suggested fix:",
+    "removed": {
+      "title": "Removed findings",
+      "none": "No findings removed",
+      "filter": {
+        "grounding": "Grounding gate",
+        "out_of_scope": "Outside the PR scope",
+        "repeated_critical": "Repeated critical"
+      }
+    },
     "collapse": "collapse",
     "expand": "expand",
     "config": {
@@ -115,27 +193,36 @@
     "suggestion": "Suggestion"
   },
   "page": {
-    "title": "Multi-Agent Review",
-    "subtitle": "this PR through every enabled agent in parallel",
-    "selectPr": "Select PR",
     "prItem": "#{number} · {title}",
-    "view": {
-      "columns": "columns",
-      "tabs": "tabs"
-    },
-    "runAll": "Run all agents",
-    "running": "Running…",
-    "meta": "{count} agents · fan-out via p-queue · {duration}s total · {cost}",
-    "noAgents": {
-      "title": "Enable agents to run reviews",
-      "body": "Multi-agent review runs the PR through every enabled agent in parallel. You have no agents enabled yet.",
-      "cta": "Go to Agents"
-    },
-    "noRun": {
-      "title": "No multi-agent run yet",
-      "bodyReady": "Run all enabled agents on this PR to see N columns + conflicts.",
-      "bodySelect": "Select a PR to begin.",
-      "cta": "Run all agents"
+    "configure": {
+      "crumb": "Configure run",
+      "title": "Run a Multi-Agent Review",
+      "subtitle": "Pick a pull request and choose which agents to run. They run in parallel and you compare their findings side by side.",
+      "stepPullRequest": "Pull request",
+      "stepAgents": "Agents to run",
+      "selectPr": "Select a pull request…",
+      "pickPrFirst": {
+        "title": "Pick a pull request first",
+        "body": "Choose which pull request to review above, then select the agents to run on it."
+      },
+      "selectAll": "Select all",
+      "disabled": "disabled",
+      "noEstimate": "no estimate",
+      "runMulti": "Run multi-agent review ({count})",
+      "parallel": "parallel",
+      "notIncluded": "{count} not included",
+      "tooManyAgents": "Pick at most {max} agents for one run",
+      "launchFailed": "Could not start the review: {message}",
+      "noPulls": {
+        "title": "No pull requests yet",
+        "body": "This repository has no pull requests to review.",
+        "cta": "Go to Pull Requests"
+      },
+      "noAgents": {
+        "title": "No agents yet",
+        "body": "Create an agent to run reviews with.",
+        "cta": "Go to Agents"
+      }
     },
     "crumb": "Multi-Agent Review"
   }
