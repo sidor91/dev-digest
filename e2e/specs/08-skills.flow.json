@@ -3,6 +3,8 @@
   "description": "Opens a seeded skill from the global catalog and follows its agent link. Uses read-only demo data and makes no model calls.",
   "steps": [
     { "cmd": ["open", "{BASE}/"], "label": "load the studio" },
+    { "cmd": ["wait", "--url", "**/pulls"], "label": "the studio lands on the active repo" },
+    { "cmd": ["wait", "--text", "#482"], "label": "the active repo has loaded" },
     { "cmd": ["find", "role", "link", "click", "--name", "Skills"], "label": "open the global Skills catalog" },
     { "cmd": ["wait", "--url", "**/skills"], "label": "Skills catalog opens without a selection" },
     { "cmd": ["wait", "--text", "Error branch coverage"], "label": "the seeded skill is visible in the catalog" },

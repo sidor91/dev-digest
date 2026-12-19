@@ -52,7 +52,8 @@ lowercased. Local `.scratch/` ticket numbers are not tracker keys.
 
 Name a PRD `docs/prd/<area>.md` with ID `PRD-<area>`. Name an ADR
 `docs/adr/NNNN-<decision-slug>.md`, numbered one above the highest existing
-ADR, ignoring `_template.md`.
+ADR, or the number reserved in the spec's `## Parallel work`, ignoring
+`_template.md`.
 
 Name documents by meaning. Course lab numbers never appear in file names,
 IDs, tags, or text. A document is never renamed after it is `approved` or
@@ -85,6 +86,26 @@ no file-level design, class or function names, or step-by-step code changes,
 except an existing file or symbol cited as evidence, such as next to a
 provenance tag. Those details belong in the Development Plan that
 `implementation-planner` writes.
+
+## Parallel work
+
+A feature built at the same time as another branch, for example in a second
+Git worktree, fills `## Parallel work` in its spec. Otherwise the section
+holds `None.`. It lists:
+
+- owned paths: the folders and files only this branch changes;
+- shared files: each file or contract both branches may change, such as
+  navigation, a hooks index, the migration journal, or a vendored contract,
+  and which branch may change it or how the two edits combine;
+- merge order: which branch merges first and why, and what the later branch
+  reruns after it rebases;
+- reserved numbers: the migration and ADR numbers this branch uses, above the
+  highest on the target branch and on every parallel branch, so two branches
+  never take the same number;
+- verification: the commands to run before merge, by package.
+
+The caller of `spec-creator` supplies the parallel branches and their highest
+migration and ADR numbers, because the role cannot read other branches.
 
 ## Acceptance criteria in EARS
 

@@ -103,7 +103,8 @@ tracker, name the folder `<ticket>-<feature-slug>` with the key lowercased.
 Local `.scratch/` ticket numbers are not tracker keys. Name a PRD
 `docs/prd/<area>.md` with ID `PRD-<area>`. Name an ADR
 `docs/adr/NNNN-<decision-slug>.md`, numbered one above the highest existing
-ADR; ignore `_template.md`. Never put course lab numbers, such as the
+ADR, or the number reserved in the spec's `## Parallel work`; ignore
+`_template.md`. Never put course lab numbers, such as the
 letter L followed by a two-digit lab number, in file names, IDs, tags, or
 text. Never rename a document after it is `approved` or `accepted`.
 
@@ -190,6 +191,27 @@ Record the gaps in `## Design review`, `## Edge cases`, and
 proposal, `- [NEEDS CLARIFICATION: Proposal: …]`, and list it in your result.
 A proposal becomes a requirement only after the user approves it; never turn
 one into a requirement on your own.
+
+## Plan parallel work
+
+When the caller says the feature is built at the same time as another
+branch, for example in a second worktree, fill `## Parallel work` in the
+spec; otherwise write `None.` there. The caller gives the other branches,
+their specs if any, and the highest migration and ADR numbers on the target
+branch and on each parallel branch. Write:
+
+- Owned paths: the folders and files only this branch changes.
+- Shared files: each file or contract that both branches may change, such
+  as navigation, a hooks index, the migration journal, or a vendored
+  contract, and which branch may change it or how the two edits combine.
+- Merge order: which branch merges first and why, and what the later branch
+  reruns after it rebases.
+- Reserved numbers: the migration and ADR numbers this branch uses, above
+  the highest on the target branch and on every parallel branch.
+- Verification: the commands to run before merge, by package.
+
+If the caller gives no numbers or no merge order for parallel work, ask as a
+blocking question.
 
 ## Keep implementation details out
 
