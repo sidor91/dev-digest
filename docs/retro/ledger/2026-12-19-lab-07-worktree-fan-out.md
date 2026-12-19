@@ -11,6 +11,13 @@
 ## Summary
 Two features were built in parallel in two worktrees and merged in dependency order: Multi-Agent Review first (#14, merged 2026-12-19 12:22 UTC), then Export to CI (#15, rebased onto it, merged 12:37 UTC). CI on `main` was green at 12:54 UTC after one rerun of a flaky e2e job. The whole run cost 73.4M input-equivalent and 2.84M output tokens: A 33.7M, B 29.8M, integration 9.9M. The two worktrees ran at the same time for about 2.8 active hours. The main lesson: the specs fixed module boundaries but not shared numbering or local resources. Both features took migration 0023 and ADR-0001, and both used one local database and the same ports, so the integration session spent about 2.2 hours on conflicts, renumbering, and the reviews that a first-merge rebase needed.
 
+## End-to-end check on GitHub
+After the merges, Security Reviewer was exported from `main` into the public demo repository `sidor91/devdigest-ci-demo` and checked by hand (AC-60 to AC-62, all passed; details in the [Export to CI verification note](../../specs/2026-12-17-export-to-ci/verification.md)).
+- Install pull request: <https://github.com/sidor91/devdigest-ci-demo/pull/1>, squash-merged; its own run passed without a review, as designed.
+- Test pull request: <https://github.com/sidor91/devdigest-ci-demo/pull/2>, from a branch in the same repository.
+- GitHub Actions run: <https://github.com/sidor91/devdigest-ci-demo/actions/runs/50494850240>. 2 CRITICAL findings, the required check `DevDigest Review` failed, and GitHub blocked the merge. The review took 3.65 s and cost $0.0004; the check was red 38 s after the pull request was opened.
+- The run appeared on CI Runs with the repository, PR #2, commit `a603086a`, and a link to the run. No secret was found in the log or the artifact.
+
 ## Metrics
 | Metric | Value | Previous run (2026-12-14 eval-pipeline) |
 | --- | --- | --- |
