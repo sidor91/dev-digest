@@ -600,8 +600,11 @@ d('multi-run launch, results read and latest (Testcontainers pg)', () => {
       // The run stays cancelled with the time it ran until the cancel, and no usage is invented for it.
       expect(read.columns).toMatchObject([{
         status: 'cancelled', error: 'Cancelled by user', tokens_in: null, tokens_out: null, cost_usd: null,
-        duration_ms: row!.finishedAt!.getTime() - row!.ranAt!.getTime(),
+        duration_ms: row!.durationMs,
       }]);
+      // Postgres rounds the microsecond difference, while a JS Date drops each stamp's microseconds,
+      // so the saved duration may differ from the Date difference by 1 ms.
+      expect(Math.abs(row!.durationMs! - (row!.finishedAt!.getTime() - row!.ranAt!.getTime()))).toBeLessThanOrEqual(1);
     } finally {
       provider.releaseAll();
       await vi.waitFor(async () => {
