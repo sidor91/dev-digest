@@ -100,7 +100,7 @@ These are intentionally **not** in the starter — each milestone adds one back:
 | M3 | Intent layer · Smart Diff |
 | M4 | `devdigest-mcp` server: done, in [`mcp/`](mcp/README.md), with [some live checks open](mcp/README.md#not-verified-yet), among them Codex · Blast Radius (reads `repo-intel`): done, an Overview card fed by `GET /pulls/:id/blast`, and `get_blast_radius` returns the same map |
 | M5 | Project Context Folder · Onboarding generator · PR Brief card |
-| M6 | Eval pipeline · Secret/Phantom gates · Plan Verifier · Export to CI |
+| M6 | Eval pipeline · Secret/Phantom gates · Plan Verifier · Export to CI: implemented in the API and Studio ([server README](server/README.md#export-to-ci)), with the end-to-end run against the real agent-runner still open |
 | M7 | Multi-agent review · Run Trace / Live Log · Persistent memory · per-agent stats |
 | M8 | Plugin export/import · Agent performance dashboard · weekly digest |
 

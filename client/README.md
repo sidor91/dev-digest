@@ -3,8 +3,8 @@
 The DevDigest UI: import repos, browse pull requests, run and read AI reviews,
 and author agents. App Router + React Server/Client components, data via
 **TanStack Query** hooks over the Fastify API. (This is the starter surface;
-later milestones add the Skills, Memory, Eval, Brief, multi-agent, CI, and
-dashboard screens. The Blast Radius card and the PR Brief block on the PR Overview tab have landed.)
+later milestones add the Skills, Memory, Eval, Brief, multi-agent, and
+dashboard screens; the CI Runs page and the agent CI tab have landed. The Blast Radius card and the PR Brief block on the PR Overview tab have landed.)
 
 - **Stack:** Next.js 15 (App Router), React 19, TanStack Query, `next-intl`
   (messages in `messages/<locale>/*.json`), `recharts`, `mermaid`,
@@ -31,6 +31,7 @@ flowchart TD
   PULLS -.->|"sidebar"| TOUR["/repos/:repoId/onboarding-tour<br/>Onboarding Tour"]
   AGENTS["/agents"] --> AGENT["/agents/:id<br/>editor (config · Context tab)"]
   SKILLS["/skills"] --> SKILL["skill editor<br/>(Context tab)"]
+  CIRUNS["/ci-runs<br/>CI Runs"]
   SETTINGS["/settings/:section<br/>API keys · models"]
   MAR["/multi-agent-review<br/>Configure run"] --> MARRES["/multi-agent-review/:id<br/>results"]
   PR -->|"agent picker"| MARRES
@@ -53,6 +54,8 @@ flowchart TD
   SKILL -->|"GET|PUT /skills/:id/context"| API
   MAR -->|"GET /agents · POST /pulls/:id/multi-agent-run"| API
   MARRES -->|"GET /multi-agent-runs/:id · POST /runs/:id/cancel · /findings/:id/(accept|dismiss)"| API
+  AGENT -->|"GET /agents/:id/ci · POST …/ci/(preview|export|collect)"| API
+  CIRUNS -->|"GET /ci/runs · POST /ci/runs/collect"| API
   SETTINGS -->|"/settings · /providers"| API
 ```
 
@@ -128,6 +131,15 @@ lives in `src/components/review-run` and also lists the findings the engine
 removed, with the failure reason of a failed run. The contracts in
 `src/vendor/shared/contracts/observability.ts` are byte-identical with the server
 copy.
+**CI Runs** (`/ci-runs`, sidebar item "CI Runs", last under Workspace) lists
+the CI runs of all agents and repositories with their verdict (running, passed,
+blocked, error) and a Refresh that calls `POST /ci/runs/collect`. The **CI** tab
+of the agent editor (`?tab=ci`, `CiTab`) shows the agent's installations and
+recent runs and opens the Export wizard (`ExportWizard`: repository, preview and
+edit of the workflow, install by pull request or zip). Runs load when the page
+opens and on Refresh; a failed collection is not reported in the UI yet. Strings
+are in `messages/en/ci.json`. Server behavior:
+[server/README.md](../server/README.md#export-to-ci).
 
 Cross-cutting chrome lives in `src/components/app-shell` (nav, breadcrumbs,
 `g`-then-key shortcuts). Pages are thin; feature logic sits in colocated

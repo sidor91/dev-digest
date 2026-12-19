@@ -32,3 +32,19 @@ export function githubBlobUrl(
   }
   return url;
 }
+
+/**
+ * The URL when it is an https link to github.com, else null. Links that come from the API (run, PR
+ * and install URLs) are shown as links only when they pass, so a link can never run script or leave
+ * GitHub (AC-59). The host must be exactly github.com, with no credentials and no port.
+ */
+export function safeGithubUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    const plain = !parsed.username && !parsed.password && !parsed.port;
+    return parsed.protocol === "https:" && parsed.hostname === "github.com" && plain ? url : null;
+  } catch {
+    return null;
+  }
+}

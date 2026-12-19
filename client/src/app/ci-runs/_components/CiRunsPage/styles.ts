@@ -1,0 +1,71 @@
+import type { CSSProperties } from "react";
+
+/** Co-located styles for the CI Runs page. */
+export const s = {
+  page: { padding: "24px 32px 44px", maxWidth: 1280, margin: "0 auto" } satisfies CSSProperties,
+  header: {
+    display: "flex",
+    alignItems: "flex-end",
+    gap: 14,
+    marginBottom: 20,
+  } satisfies CSSProperties,
+  headerText: { flex: 1 } satisfies CSSProperties,
+  h1: { fontSize: 24, fontWeight: 700, letterSpacing: "-0.02em" } satisfies CSSProperties,
+  subtitle: { fontSize: 14, color: "var(--text-secondary)", marginTop: 4 } satisfies CSSProperties,
+  tableWrap: {
+    border: "1px solid var(--border)",
+    borderRadius: 10,
+    overflowX: "auto",
+    background: "var(--bg-elevated)",
+  } satisfies CSSProperties,
+  table: {
+    width: "100%",
+    minWidth: 1040,
+    borderCollapse: "collapse",
+    tableLayout: "fixed",
+    fontSize: 12.5,
+  } satisfies CSSProperties,
+  th: {
+    textAlign: "left",
+    padding: "10px 12px",
+    background: "var(--bg-surface)",
+    borderBottom: "1px solid var(--border)",
+    fontSize: 10.5,
+    fontWeight: 700,
+    letterSpacing: "0.04em",
+    color: "var(--text-muted)",
+    textTransform: "uppercase",
+  } satisfies CSSProperties,
+  td: {
+    padding: "12px 12px",
+    borderBottom: "1px solid var(--border)",
+    verticalAlign: "middle",
+  } satisfies CSSProperties,
+  tdNoBorder: { borderBottom: "none" } satisfies CSSProperties,
+  clip: {
+    display: "block",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  } satisfies CSSProperties,
+  mono: { fontSize: 11, color: "var(--text-secondary)" } satisfies CSSProperties,
+  prNumber: { fontSize: 11, color: "var(--accent-text)", marginRight: 6 } satisfies CSSProperties,
+  counts: { display: "flex", gap: 7 } satisfies CSSProperties,
+  count: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 3,
+    fontSize: 11.5,
+    fontWeight: 600,
+  } satisfies CSSProperties,
+  muted: { color: "var(--text-muted)" } satisfies CSSProperties,
+  link: { color: "var(--accent-text)" } satisfies CSSProperties,
+  reasonCell: {
+    padding: "0 12px 12px",
+    borderBottom: "1px solid var(--border)",
+    fontSize: 12,
+    color: "var(--text-secondary)",
+    overflowWrap: "anywhere",
+  } satisfies CSSProperties,
+  skeletons: { display: "grid", gap: 10 } satisfies CSSProperties,
+} as const;

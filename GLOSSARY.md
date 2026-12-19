@@ -143,3 +143,21 @@ _Avoid_: Disagreement (as a name of the data), mismatch
 **Removed finding**:
 A finding the model returned that the review engine removed before saving, by one of three filters: the grounding gate, the out-of-scope filter (a non-critical finding outside the PR Intent's scope), or the repeated-critical filter (a critical finding that repeats an earlier one). The run trace lists them with the filter and a reason.
 _Avoid_: Lost finding, hidden finding
+
+### Export to CI
+
+**CI installation**:
+One agent exported to one GitHub repository, with its workflow and config. It is pending until the first real review of it is collected, then active. A repository holds at most one installation; installing another agent replaces it after confirmation.
+_Avoid_: CI integration, CI setup, deployment
+
+**CI run**:
+One run of an installation's workflow on GitHub for a pull request, collected into DevDigest with its verdict, finding counts, and link to GitHub.
+_Avoid_: Pipeline, build, review run (an agent run started in the Studio is a different thing)
+
+**CI verdict**:
+The status of a CI run: `running` (queued or in progress), `passed`, `blocked` (the agent's gate tripped), or `error` (no usable result, or the run failed). Not the same as a review's verdict on a pull request.
+_Avoid_: Check result, conclusion
+
+**Fail CI on**:
+The agent's `ci_fail_on` gate (never, critical, warning, any): the lowest finding severity that makes a CI run `blocked`.
+_Avoid_: Fail threshold, severity gate

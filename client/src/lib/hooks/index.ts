@@ -12,3 +12,4 @@ export * from "./onboarding-tour";
 export * from "./brief";
 export * from "./evals";
 export * from "./multi-run";
+export * from "./ci";

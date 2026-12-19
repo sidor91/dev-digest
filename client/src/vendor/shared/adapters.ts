@@ -124,6 +124,48 @@ export interface OpenPrPayload {
   body: string;
 }
 
+/** Repository facts the CI export needs (default branch for the install pull request). */
+export interface RepositoryInfo {
+  full_name: string;
+  default_branch: string;
+  html_url: string;
+}
+
+/** One GitHub Actions workflow run, as the CI collector needs it. */
+export interface WorkflowRunMeta {
+  id: number;
+  run_attempt: number;
+  status: string;
+  conclusion: string | null;
+  head_sha: string;
+  html_url: string;
+  created_at: string;
+  updated_at: string;
+  /** Repository the run belongs to (the base repository of the pull request). */
+  repository_full_name: string;
+  repository_html_url: string;
+  /** Repository the run's head commit lives in; `null` when GitHub does not report it (deleted fork). */
+  head_repository_full_name: string | null;
+  /** Numbers of the pull requests GitHub links to the run; empty for a fork pull request. */
+  pull_numbers: number[];
+}
+
+export interface WorkflowRunsQuery {
+  event: 'pull_request';
+  /** Only runs created on or after this day, `YYYY-MM-DD`. */
+  createdSince: string;
+  perPage: number;
+}
+
+/** One artifact of a workflow run. */
+export interface RunArtifactMeta {
+  id: number;
+  name: string;
+  /** Size of the stored zip; check it before `downloadArtifact`. */
+  size_in_bytes: number;
+  expired: boolean;
+}
+
 export interface GitHubClient {
   listPullRequests(repo: RepoRef): Promise<PrMeta[]>;
   getPullRequest(repo: RepoRef, n: number): Promise<PrDetail>;
@@ -138,6 +180,21 @@ export interface GitHubClient {
   ): Promise<PrReviewComment>;
   openPullRequest(repo: RepoRef, payload: OpenPrPayload): Promise<{ url: string }>;
   getIssue(repo: RepoRef, n: number): Promise<IssueMeta>;
+  /** The repository's name, default branch and page (GET /repos/:owner/:repo). */
+  getRepository(repo: RepoRef): Promise<RepositoryInfo>;
+  /**
+   * Runs of one workflow file, newest first, filtered by event and creation day.
+   * Errors keep Octokit's `status` (401, 403, 404) so callers can classify them.
+   */
+  listWorkflowRuns(repo: RepoRef, workflowFile: string, query: WorkflowRunsQuery): Promise<WorkflowRunMeta[]>;
+  /** Artifacts of one run with the given name. */
+  listRunArtifacts(repo: RepoRef, runId: number, name: string): Promise<RunArtifactMeta[]>;
+  /**
+   * Download one artifact as zip bytes. Rejects with an error whose `code` is
+   * `artifact_too_large` as soon as the archive is known to exceed `maxBytes`
+   * (declared length or bytes received), without reading the rest.
+   */
+  downloadArtifact(repo: RepoRef, artifactId: number, maxBytes: number): Promise<Uint8Array>;
   /** GET /user — for "posting as @user". */
   currentLogin(): Promise<string>;
 }
