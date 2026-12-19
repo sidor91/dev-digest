@@ -384,7 +384,7 @@ config, installs it by pull request or as a zip, then collects the results of
 the workflow runs back into DevDigest. Spec:
 [Export to CI](../docs/specs/2026-12-17-export-to-ci/spec.md); the channel that
 brings results back (the server pulls them from GitHub Actions artifacts):
-[ADR 0001](../docs/adr/0001-ci-result-ingest-channel.md). Layers: `domain/`
+[ADR 0002](../docs/adr/0002-ci-result-ingest-channel.md). Layers: `domain/`
 (workflow rules, secret shapes, verdict, slug, files), `application/`
 (`preview.ts`, `export.ts`, `collect.ts`, `overview.ts`, ports),
 `infrastructure/` (`ci-store.ts`, GitHub publish and Actions readers, zip and

@@ -143,6 +143,7 @@ _Avoid_: Disagreement (as a name of the data), mismatch
 **Removed finding**:
 A finding the model returned that the review engine removed before saving, by one of three filters: the grounding gate, the out-of-scope filter (a non-critical finding outside the PR Intent's scope), or the repeated-critical filter (a critical finding that repeats an earlier one). The run trace lists them with the filter and a reason.
 _Avoid_: Lost finding, hidden finding
+
 ### Export to CI
 
 **CI installation**:

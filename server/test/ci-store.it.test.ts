@@ -18,7 +18,7 @@ import { dockerAvailable, startPg, type PgFixture } from './helpers/pg.js';
 
 /**
  * T5 storage of Export to CI (spec AC-33, AC-36, AC-42 to AC-44, AC-52, AC-67;
- * plan D4): migration 0023 and the CI store, against a real Postgres.
+ * plan D4): migration 0026 and the CI store, against a real Postgres.
  */
 
 const suite = (await dockerAvailable()) ? describe : describe.skip;
@@ -116,7 +116,7 @@ suite('CI storage', () => {
     await pg?.stop();
   });
 
-  describe('migration 0023', () => {
+  describe('migration 0026', () => {
     it('refuses to upgrade over legacy installation or run rows, deleting nothing (D4)', async () => {
       await pg.handle.db.execute(sql`create database ci_upgrade`);
       const url = new URL(pg.url);
@@ -126,7 +126,9 @@ suite('CI storage', () => {
       try {
         const source = new URL('../src/db/migrations/', import.meta.url);
         const journal = JSON.parse(await readFile(new URL('meta/_journal.json', source), 'utf8'));
-        journal.entries = journal.entries.filter(({ idx }: { idx: number }) => idx <= 22);
+        // The database just before the CI migration: every earlier migration applied.
+        const ciMigration = journal.entries.findIndex(({ tag }: { tag: string }) => tag === '0026_ci_export');
+        journal.entries = journal.entries.slice(0, ciMigration);
         await mkdir(join(folder, 'meta'));
         await writeFile(join(folder, 'meta/_journal.json'), JSON.stringify(journal));
         for (const { tag } of journal.entries) {

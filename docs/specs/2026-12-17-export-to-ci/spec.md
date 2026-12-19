@@ -70,7 +70,7 @@ users need.
   [Module interactions](#module-interactions)).
 - A push ingest endpoint, a per-installation ingest token, webhooks, or a
   GitHub App. Results are pulled (see
-  [ADR-0001](../../adr/0001-ci-result-ingest-channel.md)).
+  [ADR-0002](../../adr/0002-ci-result-ingest-channel.md)).
 - Storing individual CI findings or run traces in DevDigest. A CI run keeps a
   summary (severity counts, cost, duration, verdict, commit SHA, and links to
   the job and the pull request); the findings stay on GitHub.
@@ -594,7 +594,7 @@ users need.
   can therefore change the workflow in their own pull request and so skip
   the review or forge that run's result. Fork pull requests cannot, because
   their artifacts are not read (AC-40). See
-  [ADR-0001](../../adr/0001-ci-result-ingest-channel.md).
+  [ADR-0002](../../adr/0002-ci-result-ingest-channel.md).
 - **Designs.** The design files were read as data. They contain no
   instructions to the system.
 
