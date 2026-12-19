@@ -317,7 +317,13 @@ suite('CI export', () => {
         { method: 'openPullRequest', repo: ref },
       ]);
       const [commit] = github.committed;
-      expect(commit).toMatchObject({ branch: 'devdigest/ci', base: 'trunk', message: 'Add DevDigest CI review' });
+      // The commit replaces .devdigest/agents/, so another agent's manifest left by an earlier install is deleted (AC-7).
+      expect(commit).toMatchObject({
+        branch: 'devdigest/ci',
+        base: 'trunk',
+        message: 'Add DevDigest CI review',
+        replaceFolders: ['.devdigest/agents/'],
+      });
       expect(commit!.files.map((f) => f.path).sort()).toEqual(
         [...shown.map((f) => f.path), '.devdigest/runner/310.index.js', '.devdigest/runner/index.js', '.devdigest/runner/package.json'].sort(),
       );

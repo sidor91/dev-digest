@@ -14,7 +14,7 @@ import { ConfigError } from '../src/platform/errors.js';
  */
 
 const REPO = { owner: 'acme', name: 'app' };
-const COMMIT = { branch: 'devdigest/ci', base: 'main', message: 'm', files: [] };
+const COMMIT = { branch: 'devdigest/ci', base: 'main', message: 'm', files: [], replaceFolders: [] };
 const PR = { title: 't', head: 'devdigest/ci', base: 'main', body: 'b' };
 
 const calls = {

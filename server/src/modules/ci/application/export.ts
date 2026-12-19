@@ -1,4 +1,4 @@
-import { CI_TRIGGERS, type CiPostAs, type CiTrigger } from '../domain/constants.js';
+import { AGENTS_DIR, CI_TRIGGERS, type CiPostAs, type CiTrigger } from '../domain/constants.js';
 import type { WorkflowViolation } from '../domain/workflow-rules.js';
 import type { CiPreviewDeps, CiScope } from './preview.js';
 import { loadExportSubject, otherAgentInstallation } from './preview.js';
@@ -150,7 +150,9 @@ async function publishPullRequest(
   const ref = { owner: repo.owner, name: repo.name };
   const base = await port.defaultBranch(ref);
   progress(`Committing ${files.length} files to ${INSTALL_BRANCH} from ${base}`);
-  await port.commit(ref, { branch: INSTALL_BRANCH, base, message: INSTALL_TITLE, files });
+  // Replacing .devdigest/agents/ deletes another agent's manifest left by an earlier
+  // install: the runner needs exactly one manifest there (AC-7 replacement).
+  await port.commit(ref, { branch: INSTALL_BRANCH, base, message: INSTALL_TITLE, files, replaceFolders: [AGENTS_DIR] });
   progress(`Looking for an open pull request from ${INSTALL_BRANCH}`);
   const open = await port.findOpenPullRequest(ref, INSTALL_BRANCH);
   if (open) {

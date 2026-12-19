@@ -406,3 +406,90 @@ describe('MockGitHubClient failure injection', () => {
     expect(gh.calls.map((c) => c.method)).toEqual(['commitFiles', 'openPullRequest']);
   });
 });
+
+describe('OctokitGitHubClient.commitFiles replaced folders (AC-7 replacement)', () => {
+  interface Request {
+    method: string;
+    path: string;
+    body: unknown;
+  }
+
+  const TREES: Record<string, { path: string; type: 'blob' | 'tree'; sha: string }[]> = {
+    'root-tree': [
+      { path: '.devdigest', type: 'tree', sha: 'devdigest-tree' },
+      { path: 'README.md', type: 'blob', sha: 'readme' },
+    ],
+    'devdigest-tree': [
+      { path: 'agents', type: 'tree', sha: 'agents-tree' },
+      { path: 'memory.jsonl', type: 'blob', sha: 'memory' },
+    ],
+    'agents-tree': [
+      { path: 'old-reviewer.yaml', type: 'blob', sha: 'old' },
+      { path: 'security-reviewer.yaml', type: 'blob', sha: 'current' },
+    ],
+  };
+
+  /** A fake Git Data API: `devdigest/ci` is missing, `main` points at a commit with `rootTree`. */
+  function gitClient(rootTree: keyof typeof TREES | 'empty-tree') {
+    const requests: Request[] = [];
+    const fetchStub = (async (input: string | URL | Request, init?: RequestInit) => {
+      const request = input instanceof globalThis.Request ? input : new globalThis.Request(input, init);
+      const path = decodeURIComponent(new URL(request.url).pathname);
+      const text = request.method === 'GET' ? '' : await request.text();
+      requests.push({ method: request.method, path, body: text ? JSON.parse(text) : null });
+      if (path.endsWith('/git/ref/heads/devdigest/ci')) return json({ message: 'Not Found' }, { status: 404 });
+      if (path.endsWith('/git/ref/heads/main')) return json({ object: { sha: 'base-commit' } });
+      if (path.endsWith('/git/commits/base-commit')) return json({ sha: 'base-commit', tree: { sha: rootTree } });
+      const tree = /\/git\/trees\/([^/]+)$/.exec(path);
+      if (request.method === 'GET' && tree) return json({ sha: tree[1], tree: TREES[tree[1]!] ?? [], truncated: false });
+      if (path.endsWith('/git/trees')) return json({ sha: 'new-tree' }, { status: 201 });
+      if (path.endsWith('/git/commits')) return json({ sha: 'new-commit' }, { status: 201 });
+      if (path.endsWith('/git/refs')) return json({ ref: 'refs/heads/devdigest/ci' }, { status: 201 });
+      return json({ message: `unexpected ${request.method} ${path}` }, { status: 500 });
+    }) as typeof fetch;
+    return { client: new OctokitGitHubClient('test-token', { fetch: fetchStub }), requests };
+  }
+
+  const NEW_MANIFEST = { path: '.devdigest/agents/security-reviewer.yaml', contents: 'name: Security Reviewer\n' };
+  const PAYLOAD = { branch: 'devdigest/ci', base: 'main', message: 'Add DevDigest CI review', files: [NEW_MANIFEST] };
+
+  function treeEntries(requests: Request[]) {
+    const created = requests.find((r) => r.method === 'POST' && r.path.endsWith('/git/trees'));
+    return (created!.body as { tree: { path: string; sha?: string | null; content?: string }[] }).tree;
+  }
+
+  it('deletes the files under a replaced folder that the commit does not write', async () => {
+    const { client, requests } = gitClient('root-tree');
+
+    await client.commitFiles(REPO, { ...PAYLOAD, replaceFolders: ['.devdigest/agents/'] });
+
+    // The other agent's manifest is deleted (sha null); the written one keeps its new contents.
+    expect(treeEntries(requests)).toEqual([
+      { path: NEW_MANIFEST.path, mode: '100644', type: 'blob', content: NEW_MANIFEST.contents },
+      { path: '.devdigest/agents/old-reviewer.yaml', mode: '100644', type: 'blob', sha: null },
+    ]);
+  });
+
+  it('deletes nothing when the parent has no such folder, as on a first install', async () => {
+    const { client, requests } = gitClient('empty-tree');
+
+    await client.commitFiles(REPO, { ...PAYLOAD, replaceFolders: ['.devdigest/agents/'] });
+
+    // Only the written file is in the new tree; no deletion entry.
+    expect(treeEntries(requests)).toEqual([
+      { path: NEW_MANIFEST.path, mode: '100644', type: 'blob', content: NEW_MANIFEST.contents },
+    ]);
+  });
+
+  it('reads no tree and deletes nothing without replaced folders', async () => {
+    const { client, requests } = gitClient('root-tree');
+
+    await client.commitFiles(REPO, PAYLOAD);
+
+    // No tree was listed, so files outside the payload are kept as before.
+    expect(requests.filter((r) => r.method === 'GET' && r.path.includes('/git/trees/'))).toEqual([]);
+    expect(treeEntries(requests)).toEqual([
+      { path: NEW_MANIFEST.path, mode: '100644', type: 'blob', content: NEW_MANIFEST.contents },
+    ]);
+  });
+});

@@ -143,6 +143,12 @@ export interface CommitFilesPayload {
   base: string;
   message: string;
   files: CommitFile[];
+  /**
+   * Folders (ending in "/") that hold exactly `files` after the commit: any
+   * other file under them in the parent commit is deleted. Omitted, the commit
+   * only adds or replaces `files` and keeps everything else.
+   */
+  replaceFolders?: string[];
 }
 
 /** Repository facts the CI export needs (default branch for the install pull request). */

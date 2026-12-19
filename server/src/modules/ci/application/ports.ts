@@ -286,8 +286,15 @@ export class CiPublishError extends Error {
 /** The GitHub calls of an install by pull request. Each throws `CiPublishError` on a GitHub refusal. */
 export interface CiPullRequestPort {
   defaultBranch(repo: CiRepoRef): Promise<string>;
-  /** One commit with `files` on `branch`, created from `base` when missing, else on top of it (AC-28, AC-29). */
-  commit(repo: CiRepoRef, input: { branch: string; base: string; message: string; files: CiTextFile[] }): Promise<void>;
+  /**
+   * One commit with `files` on `branch`, created from `base` when missing, else
+   * on top of it (AC-28, AC-29). Files under `replaceFolders` that are not in
+   * `files` are deleted.
+   */
+  commit(
+    repo: CiRepoRef,
+    input: { branch: string; base: string; message: string; files: CiTextFile[]; replaceFolders: string[] },
+  ): Promise<void>;
   /** The URL of the open pull request from `branch`, if any (AC-29). */
   findOpenPullRequest(repo: CiRepoRef, branch: string): Promise<string | null>;
   openPullRequest(repo: CiRepoRef, input: { title: string; head: string; base: string; body: string }): Promise<string>;

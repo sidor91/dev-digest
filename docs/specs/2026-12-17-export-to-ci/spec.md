@@ -241,6 +241,10 @@ users need.
   already exists, the system shall add a commit on top of it and reuse the
   open pull request from that branch, or open a new one if none is open.
   (Source: US-3. Verify: integration.)
+- AC-69: WHEN the user installs by pull request, the system shall delete from
+  `.devdigest/agents/` every file the install does not write, so the branch
+  holds one agent manifest after another agent's installation is replaced.
+  (Source: US-3, runner contract item 2. Verify: unit, integration.)
 - AC-30: WHEN the user downloads the zip, the system shall give the browser
   one zip archive with the same paths and contents as the pull request,
   including the edited workflow. (Source: US-3. Verify: integration.)
@@ -823,9 +827,11 @@ Exceptions found in the confirmation:
 - Item 2: the runner does not read the manifest path the workflow names
   (`DEVDIGEST_MANIFEST`). It loads the single `*.yaml` in
   `$DEVDIGEST_DIR/agents/` and fails when there is more than one. An install
-  writes its files over the repository's tree and deletes nothing, so
-  replacing one agent with another in the same repository (AC-7) leaves both
-  manifests and the next CI run fails. A first install is not affected.
+  wrote its files over the repository's tree and deleted nothing, so
+  replacing one agent with another in the same repository (AC-7) left both
+  manifests and the next CI run failed. Fixed by AC-69: an install by pull
+  request now deletes the other files in `.devdigest/agents/`. A zip install
+  still leaves removing an old manifest to the user.
 - Item 3: `GITHUB_REPOSITORY` and `GITHUB_EVENT_PATH` come from the GitHub
   Actions defaults, not from the workflow's `env`.
 - Item 6: the runner writes `devdigest-result.json` before it posts the

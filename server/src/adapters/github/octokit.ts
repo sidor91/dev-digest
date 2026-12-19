@@ -370,18 +370,31 @@ export class OctokitGitHubClient implements GitHubClient {
             parentSha = baseRef.data.object.sha;
           }
 
-          // New tree layered on the parent's tree (so unrelated files are kept).
+          // New tree layered on the parent's tree (so unrelated files are kept),
+          // minus the files of a replaced folder that this commit does not write.
           const parentCommit = await g.getCommit({ owner, repo: name, commit_sha: parentSha });
+          const rootTree = parentCommit.data.tree.sha;
+          const written = new Set(payload.files.map((f) => f.path));
+          const deleted: string[] = [];
+          for (const folder of payload.replaceFolders ?? []) {
+            for (const path of await this.filesUnder(repo, rootTree, folder)) {
+              if (!written.has(path)) deleted.push(path);
+            }
+          }
           const tree = await g.createTree({
             owner,
             repo: name,
-            base_tree: parentCommit.data.tree.sha,
-            tree: payload.files.map((f) => ({
-              path: f.path,
-              mode: '100644',
-              type: 'blob',
-              content: f.contents,
-            })),
+            base_tree: rootTree,
+            tree: [
+              ...payload.files.map((f) => ({
+                path: f.path,
+                mode: '100644' as const,
+                type: 'blob' as const,
+                content: f.contents,
+              })),
+              // A null sha deletes the path from the base tree.
+              ...deleted.map((path) => ({ path, mode: '100644' as const, type: 'blob' as const, sha: null })),
+            ],
           });
 
           const commit = await g.createCommit({
@@ -413,6 +426,26 @@ export class OctokitGitHubClient implements GitHubClient {
         TIMEOUT,
       ),
     );
+  }
+
+  /**
+   * Paths of the files under `folder` (for example ".devdigest/agents/") in the
+   * tree `rootTree`, in any subfolder; empty when the folder does not exist.
+   * Walks down one tree per path segment, then lists only that folder's tree.
+   */
+  private async filesUnder(repo: RepoRef, rootTree: string, folder: string): Promise<string[]> {
+    const g = this.octokit.rest.git;
+    let treeSha = rootTree;
+    for (const segment of folder.split('/').filter(Boolean)) {
+      const level = await g.getTree({ owner: repo.owner, repo: repo.name, tree_sha: treeSha });
+      const next = level.data.tree.find((entry) => entry.path === segment && entry.type === 'tree');
+      if (!next?.sha) return [];
+      treeSha = next.sha;
+    }
+    const listed = await g.getTree({ owner: repo.owner, repo: repo.name, tree_sha: treeSha, recursive: 'true' });
+    if (listed.data.truncated) throw new Error(`GitHub truncated the file list of ${folder}`);
+    const prefix = folder.endsWith('/') ? folder : `${folder}/`;
+    return listed.data.tree.filter((entry) => entry.type === 'blob' && entry.path).map((entry) => `${prefix}${entry.path}`);
   }
 
   async findOpenPr(repo: RepoRef, branch: string): Promise<{ url: string } | null> {

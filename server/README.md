@@ -425,8 +425,9 @@ external-service error.
   `cd agent-runner && pnpm build`; `scripts/dev.sh` builds it when
   `dist/index.js` is missing. Without it the wizard's Install stays disabled.
   The runner reads the single manifest in `.devdigest/agents/` and ignores
-  `DEVDIGEST_MANIFEST`, so replacing an installed agent with another one breaks
-  the next CI run (see the spec's runner contract).
+  `DEVDIGEST_MANIFEST`, so an install by pull request deletes every other file
+  in `.devdigest/agents/` (`replaceFolders` of `commitFiles`, spec AC-69). A
+  zip install does not, so remove an old manifest by hand there.
 - **Known limits (deferred):** a transient GitHub error aborts that repository's
   collection pass; re-exporting the same agent resets its installation history;
   two tabs exporting to one repository can race on replacement.
