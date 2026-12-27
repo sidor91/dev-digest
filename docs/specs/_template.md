@@ -20,6 +20,7 @@ Supersedes: none
 ## Untrusted inputs
 ## Design review
 ## Module interactions
+## Parallel work
 ## [NEEDS CLARIFICATION: ...]
 
 <!--
@@ -41,6 +42,9 @@ Open questions: - [NEEDS CLARIFICATION: <question>; options: <option>, <option>]
 Proposals: - [NEEDS CLARIFICATION: Proposal: <idea>]
 Diagrams are optional Mermaid blocks, for example a sequenceDiagram under Module interactions or a
 stateDiagram-v2 under Design review. See .claude/skills/mermaid-diagram/SKILL.md.
+Parallel work holds None. unless the feature is built at the same time as another branch; then it lists
+owned paths, shared files and who may change them, merge order, reserved migration and ADR numbers, and
+verification commands. See docs/specs/README.md#parallel-work.
 Mark a non-blocking question where it applies as [NEEDS CLARIFICATION: <question>] and list it under the
 closing heading. Write "None." under any heading with nothing to say.
 -->

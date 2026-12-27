@@ -144,6 +144,11 @@ context (2026-12-14 retro: main session 11.1M input-equivalent).
    `researcher` findings, the design paths (in the spec's `designs/` folder
    once its location is known), the extra instructions, and
    `Creation date: YYYY-MM-DD`. Send every later answer to this same agent.
+   When the feature is built at the same time as another branch, for
+   example in a second worktree, also give the other branches, their specs,
+   and the highest migration and ADR numbers on the target branch and on
+   each of them (`git ls-tree`), so the spec fills `## Parallel work`
+   ([docs/specs/README.md](../../../docs/specs/README.md#parallel-work)).
 2. It first returns blocking questions and research requests, without a
    draft. Launch one `researcher` per research request, in parallel when the
    questions are independent. For one question about which approach to take
